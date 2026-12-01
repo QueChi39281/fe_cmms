@@ -3,12 +3,14 @@ import { ClipboardList, Cpu, Plus, Wrench } from 'lucide-react'
 
 const iconByPath = {
   equipment: Cpu,
+  inventory: Cpu,
   'work-orders': Wrench,
   requests: ClipboardList,
 }
 
 const copyByPath = {
   equipment: ['Danh sách thiết bị', 'Quản lý hồ sơ, vị trí và tình trạng hoạt động của thiết bị.'],
+  inventory: ['Vật tư', 'Quản lý vật tư và tồn kho trong hệ thống CMMS.'],
   requests: ['Yêu cầu sửa chữa', 'Tiếp nhận, theo dõi và cập nhật trạng thái yêu cầu bảo trì.'],
   'work-orders': ['Lệnh công việc', 'Phân công kỹ thuật viên và theo dõi tiến độ sửa chữa.'],
   users: ['Người dùng', 'Quản lý tài khoản và phân quyền truy cập hệ thống.'],

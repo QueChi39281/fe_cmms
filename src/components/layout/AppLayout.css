@@ -30,6 +30,7 @@
 .breadcrumbs__slash { color: #d0d5dc; }
 .topbar__actions { display: flex; align-items: center; gap: 17px; }
 .role-switcher select { max-width: 155px; padding: 8px 26px 8px 10px; border: 1px solid #e8ecf1; border-radius: 7px; color: #586474; background: #fff; font-size: 10px; cursor: pointer; }
+.role-badge { max-width: 155px; padding: 8px 10px; border: 1px solid #e8ecf1; border-radius: 7px; color: #586474; background: #fff; font-size: 10px; white-space: nowrap; }
 .icon-button { position: relative; display: grid; width: 30px; height: 30px; place-items: center; border: 0; border-radius: 8px; color: #788493; background: transparent; cursor: pointer; }
 .notification-button span { position: absolute; top: 5px; right: 6px; width: 6px; height: 6px; border: 1px solid white; border-radius: 50%; background: #ef786c; }
 .avatar--top { width: 31px; height: 31px; color: #8561bc; background: #f0eaff; font-size: 9px; }

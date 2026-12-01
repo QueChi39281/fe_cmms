@@ -1,18 +1,27 @@
 import { useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { Bell, CircleHelp, Menu, MoreHorizontal } from 'lucide-react'
+import { Bell, CircleHelp, LogOut, Menu } from 'lucide-react'
 import { navigationByRole, roles } from '../../config/navigation.js'
+import { useAuth } from '../../hooks/useAuth.js'
 import './AppLayout.css'
 
 export default function AppLayout({ role }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const navigate = useNavigate()
   const location = useLocation()
+  const { user, signOut } = useAuth()
   const links = navigationByRole[role.id]
   const activeLabel = links.find((item) => location.pathname.endsWith(`/${item.path}`))?.label ?? 'Tổng quan'
+  const initials = (user?.fullname || user?.username || 'U')
+    .split(/\s+/)
+    .slice(-2)
+    .map((part) => part[0])
+    .join('')
+    .toUpperCase()
 
-  function changeRole(event) {
-    navigate(`/${event.target.value}/dashboard`)
+  function handleSignOut() {
+    signOut()
+    navigate('/', { replace: true })
   }
 
   return (
@@ -42,10 +51,10 @@ export default function AppLayout({ role }) {
             <span className="help-card__icon"><CircleHelp size={16} /></span>
             <div><strong>Cần trợ giúp?</strong><span>Liên hệ bộ phận hỗ trợ</span></div>
           </div>
-          <button className="profile" type="button">
-            <span className="avatar avatar--profile">MA</span>
-            <span className="profile__details"><strong>Minh Anh</strong><small>{role.label}</small></span>
-            <MoreHorizontal className="profile__more" size={20} />
+          <button className="profile" onClick={handleSignOut} type="button" title="Đăng xuất">
+            <span className="avatar avatar--profile">{initials}</span>
+            <span className="profile__details"><strong>{user?.fullname || user?.username || 'Tài khoản'}</strong><small>{role.label}</small></span>
+            <LogOut className="profile__more" size={17} />
           </button>
         </div>
       </aside>
@@ -57,12 +66,7 @@ export default function AppLayout({ role }) {
           <button className="menu-toggle" aria-label="Mở menu" onClick={() => setMenuOpen(true)}><Menu size={18} /></button>
           <div className="breadcrumbs"><span>Không gian làm việc</span><span className="breadcrumbs__slash">/</span><strong>{activeLabel}</strong></div>
           <div className="topbar__actions">
-            <label className="role-switcher">
-              <span className="sr-only">Chọn giao diện vai trò</span>
-              <select value={role.id} onChange={changeRole}>
-                {roles.map((item) => <option value={item.id} key={item.id}>{item.label}</option>)}
-              </select>
-            </label>
+            <span className="role-badge">{roles.find((item) => item.id === role.id)?.label}</span>
             <button className="icon-button notification-button" aria-label="Thông báo" type="button"><Bell size={17} /><span /></button>
             <span className="avatar avatar--top">MA</span>
           </div>

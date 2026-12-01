@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  Boxes,
   Check,
   ClipboardList,
   Cpu,
@@ -22,6 +23,7 @@ export const navigationByRole = {
   admin: [
     { label: 'Tổng quan', path: 'dashboard', icon: LayoutDashboard },
     { label: 'Thiết bị', path: 'equipment', icon: Cpu },
+    { label: 'Vật tư', path: 'inventory', icon: Boxes },
     { label: 'Yêu cầu sửa chữa', path: 'requests', icon: Clock3 },
     { label: 'Lệnh công việc', path: 'work-orders', icon: ClipboardList },
     { label: 'Người dùng', path: 'users', icon: Users },
@@ -31,6 +33,7 @@ export const navigationByRole = {
   manager: [
     { label: 'Tổng quan', path: 'dashboard', icon: LayoutDashboard },
     { label: 'Thiết bị', path: 'equipment', icon: Cpu },
+    { label: 'Vật tư', path: 'inventory', icon: Boxes },
     { label: 'Yêu cầu sửa chữa', path: 'requests', icon: Clock3 },
     { label: 'Lệnh công việc', path: 'work-orders', icon: ClipboardList },
     { label: 'Báo cáo', path: 'reports', icon: BarChart3 },

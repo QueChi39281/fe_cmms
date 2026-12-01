@@ -3,15 +3,25 @@ import HomePage from '../features/auth/pages/HomePage.jsx'
 import AppLayout from '../components/layout/AppLayout.jsx'
 import DashboardPage from '../features/dashboard/DashboardPage.jsx'
 import EquipmentListPage from '../features/equipment/pages/EquipmentListPage.jsx'
+import InventoryPage from '../features/inventory/pages/InventoryPage.jsx'
 import MaintenanceRequestsPage from '../features/requests/pages/MaintenanceRequestsPage.jsx'
 import WorkOrdersPage from '../features/work-orders/pages/WorkOrdersPage.jsx'
 import UsersPage from '../features/users/pages/UsersPage.jsx'
 import ReportsPage from '../features/reports/pages/ReportsPage.jsx'
 import SettingsPage from '../features/settings/pages/SettingsPage.jsx'
 import { navigationByRole, roles } from '../config/navigation.js'
+import { useAuth } from '../hooks/useAuth.js'
+
+const roleIdByCode = {
+  ADMIN: 'admin',
+  MANAGER: 'manager',
+  EMPLOYEE: 'equipment-user',
+  TECHNICIAN: 'technician',
+}
 
 const pageByPath = {
   equipment: EquipmentListPage,
+  inventory: InventoryPage,
   requests: MaintenanceRequestsPage,
   'work-orders': WorkOrdersPage,
   users: UsersPage,
@@ -19,9 +29,28 @@ const pageByPath = {
   settings: SettingsPage,
 }
 
+function ProtectedLayout({ role }) {
+  const { user, isAuthenticated } = useAuth()
+  if (!isAuthenticated) return <Navigate to="/" replace />
+
+  const actualRoleId = roleIdByCode[user?.role?.code]
+  if (!actualRoleId) return <Navigate to="/" replace />
+  if (actualRoleId !== role.id) return <Navigate to={`/${actualRoleId}/dashboard`} replace />
+
+  return <AppLayout role={role} />
+}
+
+function HomeRoute() {
+  const { user, isAuthenticated } = useAuth()
+  const roleId = roleIdByCode[user?.role?.code]
+  return isAuthenticated && roleId
+    ? <Navigate to={`/${roleId}/dashboard`} replace />
+    : <HomePage />
+}
+
 function RoleRoutes() {
   return roles.map((role) => (
-    <Route key={role.id} path={`/${role.id}`} element={<AppLayout role={role} />}>
+    <Route key={role.id} path={`/${role.id}`} element={<ProtectedLayout role={role} />}>
       <Route index element={<Navigate to="dashboard" replace />} />
       <Route path="dashboard" element={<DashboardPage role={role} />} />
       {navigationByRole[role.id]
@@ -37,9 +66,9 @@ function RoleRoutes() {
 export default function App() {
   return (
     <Routes>
-      <Route path="/" element={<HomePage />} />
+      <Route path="/" element={<HomeRoute />} />
       {RoleRoutes()}
-      <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )
 }

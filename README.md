@@ -11,12 +11,12 @@
 
 ## Vai trò và màn hình
 
-- `/admin/dashboard`: Quản trị viên — thiết bị, yêu cầu, lệnh công việc, người dùng, báo cáo, cài đặt.
-- `/manager/dashboard`: Quản lý — theo dõi thiết bị, phê duyệt và phân công công việc.
-- `/equipment-user/dashboard`: Người dùng thiết bị — thiết bị cá nhân và yêu cầu sửa chữa.
-- `/technician/dashboard`: Kỹ thuật viên — công việc được giao và thiết bị.
+- Quản trị viên: dashboard, thiết bị, vật tư, yêu cầu sửa chữa, lệnh công việc, người dùng, báo cáo, cài đặt.
+- Quản lý: dashboard, thiết bị, vật tư, yêu cầu sửa chữa, lệnh công việc, báo cáo.
+- Người dùng thiết bị: dashboard, thiết bị, yêu cầu sửa chữa.
+- Kỹ thuật viên: dashboard, thiết bị, lệnh công việc.
 
-Bộ chọn vai trò ở thanh trên cùng chuyển nhanh giữa bốn giao diện. Các trang danh sách hiện là khung giao diện để tiếp tục kết nối dữ liệu.
+Sau khi đăng nhập, vai trò trên giao diện được xác định từ tài khoản và không thể chuyển sang vai trò khác bằng bộ chọn giả lập.
 
 ## Cấu trúc chính
 
@@ -37,7 +37,9 @@ src/
 
 ## Kết nối API
 
-Tạo file `.env` từ `.env.example`, sau đó đặt `VITE_API_BASE_URL` trỏ đến API backend. Các hàm gọi API mẫu nằm trong `src/services/api/`; `apiRequest()` dùng Fetch API và có thể mở rộng để đính kèm token xác thực.
+Frontend mặc định gọi API gateway tại `/api` (phù hợp khi chạy qua proxy cùng host). Có thể đặt `VITE_API_BASE_URL`, ví dụ `http://localhost:3000/api`, để gọi gateway trực tiếp. Đăng nhập bằng tên đăng nhập và mật khẩu; access token được lưu trong trình duyệt và tự gửi dưới dạng Bearer token cho các API cần xác thực.
+
+Các màn hình thiết bị, vật tư, yêu cầu sửa chữa, lệnh công việc và người dùng đọc/ghi dữ liệu qua `src/services/api/`. Dashboard tổng hợp thiết bị, yêu cầu và công việc từ API. Các thao tác được hiển thị theo vai trò hiện được backend hỗ trợ; gateway hiện chưa đăng ký API báo cáo nên trang báo cáo vẫn là khu vực chờ kết nối.
 
 ## Xuất cây thư mục Windows
 

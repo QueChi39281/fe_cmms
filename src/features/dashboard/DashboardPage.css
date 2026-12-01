@@ -17,6 +17,7 @@
 .stat-card__trend--violet { color: #9071c7; }
 .dashboard-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(250px, 1fr); gap: 15px; }
 .task-list { padding: 0 19px 8px; }
+.dashboard-state { margin: 0; padding: 25px 0; color: #8994a2; font-size: 11px; }
 .task-row { display: flex; align-items: center; gap: 11px; min-height: 63px; border-top: 1px solid #f0f2f5; }
 .task-symbol { display: grid; flex: 0 0 30px; height: 30px; place-items: center; border-radius: 8px; }
 .task-symbol--blue { color: #4774e7; background: #edf2ff; }

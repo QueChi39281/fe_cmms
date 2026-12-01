@@ -1,5 +1,6 @@
 import { apiRequest } from './client.js'
 
-export const getMaintenanceRequests = () => apiRequest('/maintenance-requests')
-export const createMaintenanceRequest = (payload) => apiRequest('/maintenance-requests', { method: 'POST', body: JSON.stringify(payload) })
-export const updateMaintenanceRequest = (id, payload) => apiRequest(`/maintenance-requests/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) })
+export const getMaintenanceRequests = (params = '') => apiRequest(`/tickets${params}`)
+export const createMaintenanceRequest = (payload) => apiRequest('/tickets', { method: 'POST', body: JSON.stringify(payload) })
+export const updateMaintenanceRequest = (id, payload) => apiRequest(`/tickets/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) })
+export const confirmMaintenanceRequest = (id) => apiRequest(`/tickets/${encodeURIComponent(id)}/confirm`, { method: 'PATCH' })
