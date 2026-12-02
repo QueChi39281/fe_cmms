@@ -13,3 +13,6 @@ export const updateUserRole = (id, roleCode) => apiRequest(`/users/${encodeURICo
   method: 'PATCH',
   body: JSON.stringify({ roleCode }),
 })
+export const deactivateUser = (id) => apiRequest(`/users/${encodeURIComponent(id)}`, {
+  method: 'DELETE',
+})

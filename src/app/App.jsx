@@ -8,6 +8,7 @@ import InventoryPage from '../features/inventory/pages/InventoryPage.jsx'
 import MaintenanceRequestsPage from '../features/requests/pages/MaintenanceRequestsPage.jsx'
 import WorkOrdersPage from '../features/work-orders/pages/WorkOrdersPage.jsx'
 import UsersPage from '../features/users/pages/UsersPage.jsx'
+import UserDetailPage from '../features/users/pages/UserDetailPage.jsx'
 import ReportsPage from '../features/reports/pages/ReportsPage.jsx'
 import SettingsPage from '../features/settings/pages/SettingsPage.jsx'
 import { navigationByRole, roles } from '../config/navigation.js'
@@ -55,6 +56,7 @@ function RoleRoutes() {
       <Route index element={<Navigate to="dashboard" replace />} />
       <Route path="dashboard" element={<DashboardPage role={role} />} />
       <Route path="equipment/:deviceId" element={<EquipmentDetailPage role={role} />} />
+      {role.id === 'admin' && <Route path="users/:userId" element={<UserDetailPage role={role} />} />}
       {navigationByRole[role.id]
         .filter((item) => item.path !== 'dashboard')
         .map((item) => {
