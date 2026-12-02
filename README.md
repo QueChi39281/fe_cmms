@@ -39,7 +39,7 @@ src/
 
 Frontend mặc định gọi API gateway tại `/api` (phù hợp khi chạy qua proxy cùng host). Có thể đặt `VITE_API_BASE_URL`, ví dụ `http://localhost:3000/api`, để gọi gateway trực tiếp. Đăng nhập bằng tên đăng nhập và mật khẩu; access token được lưu trong trình duyệt và tự gửi dưới dạng Bearer token cho các API cần xác thực.
 
-Các màn hình thiết bị, vật tư, yêu cầu sửa chữa, lệnh công việc và người dùng đọc/ghi dữ liệu qua `src/services/api/`. Dashboard tổng hợp thiết bị, yêu cầu và công việc từ API. Các thao tác được hiển thị theo vai trò hiện được backend hỗ trợ; gateway hiện chưa đăng ký API báo cáo nên trang báo cáo vẫn là khu vực chờ kết nối.
+Các màn hình thiết bị, vật tư, yêu cầu sửa chữa, lệnh công việc và người dùng đọc/ghi dữ liệu qua `src/services/api/`. Bảng thiết bị dùng bộ lọc `findAll` của backend, sắp xếp trực tiếp trên trang hiện tại; mã thiết bị mở trang chi tiết và lịch sử trạng thái. Dashboard tổng hợp thiết bị, yêu cầu và công việc từ API. Các thao tác được hiển thị theo vai trò hiện được backend hỗ trợ; gateway hiện chưa đăng ký API báo cáo nên trang báo cáo vẫn là khu vực chờ kết nối.
 
 ## Xuất cây thư mục Windows
 

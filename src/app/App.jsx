@@ -3,6 +3,7 @@ import HomePage from '../features/auth/pages/HomePage.jsx'
 import AppLayout from '../components/layout/AppLayout.jsx'
 import DashboardPage from '../features/dashboard/DashboardPage.jsx'
 import EquipmentListPage from '../features/equipment/pages/EquipmentListPage.jsx'
+import EquipmentDetailPage from '../features/equipment/pages/EquipmentDetailPage.jsx'
 import InventoryPage from '../features/inventory/pages/InventoryPage.jsx'
 import MaintenanceRequestsPage from '../features/requests/pages/MaintenanceRequestsPage.jsx'
 import WorkOrdersPage from '../features/work-orders/pages/WorkOrdersPage.jsx'
@@ -53,6 +54,7 @@ function RoleRoutes() {
     <Route key={role.id} path={`/${role.id}`} element={<ProtectedLayout role={role} />}>
       <Route index element={<Navigate to="dashboard" replace />} />
       <Route path="dashboard" element={<DashboardPage role={role} />} />
+      <Route path="equipment/:deviceId" element={<EquipmentDetailPage role={role} />} />
       {navigationByRole[role.id]
         .filter((item) => item.path !== 'dashboard')
         .map((item) => {
