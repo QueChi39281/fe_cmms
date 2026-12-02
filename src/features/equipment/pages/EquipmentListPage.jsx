@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Plus, X } from 'lucide-react'
+import { Download, Plus, Upload, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import { useApi } from '../../../hooks/useApi.js'
-import { changeEquipmentState, createDeviceCategory, createDeviceSource, createEquipment, getDeviceCategories, getDeviceSources } from '../../../services/api/equipment.js'
+import { changeEquipmentState, createDeviceCategory, createDeviceSource, createEquipment, getDeviceCategories, getDeviceSources, getEquipment } from '../../../services/api/equipment.js'
 import { equipmentStates, stateTransitions } from '../equipment.constants.js'
 
 const initialFilters = {
@@ -38,6 +38,13 @@ export default function EquipmentListPage({ role }) {
   const [referenceDialogType, setReferenceDialogType] = useState(null)
   const [referenceSubmitting, setReferenceSubmitting] = useState(false)
   const [referenceFeedback, setReferenceFeedback] = useState(null)
+  const [showExcelImportDialog, setShowExcelImportDialog] = useState(false)
+  const [excelImporting, setExcelImporting] = useState(false)
+  const [excelExporting, setExcelExporting] = useState(false)
+  const [excelTemplateLoading, setExcelTemplateLoading] = useState(false)
+  const [excelImportProgress, setExcelImportProgress] = useState('')
+  const [excelDialogFeedback, setExcelDialogFeedback] = useState(null)
+  const excelInput = useRef(null)
   const canManage = role.id === 'admin' || role.id === 'manager'
 
   const listUrl = useMemo(() => {
@@ -186,6 +193,105 @@ export default function EquipmentListPage({ role }) {
     }
   }
 
+  async function handleExcelImport(event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+
+    setExcelImporting(true)
+    setExcelImportProgress('Đang đọc file Excel...')
+    setFeedback(null)
+    try {
+      const { readEquipmentImport } = await import('../utils/equipmentExcel.js')
+      const importedRows = await readEquipmentImport(file)
+      let created = 0
+      const failures = []
+
+      for (let index = 0; index < importedRows.length; index += 1) {
+        const row = importedRows[index]
+        setExcelImportProgress(`Đang nhập ${index + 1}/${importedRows.length} dòng...`)
+        if (row.errors.length) {
+          failures.push(`Dòng ${row.rowNumber}: ${row.errors.join(', ')}.`)
+          continue
+        }
+        try {
+          await createEquipment(row.payload)
+          created += 1
+        } catch (requestError) {
+          failures.push(`Dòng ${row.rowNumber} (${row.payload.code}): ${requestError.message}`)
+        }
+      }
+
+      setFeedback({
+        type: failures.length ? 'error' : 'success',
+        text: `Đã nhập ${created}/${importedRows.length} thiết bị.${failures.length ? ` Có ${failures.length} dòng không nhập được.` : ''}`,
+        errors: failures.slice(0, 8),
+        remainingErrors: Math.max(0, failures.length - 8),
+      })
+      if (created > 0) {
+        if (page === 1) reload()
+        else setPage(1)
+      }
+    } catch (requestError) {
+      setFeedback({ type: 'error', text: requestError.message })
+    } finally {
+      setExcelImporting(false)
+      setExcelImportProgress('')
+      setShowExcelImportDialog(false)
+    }
+  }
+
+  async function handleExcelExport() {
+    setExcelExporting(true)
+    setFeedback(null)
+    try {
+      const exportParams = new URLSearchParams({ page: '1', limit: '100' })
+      Object.entries(appliedFilters).forEach(([key, value]) => {
+        if (value) exportParams.set(key, value)
+      })
+      const devices = []
+      let total = 0
+      do {
+        const result = await getEquipment(`?${exportParams}`)
+        if (!Array.isArray(result?.items)) throw new Error('Dữ liệu thiết bị trả về không đúng định dạng.')
+        devices.push(...result.items)
+        total = result.total
+        if (!result.items.length && devices.length < total) {
+          throw new Error('Không thể tải đủ dữ liệu thiết bị để xuất Excel.')
+        }
+        exportParams.set('page', String(Number(exportParams.get('page')) + 1))
+      } while (devices.length < total)
+
+      const { downloadEquipmentExport } = await import('../utils/equipmentExcel.js')
+      await downloadEquipmentExport(devices, equipmentStates)
+      setFeedback({ type: 'success', text: `Đã xuất ${devices.length} thiết bị ra Excel.` })
+    } catch (requestError) {
+      setFeedback({ type: 'error', text: requestError.message })
+    } finally {
+      setExcelExporting(false)
+    }
+  }
+
+  async function handleDownloadExcelTemplate() {
+    setExcelTemplateLoading(true)
+    setExcelDialogFeedback(null)
+    try {
+      const { downloadEquipmentTemplate } = await import('../utils/equipmentExcel.js')
+      await downloadEquipmentTemplate()
+      setExcelDialogFeedback({ type: 'success', text: 'Đã tải file mẫu nhập thiết bị.' })
+    } catch (requestError) {
+      setExcelDialogFeedback({ type: 'error', text: requestError.message })
+    } finally {
+      setExcelTemplateLoading(false)
+    }
+  }
+
+  function closeExcelImportDialog() {
+    if (excelImporting) return
+    setShowExcelImportDialog(false)
+    setExcelDialogFeedback(null)
+  }
+
   function applyFilters(event) {
     event.preventDefault()
     setPage(1)
@@ -226,8 +332,47 @@ export default function EquipmentListPage({ role }) {
     <section className="resource-page">
       <div className="page-heading">
         <div><p className="eyebrow">{role.label}</p><h1>Thiết bị</h1><p className="page-description">Tra cứu thiết bị theo bộ lọc của API và xem hồ sơ, lịch sử trạng thái.</p></div>
-        {canManage && <button className="button button--primary" onClick={() => { setShowForm((visible) => !visible); setCreateAttempted(false) }} type="button"><Plus size={16} /> Thêm thiết bị</button>}
+        <div className="row-actions equipment-excel-toolbar">
+          <button className="button button--secondary" disabled={excelExporting || excelImporting} onClick={handleExcelExport} type="button"><Download size={15} />{excelExporting ? 'Đang xuất...' : 'Xuất Excel'}</button>
+          {canManage && (
+            <>
+              <button className="button button--secondary" disabled={excelImporting} onClick={() => { setFeedback(null); setExcelDialogFeedback(null); setShowExcelImportDialog(true) }} type="button"><Upload size={15} />Nhập Excel</button>
+              <button className="button button--primary" onClick={() => { setShowForm((visible) => !visible); setCreateAttempted(false) }} type="button"><Plus size={16} /> Thêm thiết bị</button>
+            </>
+          )}
+        </div>
       </div>
+      {showExcelImportDialog && canManage && (
+        <div
+          className="reference-modal-backdrop"
+          onClick={(event) => { if (event.target === event.currentTarget) closeExcelImportDialog() }}
+          role="presentation"
+        >
+          <section
+            aria-labelledby="equipment-import-title"
+            aria-modal="true"
+            className="reference-modal equipment-import-modal"
+            onClick={(event) => event.stopPropagation()}
+            role="dialog"
+          >
+            <div className="reference-modal__header">
+              <h2 id="equipment-import-title">Nhập thiết bị từ Excel</h2>
+              <button aria-label="Đóng cửa sổ" className="reference-modal__close" disabled={excelImporting} onClick={closeExcelImportDialog} type="button"><X size={18} /></button>
+            </div>
+            <p className="page-description">Dùng file .xlsx theo mẫu. Các ID danh mục, nhà sản xuất và nhà cung cấp phải tồn tại.</p>
+            <div className="equipment-import-modal__actions">
+              <button className="button button--secondary" disabled={excelTemplateLoading || excelImporting} onClick={handleDownloadExcelTemplate} type="button"><Download size={15} />{excelTemplateLoading ? 'Đang tạo file mẫu...' : 'Tải file mẫu'}</button>
+              <button className="button button--primary" disabled={excelImporting || excelTemplateLoading} onClick={() => excelInput.current?.click()} type="button"><Upload size={15} />Chọn file Excel</button>
+              <input accept=".xlsx" hidden onChange={handleExcelImport} ref={excelInput} type="file" />
+            </div>
+            {excelImportProgress && <p className="page-description" role="status">{excelImportProgress}</p>}
+            {excelDialogFeedback && <p className={`api-feedback api-feedback--${excelDialogFeedback.type}`} role={excelDialogFeedback.type === 'error' ? 'alert' : 'status'}>{excelDialogFeedback.text}</p>}
+            <div className="equipment-import-modal__footer">
+              <button className="button button--secondary" disabled={excelImporting} onClick={closeExcelImportDialog} type="button">Đóng</button>
+            </div>
+          </section>
+        </div>
+      )}
       {showForm && (
         <form className="api-form" onSubmit={handleCreate}>
           <h2>Thêm thiết bị</h2>
@@ -306,7 +451,13 @@ export default function EquipmentListPage({ role }) {
         <label>Ngày mua đến<input onChange={(event) => setFilters((current) => ({ ...current, to: event.target.value }))} type="date" value={filters.to} /></label>
         <div className="filter-grid__actions"><button className="button button--primary" type="submit">Lọc thiết bị</button><button className="button button--secondary" onClick={clearFilters} type="button">Xóa lọc</button></div>
       </form>
-      {feedback && <div className={`api-feedback api-feedback--${feedback.type}`} role="status">{feedback.text}</div>}
+      {feedback && (
+        <div className={`api-feedback api-feedback--${feedback.type}`} role={feedback.type === 'error' ? 'alert' : 'status'}>
+          <p>{feedback.text}</p>
+          {feedback.errors?.length > 0 && <ul>{feedback.errors.map((message) => <li key={message}>{message}</li>)}</ul>}
+          {feedback.remainingErrors > 0 && <p>Còn {feedback.remainingErrors} lỗi khác chưa hiển thị.</p>}
+        </div>
+      )}
       <ApiTable columns={columns} error={error} loading={loading} onRetry={reload} rows={rows} />
       {data && !error && (
         <div className="pagination-bar">
