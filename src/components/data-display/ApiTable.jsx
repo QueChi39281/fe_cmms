@@ -30,45 +30,47 @@ export default function ApiTable({ columns, rows, loading, error, onRetry, actio
   }
 
   return (
-    <section className="panel api-table-panel">
-      {loading ? (
-        <p className="api-table-state">Đang tải dữ liệu...</p>
-      ) : error ? (
-        <div className="api-table-state">
-          <span>{error.message || 'Không thể tải dữ liệu từ máy chủ.'}</span>
-          <button className="button button--secondary" type="button" onClick={onRetry}><RefreshCw size={14} /> Thử lại</button>
-        </div>
-      ) : rows.length === 0 ? (
-        <p className="api-table-state">Chưa có dữ liệu phù hợp.</p>
-      ) : (
-        <div className="api-table-scroll">
-          <table className="api-table">
-            <thead>
-              <tr>
-                {columns.map((column) => (
-                  <th key={column.key}>
-                    {column.sortable ? (
-                      <button className="table-sort" onClick={() => toggleSort(column.key)} type="button">
-                        {column.label}
-                        {sort.key !== column.key ? <ArrowUpDown size={12} /> : sort.direction === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />}
-                      </button>
-                    ) : column.label}
-                  </th>
-                ))}
-                {actions && <th>Thao tác</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {sortedRows.map((row) => (
-                <tr key={row.id}>
-                  {columns.map((column) => <td key={column.key}>{column.render ? column.render(row) : row[column.key] ?? '—'}</td>)}
-                  {actions && <td>{actions(row)}</td>}
-                </tr>
+    <section aria-busy={loading} className="panel api-table-panel">
+      <div className="api-table-scroll">
+        <table className="api-table">
+          <thead>
+            <tr>
+              {columns.map((column) => (
+                <th key={column.key}>
+                  {column.sortable ? (
+                    <button className="table-sort" onClick={() => toggleSort(column.key)} type="button">
+                      {column.label}
+                      {sort.key !== column.key ? <ArrowUpDown size={12} /> : sort.direction === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />}
+                    </button>
+                  ) : column.label}
+                </th>
               ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+              {actions && <th>Thao tác</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {loading || error || sortedRows.length === 0 ? (
+              <tr>
+                <td className="api-table-state-cell" colSpan={columns.length + (actions ? 1 : 0)}>
+                  <div className="api-table-state" role={error ? 'alert' : 'status'}>
+                    {loading ? 'Đang tải dữ liệu...' : error ? (
+                      <>
+                        <span>{error.message || 'Không thể tải dữ liệu từ máy chủ.'}</span>
+                        <button className="button button--secondary" type="button" onClick={onRetry}><RefreshCw size={14} /> Thử lại</button>
+                      </>
+                    ) : 'Chưa có dữ liệu phù hợp.'}
+                  </div>
+                </td>
+              </tr>
+            ) : sortedRows.map((row) => (
+              <tr key={row.id}>
+                {columns.map((column) => <td key={column.key}>{column.render ? column.render(row) : row[column.key] ?? '—'}</td>)}
+                {actions && <td>{actions(row)}</td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   )
 }

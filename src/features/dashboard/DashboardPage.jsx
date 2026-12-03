@@ -121,7 +121,7 @@ export default function DashboardPage({ role }) {
                 <span className={`status-pill status-pill--${task.stage === 'done' ? 'green' : task.stage === 'in_progress' ? 'blue' : 'amber'}`}>{taskStages[task.stage] ?? task.stage}</span>
                 <span className="task-time">{formatTime(task.createdAt)}</span>
               </div>
-            )) : <p className="dashboard-state">{error ? 'Không tải được dữ liệu.' : 'Chưa có lệnh công việc.'}</p>}
+            )) : <p className="dashboard-state">{error ? 'Không tải được dữ liệu.' : 'Chưa có Task.'}</p>}
           </div>
         </article>
         <article className="panel health-panel">
@@ -137,7 +137,7 @@ export default function DashboardPage({ role }) {
           </div>
         </article>
       </section>
-      <section className="notice-bar"><span className="notice-bar__icon"><Sparkles size={16} /></span><div><strong>Lệnh công việc</strong><p>{loading ? 'Đang đồng bộ dữ liệu...' : snapshot ? `${snapshot.taskTotal} lệnh công việc trong hệ thống, ${activeTasks} đang thực hiện.` : 'Không thể đồng bộ dữ liệu từ máy chủ.'}</p></div><Link className="text-link" to={`/${role.id}/equipment`}>Thiết bị <CalendarDays size={13} /></Link></section>
+      <section className="notice-bar"><span className="notice-bar__icon"><Sparkles size={16} /></span><div><strong>Task</strong><p>{loading ? 'Đang đồng bộ dữ liệu...' : snapshot ? `${snapshot.taskTotal} Task trong hệ thống, ${activeTasks} đang thực hiện.` : 'Không thể đồng bộ dữ liệu từ máy chủ.'}</p></div><Link className="text-link" to={`/${role.id}/equipment`}>Thiết bị <CalendarDays size={13} /></Link></section>
     </div>
   )
 }

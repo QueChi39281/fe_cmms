@@ -25,7 +25,7 @@ export const navigationByRole = {
     { label: 'Thiết bị', path: 'equipment', icon: Cpu },
     { label: 'Vật tư', path: 'inventory', icon: Boxes },
     { label: 'Yêu cầu sửa chữa', path: 'requests', icon: Clock3 },
-    { label: 'Lệnh công việc', path: 'work-orders', icon: ClipboardList },
+    { label: 'Task', path: 'work-orders', icon: ClipboardList },
     { label: 'Người dùng', path: 'users', icon: Users },
     { label: 'Báo cáo', path: 'reports', icon: BarChart3 },
     { label: 'Cài đặt', path: 'settings', icon: Settings },
@@ -35,7 +35,7 @@ export const navigationByRole = {
     { label: 'Thiết bị', path: 'equipment', icon: Cpu },
     { label: 'Vật tư', path: 'inventory', icon: Boxes },
     { label: 'Yêu cầu sửa chữa', path: 'requests', icon: Clock3 },
-    { label: 'Lệnh công việc', path: 'work-orders', icon: ClipboardList },
+    { label: 'Task', path: 'work-orders', icon: ClipboardList },
     { label: 'Báo cáo', path: 'reports', icon: BarChart3 },
   ],
   'equipment-user': [
@@ -45,7 +45,7 @@ export const navigationByRole = {
   ],
   technician: [
     { label: 'Tổng quan', path: 'dashboard', icon: LayoutDashboard },
-    { label: 'Lệnh công việc', path: 'work-orders', icon: ClipboardList },
+    { label: 'Task', path: 'work-orders', icon: ClipboardList },
     { label: 'Thiết bị', path: 'equipment', icon: Cpu },
   ],
 }
@@ -67,7 +67,7 @@ export const dashboardData = {
     stats: [
       { label: 'Thiết bị phụ trách', value: '84', change: '4 khu vực', icon: Cpu, tone: 'blue' },
       { label: 'Chờ phê duyệt', value: '09', change: '3 ưu tiên cao', icon: Clock3, tone: 'amber' },
-      { label: 'Lệnh công việc', value: '16', change: '11 đang thực hiện', icon: Wrench, tone: 'violet' },
+      { label: 'Task', value: '16', change: '11 đang thực hiện', icon: Wrench, tone: 'violet' },
       { label: 'Hoàn thành đúng hạn', value: '92%', change: '+4.1% tháng trước', icon: TrendingUp, tone: 'green' },
     ],
   },

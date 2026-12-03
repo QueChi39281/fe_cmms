@@ -7,7 +7,8 @@
 .table-sort:hover { color: #3867e8; }
 .api-table td strong { color: #354254; font-weight: 600; }
 .api-table tbody tr:last-child td { border-bottom: 0; }
-.api-table-state { display: flex; min-height: 180px; align-items: center; justify-content: center; gap: 12px; margin: 0; color: #8994a2; font-size: 12px; }
+.api-table-state { display: flex; min-height: 150px; align-items: center; justify-content: center; gap: 12px; margin: 0; color: #8994a2; font-size: 12px; }
+.api-table-state-cell { height: 180px; }
 .api-table .button { min-height: 32px; padding: 0 10px; font-size: 10px; }
 .api-feedback { margin-bottom: 14px; padding: 10px 12px; border-radius: 7px; font-size: 11px; }
 .api-feedback--error { color: #a64343; background: #fff0ef; }
