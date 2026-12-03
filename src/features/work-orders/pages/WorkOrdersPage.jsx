@@ -383,7 +383,7 @@ export default function WorkOrdersPage({ role }) {
                 onDragOver={(event) => { if (isValidDrop) event.preventDefault() }}
                 onDrop={(event) => { if (isValidDrop) handleDrop(event, stage.id) }}
               >
-                <header className="task-board__column-header">
+                <header className={`task-board__column-header task-board__column-header--${stage.id}`}>
                   <h2><span className={`task-stage-dot task-stage-dot--${stage.id}`} />{stage.label}</h2>
                   <span className="task-board__count">{columnTasks.length}</span>
                 </header>

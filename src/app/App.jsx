@@ -56,7 +56,7 @@ function RoleRoutes() {
       <Route index element={<Navigate to="dashboard" replace />} />
       <Route path="dashboard" element={<DashboardPage role={role} />} />
       <Route path="equipment/:deviceId" element={<EquipmentDetailPage role={role} />} />
-      {role.id === 'admin' && <Route path="users/:userId" element={<UserDetailPage role={role} />} />}
+      <Route path="users/:userId" element={<UserDetailPage role={role} />} />
       {navigationByRole[role.id]
         .filter((item) => item.path !== 'dashboard')
         .map((item) => {

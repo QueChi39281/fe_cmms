@@ -2,7 +2,7 @@
 .api-table-scroll { overflow-x: auto; }
 .api-table { width: 100%; border-collapse: collapse; text-align: left; }
 .api-table th, .api-table td { min-width: 105px; padding: 14px 17px; border-bottom: 1px solid #f0f2f5; color: #647082; font-size: 11px; vertical-align: middle; }
-.api-table th { color: #8a94a2; background: #fbfcfd; font-size: 9px; font-weight: 700; letter-spacing: .45px; text-transform: uppercase; }
+.api-table th { border-bottom-color: #cbdcf9; color: #28559e; background: #deebff; font-size: 9px; font-weight: 700; letter-spacing: .45px; text-transform: uppercase; }
 .table-sort { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; color: inherit; background: transparent; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
 .table-sort:hover { color: #3867e8; }
 .api-table td strong { color: #354254; font-weight: 600; }

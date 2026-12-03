@@ -92,7 +92,9 @@ export default function UserDetailPage({ role }) {
         <div><p className="eyebrow">{role.label} / Hồ sơ người dùng</p><h1>{user.username}</h1><p className="page-description">Thông tin tài khoản đầy đủ. Chỉ các trường API cho phép mới có thể cập nhật.</p></div>
         <div className="row-actions">
           {isOwnAccount && <button className="button button--primary" onClick={() => { setEditing((value) => !value); setFeedback(null) }} type="button">{editing ? 'Đóng chỉnh sửa' : 'Chỉnh sửa thông tin'}</button>}
-          <Link className="button button--secondary" to={`/${role.id}/users`}>Quay lại danh sách</Link>
+          <Link className="button button--secondary" to={`/${role.id}/${role.id === 'admin' ? 'users' : role.id === 'technician' ? 'work-orders' : 'requests'}`}>
+            {role.id === 'admin' ? 'Quay lại danh sách người dùng' : 'Quay lại'}
+          </Link>
         </div>
       </div>
       {feedback && <div className={`api-feedback api-feedback--${feedback.type}`} role={feedback.type === 'error' ? 'alert' : 'status'}>{feedback.text}</div>}

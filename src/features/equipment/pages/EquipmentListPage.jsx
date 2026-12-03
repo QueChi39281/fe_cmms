@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { Download, Plus, Upload, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import { useApi } from '../../../hooks/useApi.js'
-import { changeEquipmentState, createDeviceCategory, createDeviceSource, createEquipment, getDeviceCategories, getDeviceSources, getEquipment } from '../../../services/api/equipment.js'
+import { changeEquipmentState, createDeviceCategory, createDeviceSource, createEquipment, getDeviceCategories, getDeviceEmployeeAssignments, getDeviceSources, getEquipment, getEquipmentById } from '../../../services/api/equipment.js'
 import { equipmentStates, stateTransitions } from '../equipment.constants.js'
 
 const initialFilters = {
@@ -22,6 +22,54 @@ function formatDate(value) {
   if (!value) return '—'
   const parsed = new Date(value)
   return Number.isNaN(parsed.getTime()) ? value : new Intl.DateTimeFormat('vi-VN').format(parsed)
+}
+
+async function getAllDeviceEmployeeAssignments(firstPage) {
+  if (!Array.isArray(firstPage?.items) || !Number.isFinite(Number(firstPage.total))) {
+    throw new Error('Dữ liệu thiết bị được cấp phát trả về không đúng định dạng.')
+  }
+  const assignments = [...firstPage.items]
+  const total = Number(firstPage.total)
+  let page = 2
+  while (assignments.length < total) {
+    const result = await getDeviceEmployeeAssignments(`?page=${page}&limit=100`)
+    if (!Array.isArray(result?.items)) {
+      throw new Error('Dữ liệu thiết bị được cấp phát trả về không đúng định dạng.')
+    }
+    if (!result.items.length) throw new Error('Không thể tải đủ danh sách thiết bị được cấp phát.')
+    assignments.push(...result.items)
+    page += 1
+  }
+  return assignments
+}
+
+function filterEmployeeDevices(devices, filters) {
+  const search = filters.search.trim().toLocaleLowerCase('vi')
+  return devices.filter((device) => {
+    if (search && ![
+      device.code,
+      device.model,
+      device.serialNumber,
+    ].some((value) => String(value ?? '').toLocaleLowerCase('vi').startsWith(search))
+      && !String(device.installLocation ?? '').toLocaleLowerCase('vi').includes(search)) return false
+    if (filters.categoryId && String(device.category?.id) !== filters.categoryId) return false
+    if (filters.manufacturerId && String(device.manufacturer?.id) !== filters.manufacturerId) return false
+    if (filters.supplierId && String(device.supplier?.id) !== filters.supplierId) return false
+    if (filters.state && device.state !== filters.state) return false
+    if (filters.above && (device.purchasePrice == null || Number(device.purchasePrice) < Number(filters.above))) return false
+    if (filters.below && (device.purchasePrice == null || Number(device.purchasePrice) > Number(filters.below))) return false
+    if (filters.from || filters.to) {
+      const purchaseDate = device.purchaseDate ? new Date(device.purchaseDate) : null
+      if (!purchaseDate || Number.isNaN(purchaseDate.getTime())) return false
+      if (filters.from && purchaseDate < new Date(filters.from)) return false
+      if (filters.to) {
+        const toDate = new Date(filters.to)
+        toDate.setDate(toDate.getDate() + 1)
+        if (purchaseDate >= toDate) return false
+      }
+    }
+    return true
+  })
 }
 
 export default function EquipmentListPage({ role }) {
@@ -45,17 +93,68 @@ export default function EquipmentListPage({ role }) {
   const [excelImportProgress, setExcelImportProgress] = useState('')
   const [excelDialogFeedback, setExcelDialogFeedback] = useState(null)
   const excelInput = useRef(null)
+  const isEquipmentUser = role.id === 'equipment-user'
   const canManage = role.id === 'admin' || role.id === 'manager'
+  const [employeeDevices, setEmployeeDevices] = useState([])
+  const [employeeDevicesLoading, setEmployeeDevicesLoading] = useState(isEquipmentUser)
+  const [employeeDevicesError, setEmployeeDevicesError] = useState(null)
 
   const listUrl = useMemo(() => {
+    if (isEquipmentUser) return '/devices/employees?page=1&limit=100'
     const params = new URLSearchParams({ page: String(page), limit: '20' })
     Object.entries(appliedFilters).forEach(([key, value]) => {
       if (value) params.set(key, value)
     })
     return `/devices?${params}`
-  }, [appliedFilters, page])
-  const { data, loading, error, reload } = useApi(listUrl)
+  }, [appliedFilters, isEquipmentUser, page])
+  const { data: responseData, loading: responseLoading, error: responseError, reload: reloadResponse } = useApi(listUrl)
+
+  useEffect(() => {
+    if (!isEquipmentUser || responseLoading || responseError || !responseData) return undefined
+    let active = true
+    async function loadEmployeeDevices() {
+      try {
+        const assignments = await getAllDeviceEmployeeAssignments(responseData)
+        const deviceIds = [...new Set(assignments
+          .map((assignment) => Number(assignment.device?.id))
+          .filter((id) => Number.isInteger(id) && id > 0))]
+        const devices = await Promise.all(deviceIds.map((id) => getEquipmentById(id)))
+        if (!active) return
+        setEmployeeDevices(devices.sort((left, right) => left.code.localeCompare(right.code, 'vi', { numeric: true })))
+        setEmployeeDevicesError(null)
+      } catch (requestError) {
+        if (active) setEmployeeDevicesError(requestError)
+      } finally {
+        if (active) setEmployeeDevicesLoading(false)
+      }
+    }
+    loadEmployeeDevices()
+    return () => { active = false }
+  }, [isEquipmentUser, responseData, responseError, responseLoading])
+
+  function reloadEmployeeDevices() {
+    setEmployeeDevices([])
+    setEmployeeDevicesError(null)
+    setEmployeeDevicesLoading(true)
+    reloadResponse()
+  }
+
+  const filteredEmployeeDevices = useMemo(
+    () => filterEmployeeDevices(employeeDevices, appliedFilters),
+    [appliedFilters, employeeDevices],
+  )
+  const data = isEquipmentUser
+    ? {
+      items: filteredEmployeeDevices.slice((page - 1) * 20, page * 20),
+      total: filteredEmployeeDevices.length,
+      page,
+      limit: 20,
+    }
+    : responseData
   const rows = data?.items ?? []
+  const loading = isEquipmentUser ? responseLoading || (!responseError && employeeDevicesLoading) : responseLoading
+  const error = isEquipmentUser ? responseError || employeeDevicesError : responseError
+  const reload = isEquipmentUser ? reloadEmployeeDevices : reloadResponse
 
   useEffect(() => {
     let active = true
@@ -245,22 +344,27 @@ export default function EquipmentListPage({ role }) {
     setExcelExporting(true)
     setFeedback(null)
     try {
-      const exportParams = new URLSearchParams({ page: '1', limit: '100' })
-      Object.entries(appliedFilters).forEach(([key, value]) => {
-        if (value) exportParams.set(key, value)
-      })
-      const devices = []
-      let total = 0
-      do {
-        const result = await getEquipment(`?${exportParams}`)
-        if (!Array.isArray(result?.items)) throw new Error('Dữ liệu thiết bị trả về không đúng định dạng.')
-        devices.push(...result.items)
-        total = result.total
-        if (!result.items.length && devices.length < total) {
-          throw new Error('Không thể tải đủ dữ liệu thiết bị để xuất Excel.')
-        }
-        exportParams.set('page', String(Number(exportParams.get('page')) + 1))
-      } while (devices.length < total)
+      let devices
+      if (isEquipmentUser) {
+        devices = filteredEmployeeDevices
+      } else {
+        const exportParams = new URLSearchParams({ page: '1', limit: '100' })
+        Object.entries(appliedFilters).forEach(([key, value]) => {
+          if (value) exportParams.set(key, value)
+        })
+        devices = []
+        let total = 0
+        do {
+          const result = await getEquipment(`?${exportParams}`)
+          if (!Array.isArray(result?.items)) throw new Error('Dữ liệu thiết bị trả về không đúng định dạng.')
+          devices.push(...result.items)
+          total = result.total
+          if (!result.items.length && devices.length < total) {
+            throw new Error('Không thể tải đủ dữ liệu thiết bị để xuất Excel.')
+          }
+          exportParams.set('page', String(Number(exportParams.get('page')) + 1))
+        } while (devices.length < total)
+      }
 
       const { downloadEquipmentExport } = await import('../utils/equipmentExcel.js')
       await downloadEquipmentExport(devices, equipmentStates)
@@ -331,9 +435,9 @@ export default function EquipmentListPage({ role }) {
   return (
     <section className="resource-page">
       <div className="page-heading">
-        <div><p className="eyebrow">{role.label}</p><h1>Thiết bị</h1><p className="page-description">Tra cứu thiết bị theo bộ lọc của API và xem hồ sơ, lịch sử trạng thái.</p></div>
+        <div><p className="eyebrow">{role.label}</p><h1>{isEquipmentUser ? 'Thiết bị của tôi' : 'Thiết bị'}</h1><p className="page-description">{isEquipmentUser ? 'Danh sách chỉ gồm thiết bị đang được cấp phát cho bạn.' : 'Tra cứu thiết bị theo bộ lọc của API và xem hồ sơ, lịch sử trạng thái.'}</p></div>
         <div className="row-actions equipment-excel-toolbar">
-          <button className="button button--secondary" disabled={excelExporting || excelImporting} onClick={handleExcelExport} type="button"><Download size={15} />{excelExporting ? 'Đang xuất...' : 'Xuất Excel'}</button>
+          <button className="button button--secondary" disabled={excelExporting || excelImporting || (isEquipmentUser && (loading || error))} onClick={handleExcelExport} type="button"><Download size={15} />{excelExporting ? 'Đang xuất...' : 'Xuất Excel'}</button>
           {canManage && (
             <>
               <button className="button button--secondary" disabled={excelImporting} onClick={() => { setFeedback(null); setExcelDialogFeedback(null); setShowExcelImportDialog(true) }} type="button"><Upload size={15} />Nhập Excel</button>
