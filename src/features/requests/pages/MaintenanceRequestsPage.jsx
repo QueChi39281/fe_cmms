@@ -11,7 +11,7 @@ import {
   resolveMaintenanceRequest,
   updateMaintenanceRequest,
 } from '../../../services/api/requests.js'
-import { getEquipmentById } from '../../../services/api/equipment.js'
+import { getDeviceEmployeeAssignments, getEquipmentById } from '../../../services/api/equipment.js'
 import { notifyRequestError, notifyToast } from '../../../services/feedback/toast.js'
 
 const EMPTY_TICKETS = []
@@ -43,11 +43,39 @@ function getLocalizedPriority(value) {
   return priorityLabels[value] ?? value ?? '—'
 }
 
+async function getAllAssignedDevices() {
+  const assignments = []
+  let page = 1
+  let total = 0
+  do {
+    const result = await getDeviceEmployeeAssignments(`?page=${page}&limit=100`)
+    if (!Array.isArray(result?.items) || !Number.isFinite(Number(result.total))) {
+      throw new Error('Dữ liệu thiết bị được phân công trả về không đúng định dạng.')
+    }
+    assignments.push(...result.items)
+    total = Number(result.total)
+    if (assignments.length >= total) break
+    if (!result.items.length) throw new Error('Không thể tải đủ danh sách thiết bị được phân công.')
+    page += 1
+  } while (assignments.length < total)
+
+  const uniqueDevices = new Map()
+  assignments
+    .filter((assignment) => !assignment.isReturned && assignment.device?.id && assignment.device?.code)
+    .forEach((assignment) => uniqueDevices.set(Number(assignment.device.id), assignment.device))
+  return [...uniqueDevices.values()]
+    .sort((left, right) => left.code.localeCompare(right.code, 'vi', { numeric: true }))
+}
+
 export default function MaintenanceRequestsPage({ role }) {
   const [filters, setFilters] = useState({ priority: '', from: '', to: '' })
   const [appliedFilters, setAppliedFilters] = useState({ priority: '', from: '', to: '' })
   const [page, setPage] = useState(1)
   const [showForm, setShowForm] = useState(false)
+  const [assignedDevices, setAssignedDevices] = useState([])
+  const [assignedDevicesLoading, setAssignedDevicesLoading] = useState(false)
+  const [assignedDevicesError, setAssignedDevicesError] = useState(null)
+  const [assignedDevicesReloadKey, setAssignedDevicesReloadKey] = useState(0)
   const [editingTicket, setEditingTicket] = useState(null)
   const [submitting, setSubmitting] = useState(false)
   const [pendingTicketId, setPendingTicketId] = useState(null)
@@ -74,6 +102,22 @@ export default function MaintenanceRequestsPage({ role }) {
     () => [...new Set(rows.map((ticket) => Number(ticket.deviceId)).filter((id) => Number.isInteger(id) && id > 0))],
     [rows],
   )
+
+  useEffect(() => {
+    if (!showForm || !canCreate) return undefined
+    let active = true
+    getAllAssignedDevices()
+      .then((devices) => {
+        if (!active) return
+        setAssignedDevices(devices)
+        setAssignedDevicesError(null)
+      })
+      .catch((requestError) => {
+        if (active) setAssignedDevicesError(requestError)
+      })
+      .finally(() => active && setAssignedDevicesLoading(false))
+    return () => { active = false }
+  }, [assignedDevicesReloadKey, canCreate, showForm])
 
   useEffect(() => {
     if (!creatorIds.length && !deviceIds.length) return undefined
@@ -111,16 +155,25 @@ export default function MaintenanceRequestsPage({ role }) {
     event.preventDefault()
     const form = event.currentTarget
     const formData = new FormData(form)
+    const deviceCode = String(formData.get('deviceCode') ?? '').trim()
+    const selectedDevice = assignedDevices.find(
+      (device) => device.code.toLocaleLowerCase('vi') === deviceCode.toLocaleLowerCase('vi'),
+    )
+    if (!selectedDevice) {
+      notifyToast('error', 'Hãy chọn mã thiết bị trong danh sách thiết bị đang được phân công.')
+      return
+    }
     setSubmitting(true)
     try {
       await createMaintenanceRequest({
-        deviceId: Number(formData.get('deviceId')),
+        deviceId: Number(selectedDevice.id),
         priority: formData.get('priority'),
         description: String(formData.get('description')).trim(),
         imgUrl: String(formData.get('imgUrl')).trim(),
       })
       form.reset()
       setShowForm(false)
+      setAssignedDevices([])
       notifyToast('success', 'Đã gửi yêu cầu sửa chữa.')
       setPage(1)
       reload()
@@ -129,6 +182,23 @@ export default function MaintenanceRequestsPage({ role }) {
     } finally {
       setSubmitting(false)
     }
+  }
+
+  function toggleCreateForm() {
+    setEditingTicket(null)
+    if (showForm) {
+      setShowForm(false)
+      return
+    }
+    setAssignedDevicesLoading(true)
+    setAssignedDevicesError(null)
+    setShowForm(true)
+  }
+
+  function retryAssignedDevices() {
+    setAssignedDevicesLoading(true)
+    setAssignedDevicesError(null)
+    setAssignedDevicesReloadKey((current) => current + 1)
   }
 
   async function handleUpdate(event) {
@@ -270,7 +340,7 @@ export default function MaintenanceRequestsPage({ role }) {
           <p className="page-description">Theo dõi tình trạng thiết bị và gửi yêu cầu bảo trì để được hỗ trợ kịp thời.</p>
         </div>
         {canCreate && (
-          <button className="button button--primary" onClick={() => { setEditingTicket(null); setShowForm((visible) => !visible) }} type="button">
+          <button className="button button--primary" onClick={toggleCreateForm} type="button">
             <Plus size={16} /> Tạo yêu cầu
           </button>
         )}
@@ -279,7 +349,32 @@ export default function MaintenanceRequestsPage({ role }) {
       {showForm && canCreate && (
         <form className="api-form" onSubmit={handleCreate}>
           <h2>Gửi yêu cầu sửa chữa</h2>
-          <label>ID thiết bị<input min="1" name="deviceId" required type="number" /></label>
+          <label>Mã thiết bị đang được phân công
+            <input
+              autoComplete="off"
+              disabled={assignedDevicesLoading || Boolean(assignedDevicesError) || assignedDevices.length === 0}
+              list="assigned-device-code-suggestions"
+              name="deviceCode"
+              placeholder="Nhập hoặc chọn mã thiết bị"
+              required
+              type="text"
+            />
+            <datalist id="assigned-device-code-suggestions">
+              {assignedDevices.map((device) => (
+                <option key={device.id} label={device.model || ''} value={device.code} />
+              ))}
+            </datalist>
+          </label>
+          {assignedDevicesLoading && <p className="page-description api-form__wide">Đang tải thiết bị được phân công...</p>}
+          {assignedDevicesError && (
+            <div className="api-feedback api-feedback--error request-assigned-device-error" role="status">
+              Không thể tải thiết bị được phân công.
+              <button className="button button--secondary" onClick={retryAssignedDevices} type="button">Thử lại</button>
+            </div>
+          )}
+          {!assignedDevicesLoading && !assignedDevicesError && assignedDevices.length === 0 && (
+            <p className="page-description api-form__wide">Bạn chưa có thiết bị đang được phân công nên chưa thể gửi yêu cầu.</p>
+          )}
           <label>Mức độ ưu tiên
             <select defaultValue="medium" name="priority">
               <option value="low">Thấp</option>
@@ -290,7 +385,11 @@ export default function MaintenanceRequestsPage({ role }) {
           <label className="api-form__wide">Mô tả tình trạng<textarea name="description" placeholder="Mô tả lỗi hoặc nhu cầu bảo trì" /></label>
           <label className="api-form__wide">Liên kết hình ảnh<input name="imgUrl" type="url" /></label>
           <div className="api-form__actions">
-            <button className="button button--primary" disabled={submitting} type="submit">{submitting ? 'Đang gửi...' : 'Gửi yêu cầu'}</button>
+            <button
+              className="button button--primary"
+              disabled={submitting || assignedDevicesLoading || Boolean(assignedDevicesError) || assignedDevices.length === 0}
+              type="submit"
+            >{submitting ? 'Đang gửi...' : 'Gửi yêu cầu'}</button>
             <button className="button button--secondary" onClick={() => setShowForm(false)} type="button">Hủy</button>
           </div>
         </form>

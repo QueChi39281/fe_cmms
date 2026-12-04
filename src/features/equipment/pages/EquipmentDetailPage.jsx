@@ -1,9 +1,17 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { Save } from 'lucide-react'
+import { Save, UserPlus } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import { useApi } from '../../../hooks/useApi.js'
-import { changeEquipmentState, getDeviceCategories, getDeviceSources, updateEquipment } from '../../../services/api/equipment.js'
+import { getEmployeeById, getEmployees } from '../../../services/api/employees.js'
+import {
+  changeEquipmentState,
+  createDeviceEmployeeAssignment,
+  getDeviceCategories,
+  getDeviceEmployeeAssignmentById,
+  getDeviceSources,
+  updateEquipment,
+} from '../../../services/api/equipment.js'
 import { notifyRequestError, notifyToast } from '../../../services/feedback/toast.js'
 import { equipmentStates, stateTransitions } from '../equipment.constants.js'
 
@@ -22,6 +30,17 @@ function displayValue(value) {
   return String(value)
 }
 
+function formatSpecificationValue(value) {
+  if (value === undefined || value === null || value === '') return '—'
+  return typeof value === 'object' ? JSON.stringify(value) : String(value)
+}
+
+function getSpecificationRows(value) {
+  if (Array.isArray(value)) return value.map((item, index) => [`Thông số ${index + 1}`, item])
+  if (!value || typeof value !== 'object') return []
+  return Object.entries(value)
+}
+
 function dateForInput(value) {
   if (!value) return ''
   const parsed = new Date(value)
@@ -32,20 +51,113 @@ function dateForInput(value) {
   return `${year}-${month}-${day}`
 }
 
+async function fetchAllEmployees() {
+  const employees = []
+  let page = 1
+  let total = 0
+  do {
+    const result = await getEmployees(`?page=${page}&limit=100`)
+    if (!Array.isArray(result?.items) || !Number.isFinite(Number(result.total))) {
+      throw new Error('Dữ liệu nhân viên trả về không đúng định dạng.')
+    }
+    employees.push(...result.items)
+    total = Number(result.total)
+    if (employees.length >= total) break
+    if (!result.items.length) throw new Error('Không thể tải đủ danh sách nhân viên.')
+    page += 1
+  } while (employees.length < total)
+  return employees
+}
+
 export default function EquipmentDetailPage({ role }) {
   const { deviceId } = useParams()
   const [searchParams] = useSearchParams()
   const [historyPage, setHistoryPage] = useState(1)
   const [editing, setEditing] = useState(searchParams.get('edit') === '1')
   const [submitting, setSubmitting] = useState(false)
+  const [showAssignmentForm, setShowAssignmentForm] = useState(false)
+  const [assignmentSubmitting, setAssignmentSubmitting] = useState(false)
+  const [employeeOptionsLoading, setEmployeeOptionsLoading] = useState(false)
+  const [employeeOptionsError, setEmployeeOptionsError] = useState(null)
+  const [employeeOptions, setEmployeeOptions] = useState([])
+  const [employeeOptionsReload, setEmployeeOptionsReload] = useState(0)
+  const [employeeAssignmentReload, setEmployeeAssignmentReload] = useState(0)
+  const [employeeAssignmentResult, setEmployeeAssignmentResult] = useState({
+    deviceId: null,
+    assignmentId: null,
+    assignment: null,
+    employee: null,
+    loading: false,
+    error: null,
+  })
   const [referencesLoading, setReferencesLoading] = useState(true)
   const [references, setReferences] = useState({ categories: [], manufacturers: [], suppliers: [] })
   const [referencesError, setReferencesError] = useState(null)
   const canManage = role.id === 'admin' || role.id === 'manager'
   const { data: device, loading, error, reload } = useApi(`/devices/${encodeURIComponent(deviceId)}`)
   const { data: history, loading: historyLoading, error: historyError, reload: reloadHistory } = useApi(
-    `/devices/${encodeURIComponent(deviceId)}/history?page=${historyPage}&limit=20`,
+    `/devices/${encodeURIComponent(deviceId)}/state-history?page=${historyPage}&limit=20`,
   )
+  const currentUsageId = device?.currentUsage?.id
+
+  useEffect(() => {
+    if (!device?.id || !currentUsageId) return undefined
+
+    let active = true
+    getDeviceEmployeeAssignmentById(currentUsageId)
+      .then(async (assignment) => {
+        if (!assignment || Number(assignment.device?.id) !== Number(device.id) || assignment.isReturned) {
+          return { assignment: null, employee: null }
+        }
+        if (!assignment.employeeId) throw new Error('Bản ghi cấp phát không có mã nhân viên.')
+        const employee = await getEmployeeById(assignment.employeeId)
+        return { assignment, employee }
+      })
+      .then(({ assignment, employee }) => {
+        if (active) setEmployeeAssignmentResult({
+          deviceId: device.id,
+          assignmentId: currentUsageId,
+          assignment,
+          employee,
+          loading: false,
+          error: null,
+        })
+      })
+      .catch((requestError) => {
+        if (active) setEmployeeAssignmentResult({
+          deviceId: device.id,
+          assignmentId: currentUsageId,
+          assignment: null,
+          employee: null,
+          loading: false,
+          error: requestError,
+        })
+      })
+    return () => { active = false }
+  }, [currentUsageId, device?.id, employeeAssignmentReload])
+
+  useEffect(() => {
+    if (!showAssignmentForm || !canManage) return undefined
+    let active = true
+    fetchAllEmployees()
+      .then((employees) => {
+        if (!active) return
+        const availableEmployees = employees
+          .filter((employee) => Number.isSafeInteger(Number(employee.employee?.id))
+            && Number(employee.employee.id) > 0
+            && employee.user?.isActive
+            && !employee.employee?.endDate)
+          .sort((left, right) => (left.user.fullname || left.user.username)
+            .localeCompare(right.user.fullname || right.user.username, 'vi', { sensitivity: 'base' }))
+        setEmployeeOptions(availableEmployees)
+        setEmployeeOptionsError(null)
+      })
+      .catch((requestError) => {
+        if (active) setEmployeeOptionsError(requestError)
+      })
+      .finally(() => active && setEmployeeOptionsLoading(false))
+    return () => { active = false }
+  }, [canManage, employeeOptionsReload, showAssignmentForm])
 
   useEffect(() => {
     if (!editing) return undefined
@@ -75,6 +187,58 @@ export default function EquipmentDetailPage({ role }) {
     setReferencesLoading(true)
     setReferencesError(null)
     setEditing(true)
+  }
+
+  function openAssignmentForm() {
+    setEmployeeOptionsLoading(true)
+    setEmployeeOptionsError(null)
+    setShowAssignmentForm(true)
+  }
+
+  function retryEmployeeOptions() {
+    setEmployeeOptionsLoading(true)
+    setEmployeeOptionsError(null)
+    setEmployeeOptionsReload((current) => current + 1)
+  }
+
+  async function handleAssignment(event) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const formData = new FormData(form)
+    const employeeId = Number(formData.get('employeeId'))
+    const assignedAtInput = String(formData.get('assignedAt') ?? '').trim()
+    if (!Number.isSafeInteger(employeeId) || employeeId < 1) {
+      notifyToast('error', 'Vui lòng chọn nhân viên được phân công.')
+      return
+    }
+
+    const payload = {
+      deviceId: Number(device.id),
+      employeeId,
+    }
+    if (assignedAtInput) {
+      const assignedAt = new Date(assignedAtInput)
+      if (Number.isNaN(assignedAt.getTime())) {
+        notifyToast('error', 'Thời điểm phân công không hợp lệ.')
+        return
+      }
+      payload.assignedAt = assignedAt.toISOString()
+    }
+
+    setAssignmentSubmitting(true)
+    try {
+      const assignment = await createDeviceEmployeeAssignment(payload)
+      if (!assignment?.id) throw new Error('Phản hồi API không có mã phân công thiết bị.')
+      notifyToast('success', 'Đã phân công thiết bị cho nhân viên.')
+      setShowAssignmentForm(false)
+      form.reset()
+      reload()
+      reloadHistory()
+    } catch (requestError) {
+      notifyRequestError(requestError)
+    } finally {
+      setAssignmentSubmitting(false)
+    }
   }
 
   async function handleUpdate(event) {
@@ -143,6 +307,15 @@ export default function EquipmentDetailPage({ role }) {
   }
   if (!device) return <section className="resource-page"><p className="api-table-state">Không tìm thấy thiết bị.</p></section>
 
+  const employeeAssignmentMatches = Boolean(currentUsageId)
+    && employeeAssignmentResult.deviceId === device.id
+    && employeeAssignmentResult.assignmentId === currentUsageId
+  const employeeAssignmentLoading = Boolean(currentUsageId)
+    && (!employeeAssignmentMatches || employeeAssignmentResult.loading)
+  const currentEmployeeAssignment = employeeAssignmentMatches ? employeeAssignmentResult.assignment : null
+  const currentEmployee = employeeAssignmentMatches ? employeeAssignmentResult.employee : null
+  const employeeAssignmentError = employeeAssignmentMatches ? employeeAssignmentResult.error : null
+
   const details = [
     ['Mã thiết bị', device.code],
     ['ID', device.id],
@@ -156,6 +329,16 @@ export default function EquipmentDetailPage({ role }) {
     ['ID nhà cung cấp', device.supplier?.id],
     ['Trạng thái', equipmentStates[device.state] ?? device.state],
     ['Vị trí lắp đặt', device.installLocation],
+    ['Nhân viên đang được giao', employeeAssignmentLoading
+      ? 'Đang tải...'
+      : employeeAssignmentError
+        ? 'Không tải được thông tin nhân viên'
+        : currentEmployee?.user?.fullname
+          || currentEmployee?.user?.username
+          || 'Chưa được giao'],
+    ['Ngày cấp phát', currentEmployeeAssignment?.assignedAt
+      ? formatDate(currentEmployeeAssignment.assignedAt, true)
+      : null],
     ['Ngày sản xuất', formatDate(device.manufactureDate)],
     ['Ngày mua', formatDate(device.purchaseDate)],
     ['Giá mua', device.purchasePrice ? `${new Intl.NumberFormat('vi-VN').format(Number(device.purchasePrice))} đ` : null],
@@ -164,17 +347,45 @@ export default function EquipmentDetailPage({ role }) {
     ['Ngày tạo hồ sơ', formatDate(device.createdAt, true)],
     ['Cập nhật lần cuối', formatDate(device.updatedAt, true)],
   ]
+  const historyRows = (history?.items ?? [])
+    .slice()
+    .sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime())
+  const specificationRows = getSpecificationRows(device.specifications)
   const historyColumns = [
-    { key: 'id', label: 'Mã lịch sử', render: (entry) => `#${entry.id}` },
-    { key: 'oldState', label: 'Trạng thái trước', render: (entry) => equipmentStates[entry.oldState] ?? entry.oldState },
-    { key: 'newState', label: 'Trạng thái mới', render: (entry) => equipmentStates[entry.newState] ?? entry.newState },
-    { key: 'createdAt', label: 'Thời điểm', render: (entry) => formatDate(entry.createdAt, true) },
+    {
+      key: 'serialNumber',
+      label: 'STT',
+      render: (_entry, index) => (Number(history?.page ?? historyPage) - 1) * Number(history?.limit ?? 20) + index + 1,
+    },
+    { key: 'oldState', label: 'Trạng thái trước', sortable: true, render: (entry) => equipmentStates[entry.oldState] ?? entry.oldState },
+    { key: 'newState', label: 'Trạng thái mới', sortable: true, render: (entry) => equipmentStates[entry.newState] ?? entry.newState },
+    {
+      key: 'description',
+      label: 'Mô tả',
+      render: (entry) => {
+        const taskId = Number(entry.task?.id ?? entry.taskId)
+        if (Number.isSafeInteger(taskId) && taskId > 0) {
+          return <Link className="device-code-link" to={`/${role.id}/work-orders/${taskId}`}>{entry.task?.title || `Task #${taskId}`}</Link>
+        }
+        return entry.description || `${equipmentStates[entry.oldState] ?? entry.oldState} → ${equipmentStates[entry.newState] ?? entry.newState}`
+      },
+    },
+    {
+      key: 'createdAt',
+      label: 'Thời điểm',
+      sortable: true,
+      sortValue: (entry) => new Date(entry.createdAt).getTime(),
+      render: (entry) => formatDate(entry.createdAt, true),
+    },
   ]
+  const canAssignDevice = canManage
+    && !device.currentUsage
+    && (stateTransitions[device.state] ?? []).includes('in_use')
 
   return (
     <section className="resource-page">
       <div className="page-heading">
-        <div><p className="eyebrow">{role.label} / Hồ sơ thiết bị</p><h1>{device.code}</h1><p className="page-description">Thông tin chi tiết thiết bị và nhật ký thay đổi trạng thái.</p></div>
+        <div><p className="eyebrow">Không gian làm việc / {role.label} / Thiết bị / Hồ sơ thiết bị</p><h1>{device.code}</h1></div>
         <div className="row-actions">
           {canManage && <button className="button button--primary" onClick={() => editing ? setEditing(false) : openEditor()} type="button">{editing ? 'Đóng chỉnh sửa' : 'Chỉnh sửa'}</button>}
           <Link className="button button--secondary" to={`/${role.id}/equipment`}>Quay lại danh sách</Link>
@@ -203,14 +414,72 @@ export default function EquipmentDetailPage({ role }) {
       )}
       <section className="panel equipment-detail-panel">
         <div className="panel__header">
-          <div><h2>Thông tin thiết bị</h2><p>Trường không có API cập nhật được giữ ở chế độ chỉ đọc.</p></div>
+          <div><h2>Thông tin thiết bị</h2></div>
           {canManage ? (
-            <select aria-label="Thay đổi trạng thái thiết bị" className="inline-select" onChange={(event) => event.target.value && handleStateChange(event.target.value)} value="">
-              <option value="">{equipmentStates[device.state] ?? device.state}</option>
-              {(stateTransitions[device.state] ?? []).map((state) => <option key={state} value={state}>{equipmentStates[state]}</option>)}
-            </select>
+            <div className="equipment-detail__header-actions">
+              <select aria-label="Thay đổi trạng thái thiết bị" className="inline-select" onChange={(event) => event.target.value && handleStateChange(event.target.value)} value="">
+                <option value="">{equipmentStates[device.state] ?? device.state}</option>
+                {(stateTransitions[device.state] ?? []).map((state) => <option key={state} value={state}>{equipmentStates[state]}</option>)}
+              </select>
+              {canAssignDevice && (
+                <button
+                  className="button button--primary"
+                  onClick={() => showAssignmentForm ? setShowAssignmentForm(false) : openAssignmentForm()}
+                  type="button"
+                >
+                  <UserPlus size={14} />{showAssignmentForm ? 'Đóng form' : 'Phân công thiết bị'}
+                </button>
+              )}
+            </div>
           ) : <span className="status-label">{equipmentStates[device.state] ?? device.state}</span>}
         </div>
+        {showAssignmentForm && canAssignDevice && (
+          <form className="api-form equipment-assignment-form" onSubmit={handleAssignment}>
+            <h2>Phân công thiết bị cho nhân viên</h2>
+            {employeeOptionsError && (
+              <div className="api-feedback api-feedback--error equipment-assignment-form__error" role="status">
+                Không thể tải danh sách nhân viên.
+                <button className="button button--secondary" onClick={retryEmployeeOptions} type="button">Thử lại</button>
+              </div>
+            )}
+            <label>
+              Nhân viên
+              <select defaultValue="" disabled={employeeOptionsLoading || Boolean(employeeOptionsError)} name="employeeId" required>
+                <option disabled value="">
+                  {employeeOptionsLoading ? 'Đang tải nhân viên...' : 'Chọn nhân viên'}
+                </option>
+                {employeeOptions.map((employee) => (
+                  <option key={employee.employee.id} value={employee.employee.id}>
+                    {employee.user.fullname || employee.user.username}
+                    {employee.employee.position ? ` · ${employee.employee.position}` : ''}
+                  </option>
+                ))}
+              </select>
+              {!employeeOptionsLoading && !employeeOptionsError && employeeOptions.length === 0 && (
+                <small className="equipment-assignment-form__empty">Không có nhân viên đang hoạt động.</small>
+              )}
+            </label>
+            <label>
+              Thời điểm phân công (không bắt buộc)
+              <input name="assignedAt" type="datetime-local" />
+            </label>
+            <div className="api-form__actions">
+              <button
+                className="button button--primary"
+                disabled={assignmentSubmitting || employeeOptionsLoading || Boolean(employeeOptionsError) || employeeOptions.length === 0}
+                type="submit"
+              >
+                {assignmentSubmitting ? 'Đang phân công...' : 'Xác nhận phân công'}
+              </button>
+              <button
+                className="button button--secondary"
+                disabled={assignmentSubmitting}
+                onClick={() => setShowAssignmentForm(false)}
+                type="button"
+              >Hủy</button>
+            </div>
+          </form>
+        )}
         <dl className="detail-grid">
           {details.map(([label, value]) => (
             <div className="detail-field" key={label}>
@@ -218,11 +487,38 @@ export default function EquipmentDetailPage({ role }) {
               <dd>{displayValue(value)}</dd>
             </div>
           ))}
-          <div className="detail-field detail-field--specifications">
-            <dt>Thông số kỹ thuật</dt>
-            <dd><pre>{displayValue(device.specifications)}</pre></dd>
-          </div>
         </dl>
+        {employeeAssignmentError && (
+          <div className="api-feedback api-feedback--error equipment-assignee-error" role="status">
+            Không thể tải nhân viên đang được giao cho thiết bị.
+            <button
+              className="button button--secondary"
+              onClick={() => {
+                setEmployeeAssignmentResult((current) => ({ ...current, loading: true, error: null }))
+                setEmployeeAssignmentReload((current) => current + 1)
+              }}
+              type="button"
+            >Thử lại</button>
+          </div>
+        )}
+        <section aria-label="Thông số kỹ thuật" className="equipment-specifications">
+          <h3>Thông số kỹ thuật</h3>
+          {specificationRows.length > 0 ? (
+            <div className="api-table-scroll">
+              <table className="api-table equipment-specifications__table">
+                <thead><tr><th scope="col">Thông số</th><th scope="col">Giá trị</th></tr></thead>
+                <tbody>
+                  {specificationRows.map(([label, value]) => (
+                    <tr key={label}>
+                      <th scope="row">{label}</th>
+                      <td>{formatSpecificationValue(value)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <p>Chưa có thông số kỹ thuật.</p>}
+        </section>
         {device.images?.length > 0 && (
           <div className="device-images">
             {device.images.map((image) => <a href={image.url} key={image.id} rel="noreferrer" target="_blank">{image.fileName || `Ảnh thiết bị ${image.id}`}</a>)}
@@ -231,10 +527,10 @@ export default function EquipmentDetailPage({ role }) {
       </section>
       <section className="equipment-history-section">
         <div className="page-heading equipment-history-heading">
-          <div><h2>Lịch sử trạng thái</h2><p className="page-description">Các lần chuyển trạng thái được ghi nhận bởi device-service.</p></div>
+          <div><h2>Lịch sử trạng thái</h2></div>
           <button className="button button--secondary" disabled={historyLoading} onClick={reloadHistory} type="button">Làm mới</button>
         </div>
-        <ApiTable columns={historyColumns} error={historyError} loading={historyLoading} onRetry={reloadHistory} rows={history?.items ?? []} />
+        <ApiTable columns={historyColumns} error={historyError} loading={historyLoading} onRetry={reloadHistory} rows={historyRows} />
         {history && !historyError && (
           <div className="pagination-bar">
             <span>{history.total} bản ghi lịch sử</span>

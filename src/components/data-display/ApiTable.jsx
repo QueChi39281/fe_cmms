@@ -62,11 +62,11 @@ export default function ApiTable({ columns, rows, loading, error, onRetry, actio
                   </div>
                 </td>
               </tr>
-            ) : sortedRows.map((row) => (
+            ) : sortedRows.map((row, rowIndex) => (
               <tr key={row.id}>
                 {columns.map((column) => (
                   <td className={column.sticky ? 'api-table__sticky-column' : undefined} key={column.key}>
-                    {column.render ? column.render(row) : row[column.key] ?? '—'}
+                    {column.render ? column.render(row, rowIndex) : row[column.key] ?? '—'}
                   </td>
                 ))}
                 {actions && <td>{actions(row)}</td>}

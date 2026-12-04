@@ -97,8 +97,20 @@
 .history-row time { color: #8994a2; font-size: 10px; }
 .device-images { display: flex; flex-wrap: wrap; gap: 12px; padding: 0 20px 20px; }
 .device-images a { color: #3867e8; font-size: 11px; text-decoration: underline; }
-.detail-field--specifications { grid-column: 1 / -1; }
-.detail-field--specifications pre { max-width: 100%; margin: 0; overflow-x: auto; color: #394555; font: 10px/1.6 Consolas, monospace; white-space: pre-wrap; }
+.equipment-assignee-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 20px 12px; }
+.equipment-assignee-error .button { flex: 0 0 auto; }
+.equipment-detail__header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.equipment-assignment-form { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0 20px 16px; padding: 16px; border-color: #dfe6f0; background: #f9fbfe; }
+.equipment-assignment-form h2 { grid-column: 1 / -1; margin: 0; color: #354254; font-size: 14px; }
+.equipment-assignment-form__error { display: flex; align-items: center; justify-content: space-between; gap: 10px; grid-column: 1 / -1; margin: 0; }
+.equipment-assignment-form__error .button { flex: 0 0 auto; }
+.equipment-assignment-form__empty { color: #a64e4e; font-size: 10px; }
+.equipment-specifications { margin: 0 20px 20px; padding-top: 16px; border-top: 1px solid #eef1f5; }
+.equipment-specifications h3 { margin: 0 0 10px; color: #354254; font-size: 13px; }
+.equipment-specifications > p { margin: 0; padding: 14px; border: 1px dashed #dfe5ed; border-radius: 8px; color: #8994a2; font-size: 11px; text-align: center; }
+.equipment-specifications__table { border: 1px solid #e8ecf1; }
+.equipment-specifications__table tbody th[scope="row"] { min-width: 180px; border-bottom: 1px solid #f0f2f5; color: #536071; background: #f8faff; font-size: 10px; letter-spacing: 0; text-transform: none; }
+.equipment-specifications__table tbody td { color: #394555; font-size: 11px; overflow-wrap: anywhere; }
 .equipment-history-section { margin-top: 24px; }
 .equipment-history-heading { align-items: center; margin-bottom: 12px; }
 .equipment-history-heading h2 { margin: 0 0 5px; font-size: 16px; }
