@@ -9,7 +9,7 @@ const iconByPath = {
 }
 
 const copyByPath = {
-  equipment: ['Danh sách thiết bị', 'Quản lý hồ sơ, vị trí và tình trạng hoạt động của thiết bị.'],
+  equipment: ['Danh sách thiết bị', 'Danh sách các thiết bị. Nhấn vào mã thiết bị để xem hồ sơ thiết bị'],
   inventory: ['Vật tư', 'Quản lý vật tư và tồn kho trong hệ thống CMMS.'],
   requests: ['Yêu cầu sửa chữa', 'Tiếp nhận, theo dõi và cập nhật trạng thái yêu cầu bảo trì.'],
   'work-orders': ['Task', 'Phân công kỹ thuật viên và theo dõi tiến độ sửa chữa.'],

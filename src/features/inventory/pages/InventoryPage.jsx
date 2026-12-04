@@ -3,6 +3,7 @@ import { Download, Plus, Save, Upload, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import { useApi } from '../../../hooks/useApi.js'
 import { createInventoryItem, getInventoryItems, updateInventoryItem } from '../../../services/api/inventory.js'
+import { notifyRequestError, notifyToast } from '../../../services/feedback/toast.js'
 
 const initialFilters = { search: '', unit: '' }
 
@@ -16,10 +17,8 @@ export default function InventoryPage({ role }) {
   const [importing, setImporting] = useState(false)
   const [showImportDialog, setShowImportDialog] = useState(false)
   const [templateLoading, setTemplateLoading] = useState(false)
-  const [importDialogMessage, setImportDialogMessage] = useState(null)
   const [importProgress, setImportProgress] = useState('')
   const [exporting, setExporting] = useState(false)
-  const [feedback, setFeedback] = useState(null)
   const importInput = useRef(null)
   const canManage = role.id === 'admin' || role.id === 'manager'
 
@@ -38,7 +37,6 @@ export default function InventoryPage({ role }) {
     const form = event.currentTarget
     const formData = new FormData(form)
     setSubmitting(true)
-    setFeedback(null)
     try {
       await createInventoryItem({
         manufacturerId: Number(formData.get('manufacturerId')),
@@ -51,11 +49,11 @@ export default function InventoryPage({ role }) {
       })
       form.reset()
       setShowForm(false)
-      setFeedback({ type: 'success', text: 'Đã thêm vật tư vào kho.' })
+      notifyToast('success', 'Đã thêm vật tư vào kho.')
       setPage(1)
       reload()
     } catch (requestError) {
-      setFeedback({ type: 'error', text: requestError.message })
+      notifyRequestError(requestError)
     } finally {
       setSubmitting(false)
     }
@@ -66,7 +64,6 @@ export default function InventoryPage({ role }) {
     const form = event.currentTarget
     const formData = new FormData(form)
     setSubmitting(true)
-    setFeedback(null)
     try {
       await updateInventoryItem(editingItem.id, {
         name: String(formData.get('name')).trim(),
@@ -76,10 +73,10 @@ export default function InventoryPage({ role }) {
         minimum: Number(formData.get('minimum')),
       })
       setEditingItem(null)
-      setFeedback({ type: 'success', text: 'Đã cập nhật thông tin vật tư.' })
+      notifyToast('success', 'Đã cập nhật thông tin vật tư.')
       reload()
     } catch (requestError) {
-      setFeedback({ type: 'error', text: requestError.message })
+      notifyRequestError(requestError)
     } finally {
       setSubmitting(false)
     }
@@ -92,7 +89,6 @@ export default function InventoryPage({ role }) {
 
     setImporting(true)
     setImportProgress('Đang đọc file Excel...')
-    setFeedback(null)
     try {
       const { readInventoryImport } = await import('../utils/inventoryExcel.js')
       const importedRows = await readInventoryImport(file)
@@ -114,18 +110,15 @@ export default function InventoryPage({ role }) {
         }
       }
 
-      setFeedback({
-        type: failures.length ? 'error' : 'success',
-        text: `Đã nhập ${created}/${importedRows.length} vật tư.${failures.length ? ` Có ${failures.length} dòng không nhập được.` : ''}`,
-        errors: failures.slice(0, 8),
-        remainingErrors: Math.max(0, failures.length - 8),
-      })
+      const summary = `Đã nhập ${created}/${importedRows.length} vật tư.${failures.length ? ` Có ${failures.length} dòng không nhập được.` : ''}`
+      const details = failures.length ? `\n${failures.slice(0, 5).join('\n')}` : ''
+      notifyToast(failures.length ? 'error' : 'success', `${summary}${details}`)
       if (created > 0) {
         if (page === 1) reload()
         else setPage(1)
       }
     } catch (requestError) {
-      setFeedback({ type: 'error', text: requestError.message })
+      notifyRequestError(requestError)
     } finally {
       setImporting(false)
       setImportProgress('')
@@ -135,7 +128,6 @@ export default function InventoryPage({ role }) {
 
   async function handleExport() {
     setExporting(true)
-    setFeedback(null)
     try {
       const exportParams = new URLSearchParams({ page: '1', limit: '100' })
       Object.entries(appliedFilters).forEach(([key, value]) => {
@@ -156,9 +148,9 @@ export default function InventoryPage({ role }) {
 
       const { downloadInventoryExport } = await import('../utils/inventoryExcel.js')
       await downloadInventoryExport(items)
-      setFeedback({ type: 'success', text: `Đã xuất ${items.length} vật tư ra Excel.` })
+      notifyToast('success', `Đã xuất ${items.length} vật tư ra Excel.`)
     } catch (requestError) {
-      setFeedback({ type: 'error', text: requestError.message })
+      notifyRequestError(requestError)
     } finally {
       setExporting(false)
     }
@@ -166,13 +158,12 @@ export default function InventoryPage({ role }) {
 
   async function handleDownloadTemplate() {
     setTemplateLoading(true)
-    setImportDialogMessage(null)
     try {
       const { downloadInventoryTemplate } = await import('../utils/inventoryExcel.js')
       await downloadInventoryTemplate()
-      setImportDialogMessage({ type: 'success', text: 'Đã tải file mẫu nhập vật tư.' })
+      notifyToast('success', 'Đã tải file mẫu nhập vật tư.')
     } catch (requestError) {
-      setImportDialogMessage({ type: 'error', text: requestError.message })
+      notifyRequestError(requestError)
     } finally {
       setTemplateLoading(false)
     }
@@ -181,7 +172,6 @@ export default function InventoryPage({ role }) {
   function closeImportDialog() {
     if (importing) return
     setShowImportDialog(false)
-    setImportDialogMessage(null)
   }
 
   function applyFilters(event) {
@@ -219,7 +209,7 @@ export default function InventoryPage({ role }) {
           <button className="button button--secondary" disabled={exporting || importing} onClick={handleExport} type="button"><Download size={15} />{exporting ? 'Đang xuất...' : 'Xuất Excel'}</button>
           {canManage && (
             <>
-              <button className="button button--secondary" disabled={importing} onClick={() => { setImportDialogMessage(null); setShowImportDialog(true) }} type="button"><Upload size={15} />Nhập Excel</button>
+              <button className="button button--secondary" disabled={importing} onClick={() => setShowImportDialog(true)} type="button"><Upload size={15} />Nhập Excel</button>
               <button className="button button--primary" disabled={importing} onClick={() => { setShowForm((visible) => !visible); setEditingItem(null) }} type="button"><Plus size={16} /> Thêm vật tư</button>
             </>
           )}
@@ -249,7 +239,6 @@ export default function InventoryPage({ role }) {
               <input accept=".xlsx" hidden onChange={handleImportFile} ref={importInput} type="file" />
             </div>
             {importProgress && <p className="page-description" role="status">{importProgress}</p>}
-            {importDialogMessage && <p className={`api-feedback api-feedback--${importDialogMessage.type}`} role={importDialogMessage.type === 'error' ? 'alert' : 'status'}>{importDialogMessage.text}</p>}
             <div className="inventory-import-modal__footer">
               <button className="button button--secondary" disabled={importing} onClick={closeImportDialog} type="button">Đóng</button>
             </div>
@@ -289,15 +278,6 @@ export default function InventoryPage({ role }) {
             <button className="button button--secondary" onClick={() => setEditingItem(null)} type="button">Hủy</button>
           </div>
         </form>
-      )}
-      {feedback && (
-        <div className={`api-feedback api-feedback--${feedback.type}`} role={feedback.type === 'error' ? 'alert' : 'status'}>
-          <p>{feedback.text}</p>
-          {feedback.errors?.length > 0 && (
-            <ul>{feedback.errors.map((message) => <li key={message}>{message}</li>)}</ul>
-          )}
-          {feedback.remainingErrors > 0 && <p>Còn {feedback.remainingErrors} lỗi khác chưa hiển thị.</p>}
-        </div>
       )}
       <form className="filter-grid inventory-filter-grid" onSubmit={applyFilters}>
         <label>Từ khóa (mã/tên)<input onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))} value={filters.search} /></label>

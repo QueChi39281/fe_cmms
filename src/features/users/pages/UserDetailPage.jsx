@@ -4,6 +4,7 @@ import { Save } from 'lucide-react'
 import { useApi } from '../../../hooks/useApi.js'
 import { useAuth } from '../../../hooks/useAuth.js'
 import { updateUser } from '../../../services/api/users.js'
+import { notifyRequestError, notifyToast } from '../../../services/feedback/toast.js'
 
 const roleLabels = {
   ADMIN: 'Quản trị viên',
@@ -34,7 +35,6 @@ export default function UserDetailPage({ role }) {
   const { user: currentUser, setUser } = useAuth()
   const [editing, setEditing] = useState(false)
   const [submitting, setSubmitting] = useState(false)
-  const [feedback, setFeedback] = useState(null)
   const { data: user, loading, error, reload } = useApi(`/users/${encodeURIComponent(userId)}`)
   const isOwnAccount = Number(currentUser?.id) === Number(userId)
 
@@ -42,7 +42,6 @@ export default function UserDetailPage({ role }) {
     event.preventDefault()
     const formData = new FormData(event.currentTarget)
     setSubmitting(true)
-    setFeedback(null)
     try {
       const updatedUser = await updateUser(user.id, {
         fullname: String(formData.get('fullname')).trim(),
@@ -54,10 +53,10 @@ export default function UserDetailPage({ role }) {
         setUser(updatedUser)
       }
       setEditing(false)
-      setFeedback({ type: 'success', text: 'Đã cập nhật thông tin tài khoản.' })
+      notifyToast('success', 'Đã cập nhật thông tin tài khoản.')
       reload()
     } catch (requestError) {
-      setFeedback({ type: 'error', text: requestError.message })
+      notifyRequestError(requestError)
     } finally {
       setSubmitting(false)
     }
@@ -67,7 +66,7 @@ export default function UserDetailPage({ role }) {
   if (error) {
     return (
       <section className="resource-page">
-        <div className="api-feedback api-feedback--error" role="alert">{error.message}</div>
+        <div className="api-feedback api-feedback--error" role="status">Không thể tải thông tin người dùng.</div>
         <button className="button button--secondary" onClick={reload} type="button">Thử tải lại</button>
       </section>
     )
@@ -91,13 +90,12 @@ export default function UserDetailPage({ role }) {
       <div className="page-heading">
         <div><p className="eyebrow">{role.label} / Hồ sơ người dùng</p><h1>{user.username}</h1><p className="page-description">Thông tin tài khoản đầy đủ. Chỉ các trường API cho phép mới có thể cập nhật.</p></div>
         <div className="row-actions">
-          {isOwnAccount && <button className="button button--primary" onClick={() => { setEditing((value) => !value); setFeedback(null) }} type="button">{editing ? 'Đóng chỉnh sửa' : 'Chỉnh sửa thông tin'}</button>}
+          {isOwnAccount && <button className="button button--primary" onClick={() => setEditing((value) => !value)} type="button">{editing ? 'Đóng chỉnh sửa' : 'Chỉnh sửa thông tin'}</button>}
           <Link className="button button--secondary" to={`/${role.id}/${role.id === 'admin' ? 'users' : role.id === 'technician' ? 'work-orders' : 'requests'}`}>
             {role.id === 'admin' ? 'Quay lại danh sách người dùng' : 'Quay lại'}
           </Link>
         </div>
       </div>
-      {feedback && <div className={`api-feedback api-feedback--${feedback.type}`} role={feedback.type === 'error' ? 'alert' : 'status'}>{feedback.text}</div>}
       {editing && isOwnAccount && (
         <form className="api-form" onSubmit={handleUpdate}>
           <h2>Cập nhật thông tin cá nhân</h2>

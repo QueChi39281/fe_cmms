@@ -1,5 +1,11 @@
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api'
 
+function createApiError(message) {
+  const error = new Error(message)
+  error.isApiError = true
+  return error
+}
+
 function getLocalizedError(status, message) {
   const messages = Array.isArray(message) ? message : [message]
   const first = messages.find((item) => typeof item === 'string') ?? ''
@@ -33,10 +39,16 @@ export async function apiRequest(path, options = {}) {
       headers,
     })
   } catch {
-    throw new Error('Không thể kết nối đến máy chủ. Vui lòng kiểm tra kết nối và thử lại.')
+    throw createApiError('Không thể kết nối đến máy chủ. Vui lòng kiểm tra kết nối và thử lại.')
   }
 
-  const result = response.status === 204 ? null : await response.json()
+  let result
+  try {
+    result = response.status === 204 ? null : await response.json()
+  } catch {
+    throw createApiError('Phản hồi từ máy chủ không đúng định dạng.')
+  }
+
   if (!response.ok) {
     if (response.status === 401) {
       localStorage.removeItem('accessToken')
@@ -46,7 +58,7 @@ export async function apiRequest(path, options = {}) {
     }
 
     const message = result?.data?.message ?? result?.message
-    throw new Error(getLocalizedError(response.status, message))
+    throw createApiError(getLocalizedError(response.status, message))
   }
 
   return result?.success === true && Object.hasOwn(result, 'data') ? result.data : result

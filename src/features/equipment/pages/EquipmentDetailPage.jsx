@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Save } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import { useApi } from '../../../hooks/useApi.js'
 import { changeEquipmentState, getDeviceCategories, getDeviceSources, updateEquipment } from '../../../services/api/equipment.js'
+import { notifyRequestError, notifyToast } from '../../../services/feedback/toast.js'
 import { equipmentStates, stateTransitions } from '../equipment.constants.js'
 
 function formatDate(value, includeTime = false) {
@@ -33,11 +34,11 @@ function dateForInput(value) {
 
 export default function EquipmentDetailPage({ role }) {
   const { deviceId } = useParams()
+  const [searchParams] = useSearchParams()
   const [historyPage, setHistoryPage] = useState(1)
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState(searchParams.get('edit') === '1')
   const [submitting, setSubmitting] = useState(false)
   const [referencesLoading, setReferencesLoading] = useState(true)
-  const [feedback, setFeedback] = useState(null)
   const [references, setReferences] = useState({ categories: [], manufacturers: [], suppliers: [] })
   const [referencesError, setReferencesError] = useState(null)
   const canManage = role.id === 'admin' || role.id === 'manager'
@@ -50,9 +51,9 @@ export default function EquipmentDetailPage({ role }) {
     if (!editing) return undefined
     let active = true
     Promise.all([
-      getDeviceCategories('?page=1&limit=100'),
-      getDeviceSources('?page=1&limit=100&type=manufacturer'),
-      getDeviceSources('?page=1&limit=100&type=supplier'),
+      getDeviceCategories(),
+      getDeviceSources('?type=manufacturer'),
+      getDeviceSources('?type=supplier'),
     ])
       .then(([categories, manufacturers, suppliers]) => {
         if (!active) return
@@ -62,7 +63,10 @@ export default function EquipmentDetailPage({ role }) {
         setReferences({ categories: categories.items, manufacturers: manufacturers.items, suppliers: suppliers.items })
         setReferencesError(null)
       })
-      .catch((requestError) => active && setReferencesError(requestError))
+      .catch((requestError) => {
+        if (!active) return
+        setReferencesError(requestError)
+      })
       .finally(() => active && setReferencesLoading(false))
     return () => { active = false }
   }, [editing])
@@ -83,7 +87,7 @@ export default function EquipmentDetailPage({ role }) {
         throw new Error('Thông số kỹ thuật phải là một đối tượng JSON.')
       }
     } catch (requestError) {
-      setFeedback({ type: 'error', text: requestError instanceof SyntaxError ? 'Thông số kỹ thuật phải là JSON hợp lệ.' : requestError.message })
+      notifyToast('error', requestError instanceof SyntaxError ? 'Thông số kỹ thuật phải là JSON hợp lệ.' : requestError.message)
       return
     }
 
@@ -91,7 +95,7 @@ export default function EquipmentDetailPage({ role }) {
       categoryId: Number(formData.get('categoryId')),
       manufacturerId: Number(formData.get('manufacturerId')),
       supplierId: Number(formData.get('supplierId')),
-      code: String(formData.get('code')).trim(),
+      code: String(formData.get('code') ?? '').trim(),
       model: String(formData.get('model') ?? '').trim(),
       serialNumber: String(formData.get('serialNumber') ?? '').trim(),
       installLocation: String(formData.get('installLocation') ?? '').trim(),
@@ -103,28 +107,26 @@ export default function EquipmentDetailPage({ role }) {
     }
 
     setSubmitting(true)
-    setFeedback(null)
     try {
       await updateEquipment(device.id, payload)
-      setFeedback({ type: 'success', text: 'Đã lưu thông tin thiết bị.' })
+      notifyToast('success', 'Đã lưu thông tin thiết bị.')
       setEditing(false)
       reload()
     } catch (requestError) {
-      setFeedback({ type: 'error', text: requestError.message })
+      notifyRequestError(requestError)
     } finally {
       setSubmitting(false)
     }
   }
 
   async function handleStateChange(newState) {
-    setFeedback(null)
     try {
       await changeEquipmentState(device.id, newState)
-      setFeedback({ type: 'success', text: 'Đã cập nhật trạng thái thiết bị.' })
+      notifyToast('success', 'Đã cập nhật trạng thái thiết bị.')
       reload()
       reloadHistory()
     } catch (requestError) {
-      setFeedback({ type: 'error', text: requestError.message })
+      notifyRequestError(requestError)
     }
   }
 
@@ -134,7 +136,7 @@ export default function EquipmentDetailPage({ role }) {
   if (error) {
     return (
       <section className="resource-page">
-        <div className="api-feedback api-feedback--error" role="alert">{error.message}</div>
+        <div className="api-feedback api-feedback--error" role="status">Không thể tải hồ sơ thiết bị.</div>
         <button className="button button--secondary" onClick={reload} type="button">Thử tải lại</button>
       </section>
     )
@@ -178,14 +180,13 @@ export default function EquipmentDetailPage({ role }) {
           <Link className="button button--secondary" to={`/${role.id}/equipment`}>Quay lại danh sách</Link>
         </div>
       </div>
-      {feedback && <div className={`api-feedback api-feedback--${feedback.type}`} role="status">{feedback.text}</div>}
       {editing && canManage && (
         <form className="api-form" onSubmit={handleUpdate}>
           <h2>Cập nhật thông tin (chỉ các trường API hỗ trợ)</h2>
-          <label>Mã thiết bị<input defaultValue={device.code} name="code" required /></label>
-          <label>Danh mục<select defaultValue={String(device.category?.id ?? '')} name="categoryId" required>{references.categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
-          <label>Nhà sản xuất<select defaultValue={String(device.manufacturer?.id ?? '')} name="manufacturerId" required>{references.manufacturers.map((source) => <option key={source.id} value={source.id}>{source.name}</option>)}</select></label>
-          <label>Nhà cung cấp<select defaultValue={String(device.supplier?.id ?? '')} name="supplierId" required>{references.suppliers.map((source) => <option key={source.id} value={source.id}>{source.name}</option>)}</select></label>
+          <label><span className="form-label-title">Mã thiết bị<span aria-hidden="true" className="required-mark">*</span></span><input defaultValue={device.code} name="code" pattern="\S.*" required title="Mã thiết bị không được để trống hoặc bắt đầu bằng khoảng trắng." /></label>
+          <label><span className="form-label-title">Danh mục<span aria-hidden="true" className="required-mark">*</span></span><select defaultValue={String(device.category?.id ?? '')} name="categoryId" required>{references.categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+          <label><span className="form-label-title">Nhà sản xuất<span aria-hidden="true" className="required-mark">*</span></span><select defaultValue={String(device.manufacturer?.id ?? '')} name="manufacturerId" required>{references.manufacturers.map((source) => <option key={source.id} value={source.id}>{source.name}</option>)}</select></label>
+          <label><span className="form-label-title">Nhà cung cấp<span aria-hidden="true" className="required-mark">*</span></span><select defaultValue={String(device.supplier?.id ?? '')} name="supplierId" required>{references.suppliers.map((source) => <option key={source.id} value={source.id}>{source.name}</option>)}</select></label>
           <label>Model<input defaultValue={device.model ?? ''} name="model" /></label>
           <label>Số serial<input defaultValue={device.serialNumber ?? ''} name="serialNumber" /></label>
           <label>Ngày sản xuất<input defaultValue={dateForInput(device.manufactureDate)} name="manufactureDate" type="date" /></label>
@@ -194,7 +195,6 @@ export default function EquipmentDetailPage({ role }) {
           <label>Nguyên giá<input defaultValue={device.originalCost ?? ''} min="0" name="originalCost" step="0.01" type="number" /></label>
           <label className="api-form__wide">Vị trí lắp đặt<input defaultValue={device.installLocation ?? ''} name="installLocation" /></label>
           <label className="api-form__wide">Thông số kỹ thuật (JSON)<textarea defaultValue={JSON.stringify(device.specifications ?? {}, null, 2)} name="specifications" /></label>
-          {referencesError && <p className="api-feedback api-feedback--error api-form__wide" role="alert">{referencesError.message}</p>}
           <div className="api-form__actions">
             <button className="button button--primary" disabled={submitting || referencesLoading || Boolean(referencesError)} type="submit"><Save size={14} />{submitting ? 'Đang lưu...' : 'Lưu thay đổi'}</button>
             <button className="button button--secondary" onClick={() => setEditing(false)} type="button">Hủy</button>

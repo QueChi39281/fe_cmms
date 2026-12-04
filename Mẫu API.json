@@ -1,0 +1,4712 @@
+{
+  "errorExample": {
+    "success": false,
+    "data": {
+      "statusCode": 400,
+      "message": "Dữ liệu gửi lên không hợp lệ"
+    },
+    "meta": {
+      "timestamp": "<ISO-8601 timestamp>"
+    }
+  },
+  "services": {
+    "auth-service": [
+      {
+        "API": "POST /api/auth/login",
+        "Chức năng": "Đăng nhập và nhận access token cùng refresh token.",
+        "Permission": "Public",
+        "Request (ví dụ)": {
+          "body": {
+            "username": "nguyen.van.a",
+            "password": "Password123"
+          }
+        },
+        "Response (ví dụ)": {
+          "accessToken": "access-token-mau",
+          "refreshToken": "refresh-token-mau",
+          "user": {
+            "id": 1,
+            "username": "nguyen.van.a",
+            "email": "a@example.com",
+            "role": {
+              "id": 3,
+              "code": "EMPLOYEE",
+              "name": "Nhân viên"
+            },
+            "isActive": true,
+            "fullname": "Nguyễn Văn A"
+          }
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/auth/me",
+        "Chức năng": "Lấy thông tin tài khoản đang đăng nhập.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {},
+        "Response (ví dụ)": {
+          "id": 1,
+          "username": "nguyen.van.a",
+          "email": "a@example.com",
+          "role": {
+            "id": 3,
+            "code": "EMPLOYEE",
+            "name": "Nhân viên"
+          },
+          "isActive": true,
+          "fullname": "Nguyễn Văn A"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "PATCH /api/auth/change-password",
+        "Chức năng": "Đổi mật khẩu tài khoản.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "body": {
+            "currentPassword": "Password123",
+            "newPassword": "Password123"
+          }
+        },
+        "Response (ví dụ)": {
+          "message": "..."
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/auth/refresh-token",
+        "Chức năng": "Đổi refresh token lấy access token mới.",
+        "Permission": "Public",
+        "Request (ví dụ)": {
+          "body": {
+            "refreshToken": "..."
+          }
+        },
+        "Response (ví dụ)": {
+          "accessToken": "...",
+          "refreshToken": "..."
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      }
+    ],
+    "user-service": [
+      {
+        "API": "GET /api/users",
+        "Chức năng": "Lấy danh sách tài khoản người dùng; hỗ trợ bộ lọc và phân trang nếu có.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "query": {
+            "page": 1,
+            "limit": 20,
+            "me": true,
+            "roleCode": "EMPLOYEE"
+          }
+        },
+        "Response (ví dụ)": {
+          "items": [
+            {
+              "id": 1,
+              "username": "nguyen.van.a",
+              "email": "a@example.com",
+              "role": {
+                "id": 3,
+                "code": "EMPLOYEE",
+                "name": "Nhân viên"
+              },
+              "isActive": true,
+              "fullname": "Nguyễn Văn A"
+            }
+          ],
+          "total": 1,
+          "page": 1,
+          "limit": 20
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/users",
+        "Chức năng": "Tạo mới tài khoản người dùng.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "body": {
+            "username": "nguyen.van.a",
+            "password": "Password123",
+            "email": "a@example.com",
+            "roleCode": "EMPLOYEE",
+            "fullname": "Nguyễn Văn A",
+            "dob": "2026-12-04",
+            "phone": "0900000000"
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 1,
+          "username": "nguyen.van.a",
+          "email": "a@example.com",
+          "role": {
+            "id": 3,
+            "code": "EMPLOYEE",
+            "name": "Nhân viên"
+          },
+          "isActive": true,
+          "fullname": "Nguyễn Văn A"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/users/:id",
+        "Chức năng": "Lấy thông tin chi tiết tài khoản người dùng.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 1,
+          "username": "nguyen.van.a",
+          "email": "a@example.com",
+          "role": {
+            "id": 3,
+            "code": "EMPLOYEE",
+            "name": "Nhân viên"
+          },
+          "isActive": true,
+          "fullname": "Nguyễn Văn A"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "PATCH /api/users/:id",
+        "Chức năng": "Cập nhật thông tin tài khoản người dùng.",
+        "Permission": "Đăng nhập; service giới hạn cập nhật chính chủ",
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          },
+          "body": {
+            "fullname": "Nguyễn Văn A",
+            "phone": "Ví dụ",
+            "dob": "2026-12-04"
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 1,
+          "username": "nguyen.van.a",
+          "email": "a@example.com",
+          "role": {
+            "id": 3,
+            "code": "EMPLOYEE",
+            "name": "Nhân viên"
+          },
+          "isActive": true,
+          "fullname": "Nguyễn Văn A"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "PATCH /api/users/:id/role",
+        "Chức năng": "Cập nhật thông tin tài khoản người dùng.",
+        "Permission": [
+          "ADMIN"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          },
+          "body": {
+            "roleCode": "EMPLOYEE"
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 1,
+          "username": "nguyen.van.a",
+          "email": "a@example.com",
+          "role": {
+            "id": 3,
+            "code": "EMPLOYEE",
+            "name": "Nhân viên"
+          },
+          "isActive": true,
+          "fullname": "Nguyễn Văn A"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "DELETE /api/users/:id",
+        "Chức năng": "Vô hiệu hóa tài khoản người dùng.",
+        "Permission": [
+          "ADMIN"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 1,
+          "username": "nguyen.van.a",
+          "email": "a@example.com",
+          "role": {
+            "id": 3,
+            "code": "EMPLOYEE",
+            "name": "Nhân viên"
+          },
+          "isActive": true,
+          "fullname": "Nguyễn Văn A"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/employees",
+        "Chức năng": "Lấy danh sách hồ sơ nhân viên; hỗ trợ bộ lọc và phân trang nếu có.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "query": {
+            "page": 1,
+            "limit": 20,
+            "me": true,
+            "department": "Ví dụ"
+          }
+        },
+        "Response (ví dụ)": {
+          "items": [
+            {
+              "user": {
+                "id": 1,
+                "username": "nguyen.van.a",
+                "email": "a@example.com",
+                "role": {
+                  "id": 3,
+                  "code": "EMPLOYEE",
+                  "name": "Nhân viên"
+                },
+                "isActive": true,
+                "fullname": "Nguyễn Văn A"
+              },
+              "employee": {
+                "id": 10,
+                "userId": 1,
+                "department": {
+                  "id": 2,
+                  "code": "KT",
+                  "name": "Kỹ thuật"
+                },
+                "position": "Kỹ thuật viên"
+              }
+            }
+          ],
+          "total": 1,
+          "page": 1,
+          "limit": 20
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/employees/current/:userId",
+        "Chức năng": "Lấy hồ sơ nhân viên theo ID tài khoản.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "path": {
+            "userId": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "user": {
+            "id": 1,
+            "username": "nguyen.van.a",
+            "email": "a@example.com",
+            "role": {
+              "id": 3,
+              "code": "EMPLOYEE",
+              "name": "Nhân viên"
+            },
+            "isActive": true,
+            "fullname": "Nguyễn Văn A"
+          },
+          "employee": {
+            "id": 10,
+            "userId": 1,
+            "department": {
+              "id": 2,
+              "code": "KT",
+              "name": "Kỹ thuật"
+            },
+            "position": "Kỹ thuật viên"
+          }
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/employees/history",
+        "Chức năng": "Tra cứu lịch sử công tác của nhân viên.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "query": {
+            "page": 1,
+            "limit": 20,
+            "me": true
+          }
+        },
+        "Response (ví dụ)": {
+          "items": [
+            {
+              "id": 10,
+              "userId": 1,
+              "department": {
+                "id": 2,
+                "code": "KT",
+                "name": "Kỹ thuật"
+              },
+              "position": "Kỹ thuật viên"
+            }
+          ],
+          "total": 1,
+          "page": 1,
+          "limit": 20
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/employees/:id",
+        "Chức năng": "Lấy thông tin chi tiết hồ sơ nhân viên.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "user": {
+            "id": 1,
+            "username": "nguyen.van.a",
+            "email": "a@example.com",
+            "role": {
+              "id": 3,
+              "code": "EMPLOYEE",
+              "name": "Nhân viên"
+            },
+            "isActive": true,
+            "fullname": "Nguyễn Văn A"
+          },
+          "employee": {
+            "id": 10,
+            "userId": 1,
+            "department": {
+              "id": 2,
+              "code": "KT",
+              "name": "Kỹ thuật"
+            },
+            "position": "Kỹ thuật viên"
+          }
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/employees",
+        "Chức năng": "Tạo mới hồ sơ nhân viên.",
+        "Permission": [
+          "ADMIN"
+        ],
+        "Request (ví dụ)": {
+          "body": {
+            "userId": 1,
+            "departmentId": 1,
+            "position": "Ví dụ",
+            "startDate": "2026-12-04",
+            "endDate": "2026-12-04"
+          }
+        },
+        "Response (ví dụ)": {
+          "user": {
+            "id": 1,
+            "username": "nguyen.van.a",
+            "email": "a@example.com",
+            "role": {
+              "id": 3,
+              "code": "EMPLOYEE",
+              "name": "Nhân viên"
+            },
+            "isActive": true,
+            "fullname": "Nguyễn Văn A"
+          },
+          "employee": {
+            "id": 10,
+            "userId": 1,
+            "department": {
+              "id": 2,
+              "code": "KT",
+              "name": "Kỹ thuật"
+            },
+            "position": "Kỹ thuật viên"
+          }
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "DELETE /api/employees/:id",
+        "Chức năng": "Đánh dấu kết thúc quá trình công tác của nhân viên.",
+        "Permission": [
+          "ADMIN"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          },
+          "body": {
+            "endDate": "2026-12-04"
+          }
+        },
+        "Response (ví dụ)": {
+          "user": {
+            "id": 1,
+            "username": "nguyen.van.a",
+            "email": "a@example.com",
+            "role": {
+              "id": 3,
+              "code": "EMPLOYEE",
+              "name": "Nhân viên"
+            },
+            "isActive": true,
+            "fullname": "Nguyễn Văn A"
+          },
+          "employee": {
+            "id": 10,
+            "userId": 1,
+            "department": {
+              "id": 2,
+              "code": "KT",
+              "name": "Kỹ thuật"
+            },
+            "position": "Kỹ thuật viên"
+          }
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/departments",
+        "Chức năng": "Lấy danh sách phòng ban; hỗ trợ bộ lọc và phân trang nếu có.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "query": {
+            "page": 1,
+            "limit": 20,
+            "me": true
+          }
+        },
+        "Response (ví dụ)": {
+          "items": [
+            {
+              "id": 2,
+              "code": "KT",
+              "name": "Kỹ thuật"
+            }
+          ],
+          "total": 1,
+          "page": 1,
+          "limit": 20
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/departments",
+        "Chức năng": "Tạo mới phòng ban.",
+        "Permission": [
+          "ADMIN"
+        ],
+        "Request (ví dụ)": {
+          "body": {
+            "name": "Thiết bị mẫu",
+            "code": "EQ-001"
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 2,
+          "code": "KT",
+          "name": "Kỹ thuật"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/expertises",
+        "Chức năng": "Lấy danh sách chuyên môn; hỗ trợ bộ lọc và phân trang nếu có.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "query": {
+            "page": 1,
+            "limit": 20,
+            "me": true
+          }
+        },
+        "Response (ví dụ)": {
+          "items": [
+            {
+              "id": 2,
+              "code": "DIEN",
+              "name": "Đơn vị mẫu"
+            }
+          ],
+          "total": 1,
+          "page": 1,
+          "limit": 20
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/expertises/:id",
+        "Chức năng": "Lấy thông tin chi tiết chuyên môn.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 2,
+          "code": "DIEN",
+          "name": "Đơn vị mẫu"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/expertises/assigned/:userId",
+        "Chức năng": "Lấy các chuyên môn đã gán cho người dùng.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "path": {
+            "userId": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "items": [
+            {
+              "id": 2,
+              "code": "DIEN",
+              "name": "Đơn vị mẫu"
+            }
+          ],
+          "total": 1,
+          "page": 1,
+          "limit": 20
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        },
+        "Ghi chú": "Controller hiện khai báo route path nhưng không đọc userId từ path."
+      },
+      {
+        "API": "POST /api/expertises",
+        "Chức năng": "Tạo mới chuyên môn.",
+        "Permission": [
+          "ADMIN",
+          "TECHNICIAN"
+        ],
+        "Request (ví dụ)": {
+          "body": {
+            "name": "Thiết bị mẫu",
+            "code": "EQ-001",
+            "description": "Nội dung mẫu"
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 2,
+          "code": "DIEN",
+          "name": "Đơn vị mẫu"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/expertises/assign",
+        "Chức năng": "Gán chuyên môn cho người dùng.",
+        "Permission": [
+          "TECHNICIAN"
+        ],
+        "Request (ví dụ)": {
+          "body": {
+            "userId": 1,
+            "expertiseId": 2
+          }
+        },
+        "Response (ví dụ)": {
+          "user": {
+            "id": 1,
+            "username": "nguyen.van.a",
+            "email": "a@example.com",
+            "role": {
+              "id": 3,
+              "code": "EMPLOYEE",
+              "name": "Nhân viên"
+            },
+            "isActive": true,
+            "fullname": "Nguyễn Văn A"
+          },
+          "expertise": {
+            "id": 2,
+            "code": "DIEN",
+            "name": "Điện",
+            "description": "Chuyên môn điện"
+          },
+          "assignedAt": "2026-12-04T08:00:00.000Z"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "DELETE /api/expertises",
+        "Chức năng": "Gỡ chuyên môn khỏi người dùng.",
+        "Permission": [
+          "TECHNICIAN"
+        ],
+        "Request (ví dụ)": {
+          "body": {
+            "userId": 1,
+            "expertiseId": 2
+          }
+        },
+        "Response (ví dụ)": {
+          "user": {
+            "id": 1,
+            "username": "nguyen.van.a",
+            "email": "a@example.com",
+            "role": {
+              "id": 3,
+              "code": "EMPLOYEE",
+              "name": "Nhân viên"
+            },
+            "isActive": true,
+            "fullname": "Nguyễn Văn A"
+          },
+          "expertise": {
+            "id": 2,
+            "code": "DIEN",
+            "name": "Điện",
+            "description": "Chuyên môn điện"
+          },
+          "revokedAt": "2026-12-04T08:00:00.000Z"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      }
+    ],
+    "device-service": [
+      {
+        "API": "GET /api/devices",
+        "Chức năng": "Lấy danh sách thiết bị; hỗ trợ bộ lọc và phân trang nếu có.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "query": {
+            "categoryId": 1,
+            "manufacturerId": 1,
+            "supplierId": 1,
+            "state": "under_maintenance",
+            "search": "Ví dụ",
+            "ngày/giá": "Ví dụ"
+          }
+        },
+        "Response (ví dụ)": {
+          "items": [
+            {
+              "id": 12,
+              "category": {
+                "id": 1,
+                "name": "Máy móc"
+              },
+              "manufacturer": {
+                "id": 2,
+                "name": "Nhà sản xuất mẫu"
+              },
+              "supplier": {
+                "id": 3,
+                "name": "Nhà cung cấp mẫu"
+              },
+              "code": "EQ-001",
+              "state": "available",
+              "images": []
+            }
+          ],
+          "total": 1,
+          "page": 1,
+          "limit": 20
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/devices/:id",
+        "Chức năng": "Lấy thông tin chi tiết thiết bị.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 12,
+          "category": {
+            "id": 1,
+            "name": "Máy móc"
+          },
+          "manufacturer": {
+            "id": 2,
+            "name": "Nhà sản xuất mẫu"
+          },
+          "supplier": {
+            "id": 3,
+            "name": "Nhà cung cấp mẫu"
+          },
+          "code": "EQ-001",
+          "state": "available",
+          "images": []
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/devices",
+        "Chức năng": "Tạo mới thiết bị.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "body": {
+            "categoryId": 1,
+            "manufacturerId": 1,
+            "supplierId": 1,
+            "code": "EQ-001",
+            "model": "Ví dụ",
+            "serialNumber": "Ví dụ",
+            "specifications": {},
+            "installLocation": "Ví dụ",
+            "manufactureDate": "2026-12-04",
+            "purchaseDate": "2026-12-04",
+            "purchasePrice": 1000000,
+            "originalCost": 1000000
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 12,
+          "category": {
+            "id": 1,
+            "name": "Máy móc"
+          },
+          "manufacturer": {
+            "id": 2,
+            "name": "Nhà sản xuất mẫu"
+          },
+          "supplier": {
+            "id": 3,
+            "name": "Nhà cung cấp mẫu"
+          },
+          "code": "EQ-001",
+          "state": "available",
+          "images": []
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "PATCH /api/devices/:id",
+        "Chức năng": "Cập nhật thông tin thiết bị.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          },
+          "body": "UpdateDeviceDto; các trường cập nhật tùy chọn"
+        },
+        "Response (ví dụ)": {
+          "id": 12,
+          "category": {
+            "id": 1,
+            "name": "Máy móc"
+          },
+          "manufacturer": {
+            "id": 2,
+            "name": "Nhà sản xuất mẫu"
+          },
+          "supplier": {
+            "id": 3,
+            "name": "Nhà cung cấp mẫu"
+          },
+          "code": "EQ-001",
+          "state": "available",
+          "images": []
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "PATCH /api/devices/:id/state",
+        "Chức năng": "Cập nhật trạng thái vận hành của thiết bị.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          },
+          "body": {
+            "newState": "under_maintenance"
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 12,
+          "category": {
+            "id": 1,
+            "name": "Máy móc"
+          },
+          "manufacturer": {
+            "id": 2,
+            "name": "Nhà sản xuất mẫu"
+          },
+          "supplier": {
+            "id": 3,
+            "name": "Nhà cung cấp mẫu"
+          },
+          "code": "EQ-001",
+          "state": "available",
+          "images": []
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/categories",
+        "Chức năng": "Lấy danh sách danh mục thiết bị; hỗ trợ bộ lọc và phân trang nếu có.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "query": {
+            "page": 1,
+            "limit": 20,
+            "me": true
+          }
+        },
+        "Response (ví dụ)": {
+          "items": [
+            {
+              "id": 1,
+              "name": "Máy móc",
+              "code": "CAT-01",
+              "isActive": true
+            }
+          ],
+          "total": 1,
+          "page": 1,
+          "limit": 20
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/categories/:id",
+        "Chức năng": "Lấy thông tin chi tiết danh mục thiết bị.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 1,
+          "name": "Máy móc",
+          "code": "CAT-01",
+          "isActive": true
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/categories",
+        "Chức năng": "Tạo mới danh mục thiết bị.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "body": {
+            "name": "Máy móc",
+            "code": "CAT-01",
+            "description": "Danh mục thiết bị",
+            "intervalValue": 6,
+            "intervalUnit": "month"
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 1,
+          "name": "Máy móc",
+          "code": "CAT-01",
+          "isActive": true
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "PATCH /api/categories/:id",
+        "Chức năng": "Cập nhật thông tin danh mục thiết bị.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          },
+          "body": "UpdateCategoryDto; các trường tùy chọn"
+        },
+        "Response (ví dụ)": {
+          "id": 1,
+          "name": "Máy móc",
+          "code": "CAT-01",
+          "isActive": true
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "DELETE /api/categories/:id",
+        "Chức năng": "Xóa danh mục thiết bị.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 1,
+          "name": "Máy móc",
+          "code": "CAT-01",
+          "isActive": true
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/devices/sources",
+        "Chức năng": "Lấy danh sách nguồn nhà sản xuất/nhà cung cấp; hỗ trợ bộ lọc và phân trang nếu có.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "query": {
+            "page": 1,
+            "limit": 20,
+            "me": true,
+            "type": "manufacturer"
+          }
+        },
+        "Response (ví dụ)": {
+          "items": [
+            {
+              "id": 2,
+              "name": "Nhà sản xuất mẫu",
+              "code": "SRC-01",
+              "type": "manufacturer"
+            }
+          ],
+          "total": 1,
+          "page": 1,
+          "limit": 20
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/devices/sources/:id",
+        "Chức năng": "Lấy thông tin chi tiết nguồn nhà sản xuất/nhà cung cấp.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 2,
+          "name": "Nhà sản xuất mẫu",
+          "code": "SRC-01",
+          "type": "manufacturer"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/devices/sources",
+        "Chức năng": "Tạo mới nguồn nhà sản xuất/nhà cung cấp.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "body": {
+            "name": "Thiết bị mẫu",
+            "code": "EQ-001",
+            "type": "manufacturer"
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 2,
+          "name": "Nhà sản xuất mẫu",
+          "code": "SRC-01",
+          "type": "manufacturer"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "PATCH /api/devices/sources/:id",
+        "Chức năng": "Cập nhật thông tin nguồn nhà sản xuất/nhà cung cấp.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          },
+          "body": {
+            "name": "Thiết bị mẫu",
+            "code": "EQ-001",
+            "type": "manufacturer"
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 2,
+          "name": "Nhà sản xuất mẫu",
+          "code": "SRC-01",
+          "type": "manufacturer"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "DELETE /api/devices/sources/:id",
+        "Chức năng": "Xóa nguồn nhà sản xuất/nhà cung cấp.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 2,
+          "name": "Nhà sản xuất mẫu",
+          "code": "SRC-01",
+          "type": "manufacturer"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/devices/employees",
+        "Chức năng": "Lấy danh sách thông tin cấp phát thiết bị cho nhân viên; hỗ trợ bộ lọc và phân trang nếu có.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "query": {
+            "isReturned": false,
+            "deviceId": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "items": [
+            {
+              "id": 5,
+              "device": {
+                "id": 12,
+                "code": "EQ-001"
+              },
+              "employeeId": 10,
+              "isReturned": false
+            }
+          ],
+          "total": 1,
+          "page": 1,
+          "limit": 20
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        },
+        "Ghi chú": "Mặc định lọc assignment chưa trả về (isReturned=false) và theo người đăng nhập (me=true)."
+      },
+      {
+        "API": "GET /api/devices/employees/:id",
+        "Chức năng": "Lấy thông tin chi tiết thông tin cấp phát thiết bị cho nhân viên.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 5,
+          "device": {
+            "id": 12,
+            "code": "EQ-001"
+          },
+          "employeeId": 10,
+          "isReturned": false
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/devices/employees",
+        "Chức năng": "Tạo mới thông tin cấp phát thiết bị cho nhân viên.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "body": {
+            "deviceId": 1,
+            "employeeId": 1,
+            "assignedAt": "2026-12-04T08:00:00.000Z"
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 5,
+          "device": {
+            "id": 12,
+            "code": "EQ-001"
+          },
+          "employeeId": 10,
+          "isReturned": false
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "PATCH /api/devices/employees/:id/return",
+        "Chức năng": "Ghi nhận trả thiết bị và cập nhật trạng thái nếu cần.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          },
+          "body": {
+            "returnedAt": "2026-12-04T08:00:00.000Z",
+            "newState": "under_maintenance"
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 5,
+          "device": {
+            "id": 12,
+            "code": "EQ-001"
+          },
+          "employeeId": 10,
+          "isReturned": false
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/devices/assign",
+        "Chức năng": "Lấy danh sách yêu cầu cấp thiết bị; hỗ trợ bộ lọc và phân trang nếu có.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "query": {
+            "categoryId": 1,
+            "status": "pending"
+          }
+        },
+        "Response (ví dụ)": {
+          "items": [
+            {
+              "id": 7,
+              "creatorId": 1,
+              "reason": "Cần thiết bị",
+              "status": "pending"
+            }
+          ],
+          "total": 1,
+          "page": 1,
+          "limit": 20
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/devices/assign/:id",
+        "Chức năng": "Lấy thông tin chi tiết yêu cầu cấp thiết bị.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 7,
+          "creatorId": 1,
+          "reason": "Cần thiết bị",
+          "status": "pending"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/devices/assign",
+        "Chức năng": "Tạo mới yêu cầu cấp thiết bị.",
+        "Permission": [
+          "EMPLOYEE"
+        ],
+        "Request (ví dụ)": {
+          "body": {
+            "categoryId": 1,
+            "reason": "Nội dung mẫu",
+            "require": "Ví dụ"
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 7,
+          "creatorId": 1,
+          "reason": "Cần thiết bị",
+          "status": "pending"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "PATCH /api/devices/assign/:id",
+        "Chức năng": "Cập nhật thông tin yêu cầu cấp thiết bị.",
+        "Permission": [
+          "EMPLOYEE"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          },
+          "body": {
+            "categoryId": 1,
+            "reason": "Nội dung mẫu",
+            "require": "Ví dụ",
+            "status": "pending"
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 7,
+          "creatorId": 1,
+          "reason": "Cần thiết bị",
+          "status": "pending"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "PATCH /api/devices/assign/:id/confirm",
+        "Chức năng": "Xác nhận hoặc duyệt yêu cầu cấp thiết bị.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          },
+          "body": {
+            "status": "approved"
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 7,
+          "creatorId": 1,
+          "reason": "Cần thiết bị",
+          "status": "pending"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "DELETE /api/devices/assign/:id",
+        "Chức năng": "Hủy yêu cầu cấp thiết bị.",
+        "Permission": [
+          "EMPLOYEE"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 7,
+          "creatorId": 1,
+          "reason": "Cần thiết bị",
+          "status": "pending"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/devices/retrieve",
+        "Chức năng": "Lấy danh sách yêu cầu thu hồi thiết bị; hỗ trợ bộ lọc và phân trang nếu có.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "query": {
+            "isConfirmed": false
+          }
+        },
+        "Response (ví dụ)": {
+          "items": [
+            {
+              "id": 8,
+              "device": {
+                "id": 12,
+                "code": "EQ-001"
+              },
+              "creatorId": 1,
+              "isConfirmed": false
+            }
+          ],
+          "total": 1,
+          "page": 1,
+          "limit": 20
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/devices/retrieve/:id",
+        "Chức năng": "Lấy thông tin chi tiết yêu cầu thu hồi thiết bị.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 8,
+          "device": {
+            "id": 12,
+            "code": "EQ-001"
+          },
+          "creatorId": 1,
+          "isConfirmed": false
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/devices/retrieve",
+        "Chức năng": "Tạo mới yêu cầu thu hồi thiết bị.",
+        "Permission": "Theo controller",
+        "Request (ví dụ)": {
+          "body": {
+            "deviceId": 1,
+            "requiredTime": "Ví dụ"
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 8,
+          "device": {
+            "id": 12,
+            "code": "EQ-001"
+          },
+          "creatorId": 1,
+          "isConfirmed": false
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "PATCH /api/devices/retrieve/:id",
+        "Chức năng": "Cập nhật thông tin yêu cầu thu hồi thiết bị.",
+        "Permission": "Theo controller",
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          },
+          "body": {
+            "requiredTime": "Ví dụ",
+            "handoverId": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 8,
+          "device": {
+            "id": 12,
+            "code": "EQ-001"
+          },
+          "creatorId": 1,
+          "isConfirmed": false
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "PATCH /api/devices/retrieve/:id/confirm",
+        "Chức năng": "Xác nhận yêu cầu thu hồi thiết bị.",
+        "Permission": "Theo controller",
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 8,
+          "device": {
+            "id": 12,
+            "code": "EQ-001"
+          },
+          "creatorId": 1,
+          "isConfirmed": false
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "DELETE /api/devices/retrieve/:id",
+        "Chức năng": "Hủy yêu cầu thu hồi thiết bị.",
+        "Permission": "Theo controller",
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 8,
+          "device": {
+            "id": 12,
+            "code": "EQ-001"
+          },
+          "creatorId": 1,
+          "isConfirmed": false
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/devices/handover",
+        "Chức năng": "Lấy danh sách biên bản bàn giao thiết bị; hỗ trợ bộ lọc và phân trang nếu có.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "query": {
+            "isHandoverd": false,
+            "taskId": 1,
+            "deviceId": 1,
+            "type": "manufacturer"
+          }
+        },
+        "Response (ví dụ)": {
+          "items": [
+            {
+              "id": 9,
+              "device": {
+                "id": 12,
+                "code": "EQ-001"
+              },
+              "deliverId": 10,
+              "receiverId": 11,
+              "isHandoverd": false
+            }
+          ],
+          "total": 1,
+          "page": 1,
+          "limit": 20
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/devices/handover/:id",
+        "Chức năng": "Lấy thông tin chi tiết biên bản bàn giao thiết bị.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 9,
+          "device": {
+            "id": 12,
+            "code": "EQ-001"
+          },
+          "deliverId": 10,
+          "receiverId": 11,
+          "isHandoverd": false
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/devices/handover",
+        "Chức năng": "Tạo mới biên bản bàn giao thiết bị.",
+        "Permission": "Theo controller",
+        "Request (ví dụ)": {
+          "body": {
+            "deviceId": 1,
+            "deliverId": 1,
+            "receiverId": 1,
+            "type": "manufacturer",
+            "taskId": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 9,
+          "device": {
+            "id": 12,
+            "code": "EQ-001"
+          },
+          "deliverId": 10,
+          "receiverId": 11,
+          "isHandoverd": false
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "PATCH /api/devices/handover/:id",
+        "Chức năng": "Cập nhật thông tin biên bản bàn giao thiết bị.",
+        "Permission": "Theo controller",
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          },
+          "body": {
+            "deliverId": 1,
+            "receiverId": 1,
+            "type": "manufacturer",
+            "handoveredAt": "2026-12-04T08:00:00.000Z"
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 9,
+          "device": {
+            "id": 12,
+            "code": "EQ-001"
+          },
+          "deliverId": 10,
+          "receiverId": 11,
+          "isHandoverd": false
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "PATCH /api/devices/handover/:id/confirm",
+        "Chức năng": "Xác nhận biên bản bàn giao thiết bị.",
+        "Permission": "Theo controller",
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 9,
+          "device": {
+            "id": 12,
+            "code": "EQ-001"
+          },
+          "deliverId": 10,
+          "receiverId": 11,
+          "isHandoverd": false
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "DELETE /api/devices/handover/:id",
+        "Chức năng": "Hủy biên bản bàn giao thiết bị.",
+        "Permission": "Theo controller",
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 9,
+          "device": {
+            "id": 12,
+            "code": "EQ-001"
+          },
+          "deliverId": 10,
+          "receiverId": 11,
+          "isHandoverd": false
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/devices/dispose",
+        "Chức năng": "Lấy danh sách hồ sơ thanh lý thiết bị; hỗ trợ bộ lọc và phân trang nếu có.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "query": {
+            "page": 1,
+            "limit": 20,
+            "me": true
+          }
+        },
+        "Response (ví dụ)": {
+          "items": [
+            {
+              "id": 3,
+              "deviceCode": "EQ-001",
+              "disposalDate": "2026-12-04",
+              "disposalValue": 100000
+            }
+          ],
+          "total": 1,
+          "page": 1,
+          "limit": 20
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/devices/dispose/:id",
+        "Chức năng": "Lấy thông tin chi tiết hồ sơ thanh lý thiết bị.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 3,
+          "deviceCode": "EQ-001",
+          "disposalDate": "2026-12-04",
+          "disposalValue": 100000
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/devices/dispose",
+        "Chức năng": "Tạo mới hồ sơ thanh lý thiết bị.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "body": {
+            "deviceId": 1,
+            "disposalDate": "2026-12-04",
+            "disposalValue": 1000000,
+            "reason": "Nội dung mẫu"
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 3,
+          "deviceCode": "EQ-001",
+          "disposalDate": "2026-12-04",
+          "disposalValue": 100000
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/devices/:id/images/upload-url",
+        "Chức năng": "Tạo URL tải ảnh lên cho bản ghi.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          },
+          "body": {
+            "fileName": "huong-dan.pdf",
+            "mimeType": "application/pdf",
+            "sizeBytes": 1024
+          }
+        },
+        "Response (ví dụ)": {
+          "uploadUrl": "https://storage.example.com/upload",
+          "method": "PUT",
+          "headers": {
+            "Content-Type": "application/pdf"
+          },
+          "expiresAt": "2026-12-04T09:00:00.000Z",
+          "maxBytes": 10485760
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/devices/:id/images/:imageId/confirm",
+        "Chức năng": "Xác nhận ảnh đã tải lên.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1,
+            "imageId": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": "image-mau",
+          "url": "https://example.com/image.jpg",
+          "fileName": "image.jpg",
+          "mimeType": "image/jpeg"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "DELETE /api/devices/:id/images/:imageId",
+        "Chức năng": "Gỡ ảnh khỏi bản ghi.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1,
+            "imageId": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "message": "..."
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      }
+    ],
+    "inventory-service": [
+      {
+        "API": "GET /api/items",
+        "Chức năng": "Lấy danh sách vật tư; hỗ trợ bộ lọc và phân trang nếu có.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "query": {
+            "unit": "cái",
+            "manufacturerId": 1,
+            "supplierId": 1,
+            "isLow": false
+          }
+        },
+        "Response (ví dụ)": {
+          "items": [
+            {
+              "id": 21,
+              "name": "Vòng bi",
+              "code": "ITEM-01",
+              "unit": "cái",
+              "stock": 20,
+              "minimum": 5,
+              "isLow": false
+            }
+          ],
+          "total": 1,
+          "page": 1,
+          "limit": 20
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/items/:id",
+        "Chức năng": "Lấy thông tin chi tiết vật tư.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 21,
+          "name": "Vòng bi",
+          "code": "ITEM-01",
+          "unit": "cái",
+          "stock": 20,
+          "minimum": 5,
+          "isLow": false
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/items",
+        "Chức năng": "Tạo mới vật tư.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "body": {
+            "manufacturerId": 1,
+            "supplierId": 1,
+            "name": "Thiết bị mẫu",
+            "code": "EQ-001",
+            "unit": "cái",
+            "description": "Nội dung mẫu",
+            "minimum": "number"
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 21,
+          "name": "Vòng bi",
+          "code": "ITEM-01",
+          "unit": "cái",
+          "stock": 20,
+          "minimum": 5,
+          "isLow": false
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "PATCH /api/items/:id",
+        "Chức năng": "Cập nhật thông tin vật tư.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          },
+          "body": {
+            "name": "Thiết bị mẫu",
+            "code": "EQ-001",
+            "unit": "cái",
+            "description": "Nội dung mẫu",
+            "minimum": "Ví dụ"
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 21,
+          "name": "Vòng bi",
+          "code": "ITEM-01",
+          "unit": "cái",
+          "stock": 20,
+          "minimum": 5,
+          "isLow": false
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/items/:id/images/upload-url",
+        "Chức năng": "Tạo URL tải ảnh lên cho bản ghi.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          },
+          "body": {
+            "fileName": "huong-dan.pdf",
+            "mimeType": "application/pdf",
+            "sizeBytes": 1024
+          }
+        },
+        "Response (ví dụ)": {
+          "uploadUrl": "https://storage.example.com/upload",
+          "method": "PUT",
+          "headers": {
+            "Content-Type": "application/pdf"
+          },
+          "expiresAt": "2026-12-04T09:00:00.000Z",
+          "maxBytes": 10485760
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/items/:id/images/:imageId/confirm",
+        "Chức năng": "Xác nhận ảnh đã tải lên.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1,
+            "imageId": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": "image-mau",
+          "url": "https://example.com/image.jpg",
+          "fileName": "image.jpg",
+          "mimeType": "image/jpeg"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "DELETE /api/items/:id/images/:imageId",
+        "Chức năng": "Gỡ ảnh khỏi bản ghi.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1,
+            "imageId": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "message": "..."
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      }
+    ],
+    "maintenance-service": [
+      {
+        "API": "GET /api/tasks",
+        "Chức năng": "Lấy danh sách Task; hỗ trợ bộ lọc và phân trang nếu có.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "query": {}
+        },
+        "Response (ví dụ)": {
+          "items": [
+            {
+              "id": 31,
+              "creatorId": 1,
+              "tag": "maintenance",
+              "stage": "todo",
+              "title": "Bảo trì thiết bị",
+              "content": "Kiểm tra định kỳ"
+            }
+          ],
+          "total": 1,
+          "page": 1,
+          "limit": 20
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/tasks/:id",
+        "Chức năng": "Lấy thông tin chi tiết Task.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 31,
+          "creatorId": 1,
+          "tag": "maintenance",
+          "stage": "todo",
+          "title": "Bảo trì thiết bị",
+          "content": "Kiểm tra định kỳ"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/tasks",
+        "Chức năng": "Tạo mới Task.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "body": {
+            "title": "Thiết bị mẫu",
+            "content": "Nội dung mẫu",
+            "tag": "maintenance",
+            "scheduledStartAt": "2026-12-04T08:00:00.000Z",
+            "scheduledEndAt": "2026-12-04T08:00:00.000Z"
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 31,
+          "creatorId": 1,
+          "tag": "maintenance",
+          "stage": "todo",
+          "title": "Bảo trì thiết bị",
+          "content": "Kiểm tra định kỳ"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "PATCH /api/tasks/:id",
+        "Chức năng": "Cập nhật thông tin Task.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          },
+          "body": {
+            "title": "Thiết bị mẫu",
+            "tag": "maintenance",
+            "content": "Nội dung mẫu",
+            "scheduledStartAt": "2026-12-04T08:00:00.000Z",
+            "scheduledEndAt": "2026-12-04T08:00:00.000Z"
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 31,
+          "creatorId": 1,
+          "tag": "maintenance",
+          "stage": "todo",
+          "title": "Bảo trì thiết bị",
+          "content": "Kiểm tra định kỳ"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "DELETE /api/tasks/:id",
+        "Chức năng": "Xóa Task.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 31,
+          "creatorId": 1,
+          "tag": "maintenance",
+          "stage": "todo",
+          "title": "Bảo trì thiết bị",
+          "content": "Kiểm tra định kỳ"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/tasks/:id/start",
+        "Chức năng": "Bắt đầu thực hiện Task.",
+        "Permission": [
+          "TECHNICIAN"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 31,
+          "creatorId": 1,
+          "tag": "maintenance",
+          "stage": "todo",
+          "title": "Bảo trì thiết bị",
+          "content": "Kiểm tra định kỳ"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/tasks/:id/end",
+        "Chức năng": "Kết thúc thực hiện Task.",
+        "Permission": [
+          "TECHNICIAN"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 31,
+          "creatorId": 1,
+          "tag": "maintenance",
+          "stage": "todo",
+          "title": "Bảo trì thiết bị",
+          "content": "Kiểm tra định kỳ"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/tasks/:id/cancel",
+        "Chức năng": "Hủy Task.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 31,
+          "creatorId": 1,
+          "tag": "maintenance",
+          "stage": "todo",
+          "title": "Bảo trì thiết bị",
+          "content": "Kiểm tra định kỳ"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/tasks/:id/reopen",
+        "Chức năng": "Mở lại Task đã hủy.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 31,
+          "creatorId": 1,
+          "tag": "maintenance",
+          "stage": "todo",
+          "title": "Bảo trì thiết bị",
+          "content": "Kiểm tra định kỳ"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/tasks/:id/evaluate",
+        "Chức năng": "Đánh giá kết quả Task là đạt hoặc không đạt.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          },
+          "body": {
+            "newStage": "pass"
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 31,
+          "creatorId": 1,
+          "tag": "maintenance",
+          "stage": "todo",
+          "title": "Bảo trì thiết bị",
+          "content": "Kiểm tra định kỳ"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/tasks/:id/attach/tickets",
+        "Chức năng": "Liên kết yêu cầu sửa chữa vào Task.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          },
+          "body": {
+            "attachmentId": 123
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 31,
+          "creatorId": 1,
+          "tag": "maintenance",
+          "stage": "todo",
+          "title": "Bảo trì thiết bị",
+          "content": "Kiểm tra định kỳ"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/tasks/:id/attach/devices",
+        "Chức năng": "Liên kết thiết bị vào Task.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          },
+          "body": {
+            "attachmentId": 123
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 31,
+          "creatorId": 1,
+          "tag": "maintenance",
+          "stage": "todo",
+          "title": "Bảo trì thiết bị",
+          "content": "Kiểm tra định kỳ"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/assignees",
+        "Chức năng": "Lấy danh sách phân công Task; hỗ trợ bộ lọc và phân trang nếu có.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "query": {
+            "taskId": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "items": [
+            {
+              "id": 15,
+              "assigneeId": 10,
+              "taskId": 31
+            }
+          ],
+          "total": 1,
+          "page": 1,
+          "limit": 20
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/assignees/:id",
+        "Chức năng": "Lấy thông tin chi tiết phân công Task.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 15,
+          "assigneeId": 10,
+          "taskId": 31
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/assignees",
+        "Chức năng": "Tạo mới phân công Task.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "body": {
+            "taskId": 123,
+            "assigneeId": 45,
+            "deadline": "Ví dụ"
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 15,
+          "assigneeId": 10,
+          "taskId": 31
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "DELETE /api/assignees/:id",
+        "Chức năng": "Xóa phân công Task.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 15,
+          "assigneeId": 10,
+          "taskId": 31
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/tickets",
+        "Chức năng": "Lấy danh sách yêu cầu sửa chữa; hỗ trợ bộ lọc và phân trang nếu có.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "query": {
+            "deviceId": 1,
+            "isConfirmed": false,
+            "isResolved": false,
+            "priority": "medium"
+          }
+        },
+        "Response (ví dụ)": {
+          "items": [
+            {
+              "id": 41,
+              "creatorId": 1,
+              "deviceId": 12,
+              "isConfirmed": false,
+              "priority": "medium",
+              "isResolved": false
+            }
+          ],
+          "total": 1,
+          "page": 1,
+          "limit": 20
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        },
+        "Ghi chú": "findAll hiện mặc định lọc isConfirmed=false, isResolved=false, me=true. search được kế thừa nhưng hiện không được ticket service áp dụng."
+      },
+      {
+        "API": "GET /api/tickets/:id",
+        "Chức năng": "Lấy thông tin chi tiết yêu cầu sửa chữa.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 41,
+          "creatorId": 1,
+          "deviceId": 12,
+          "isConfirmed": false,
+          "priority": "medium",
+          "isResolved": false
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/tickets",
+        "Chức năng": "Tạo mới yêu cầu sửa chữa.",
+        "Permission": [
+          "EMPLOYEE"
+        ],
+        "Request (ví dụ)": {
+          "body": {
+            "deviceId": 1,
+            "priority": "medium",
+            "description": "Nội dung mẫu",
+            "imgUrl": "Ví dụ"
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 41,
+          "creatorId": 1,
+          "deviceId": 12,
+          "isConfirmed": false,
+          "priority": "medium",
+          "isResolved": false
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "PATCH /api/tickets/:id",
+        "Chức năng": "Cập nhật thông tin yêu cầu sửa chữa.",
+        "Permission": [
+          "EMPLOYEE"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          },
+          "body": {
+            "priority": "medium",
+            "description": "Nội dung mẫu",
+            "imgUrl": "Ví dụ"
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 41,
+          "creatorId": 1,
+          "deviceId": 12,
+          "isConfirmed": false,
+          "priority": "medium",
+          "isResolved": false
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "DELETE /api/tickets/:id",
+        "Chức năng": "Xóa yêu cầu sửa chữa.",
+        "Permission": [
+          "EMPLOYEE"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 41,
+          "creatorId": 1,
+          "deviceId": 12,
+          "isConfirmed": false,
+          "priority": "medium",
+          "isResolved": false
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "PATCH /api/tickets/:id/confirm",
+        "Chức năng": "Xác nhận yêu cầu sửa chữa.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 41,
+          "creatorId": 1,
+          "deviceId": 12,
+          "isConfirmed": false,
+          "priority": "medium",
+          "isResolved": false
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "PATCH /api/tickets/:id/resolve",
+        "Chức năng": "Đánh dấu yêu cầu sửa chữa đã được giải quyết.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 41,
+          "creatorId": 1,
+          "deviceId": 12,
+          "isConfirmed": false,
+          "priority": "medium",
+          "isResolved": false
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/task-proposals",
+        "Chức năng": "Tạo mới đề xuất Task.",
+        "Permission": [
+          "TECHNICIAN",
+          "EMPLOYEE"
+        ],
+        "Request (ví dụ)": {
+          "body": {
+            "taskId": 1,
+            "content": "Nội dung mẫu"
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 51,
+          "taskId": 31,
+          "status": "pending"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/damage-reports",
+        "Chức năng": "Tạo mới báo cáo hư hỏng.",
+        "Permission": [
+          "TECHNICIAN"
+        ],
+        "Request (ví dụ)": {
+          "body": {
+            "taskId": 1,
+            "content": "Nội dung mẫu"
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 52,
+          "taskId": 31,
+          "deviceId": 12,
+          "status": "pending"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/dispose-proposals",
+        "Chức năng": "Tạo mới đề xuất thanh lý.",
+        "Permission": [
+          "TECHNICIAN"
+        ],
+        "Request (ví dụ)": {
+          "body": {
+            "taskId": 1,
+            "content": "Nội dung mẫu"
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 53,
+          "taskId": 31,
+          "deviceId": 12,
+          "status": "pending"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/acceptances",
+        "Chức năng": "Tạo mới biên bản nghiệm thu.",
+        "Permission": [
+          "TECHNICIAN"
+        ],
+        "Request (ví dụ)": {
+          "body": {
+            "taskId": 1,
+            "content": "Nội dung mẫu"
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 54,
+          "taskId": 31,
+          "status": "pending"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "PATCH /api/task-proposals/:id",
+        "Chức năng": "Cập nhật thông tin đề xuất Task.",
+        "Permission": [
+          "TECHNICIAN",
+          "EMPLOYEE"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          },
+          "body": {
+            "content": "Nội dung mẫu",
+            "status": "pending"
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 51,
+          "taskId": 31,
+          "status": "pending"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "PATCH /api/damage-reports/:id",
+        "Chức năng": "Cập nhật thông tin báo cáo hư hỏng.",
+        "Permission": [
+          "TECHNICIAN"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          },
+          "body": {
+            "content": "Nội dung mẫu",
+            "status": "pending"
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 52,
+          "taskId": 31,
+          "deviceId": 12,
+          "status": "pending"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "PATCH /api/dispose-proposals/:id",
+        "Chức năng": "Cập nhật thông tin đề xuất thanh lý.",
+        "Permission": [
+          "TECHNICIAN"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          },
+          "body": {
+            "content": "Nội dung mẫu",
+            "status": "pending"
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 53,
+          "taskId": 31,
+          "deviceId": 12,
+          "status": "pending"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "PATCH /api/acceptances/:id",
+        "Chức năng": "Cập nhật thông tin biên bản nghiệm thu.",
+        "Permission": [
+          "TECHNICIAN"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          },
+          "body": {
+            "content": "Nội dung mẫu",
+            "review": "Nội dung mẫu",
+            "status": "pending"
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 54,
+          "taskId": 31,
+          "status": "pending"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "PATCH /api/task-proposals/:id/confirm",
+        "Chức năng": "Duyệt đề xuất Task.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 51,
+          "taskId": 31,
+          "status": "pending"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "PATCH /api/damage-reports/:id/confirm",
+        "Chức năng": "Xác nhận báo cáo hư hỏng.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER",
+          "EMPLOYEE"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 52,
+          "taskId": 31,
+          "deviceId": 12,
+          "status": "pending"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "PATCH /api/dispose-proposals/:id/confirm",
+        "Chức năng": "Duyệt đề xuất thanh lý.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 53,
+          "taskId": 31,
+          "deviceId": 12,
+          "status": "pending"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "PATCH /api/acceptances/:id/confirm",
+        "Chức năng": "Xác nhận kết quả nghiệm thu.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER",
+          "EMPLOYEE"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 54,
+          "taskId": 31,
+          "status": "pending"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "DELETE /api/task-proposals/:id",
+        "Chức năng": "Xóa đề xuất Task.",
+        "Permission": [
+          "TECHNICIAN",
+          "EMPLOYEE"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 51,
+          "taskId": 31,
+          "status": "pending"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "DELETE /api/damage-reports/:id",
+        "Chức năng": "Xóa báo cáo hư hỏng.",
+        "Permission": [
+          "TECHNICIAN"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 52,
+          "taskId": 31,
+          "deviceId": 12,
+          "status": "pending"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "DELETE /api/dispose-proposals/:id",
+        "Chức năng": "Xóa đề xuất thanh lý.",
+        "Permission": [
+          "TECHNICIAN"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 53,
+          "taskId": 31,
+          "deviceId": 12,
+          "status": "pending"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "DELETE /api/acceptances/:id",
+        "Chức năng": "Xóa biên bản nghiệm thu.",
+        "Permission": [
+          "TECHNICIAN"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 54,
+          "taskId": 31,
+          "status": "pending"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      }
+    ],
+    "notification-service": [
+      {
+        "API": "GET /api/notifications",
+        "Chức năng": "Lấy danh sách thông báo; hỗ trợ bộ lọc và phân trang nếu có.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "query": {
+            "cursor": "Ví dụ",
+            "limit": 20,
+            "unreadOnly": false,
+            "tag": "maintenance"
+          }
+        },
+        "Response (ví dụ)": {
+          "items": [
+            "NotificationView"
+          ],
+          "nextCursor": "Ví dụ"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/notifications/unread-count",
+        "Chức năng": "Lấy số lượng thông báo chưa đọc.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {},
+        "Response (ví dụ)": {
+          "unreadCount": "number"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "PATCH /api/notifications/read-all",
+        "Chức năng": "Đánh dấu các thông báo phù hợp là đã đọc.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "body": {
+            "tag": "maintenance"
+          }
+        },
+        "Response (ví dụ)": {
+          "updated": "number",
+          "unreadCount": "number"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "PATCH /api/notifications/:id/read",
+        "Chức năng": "Đánh dấu một thông báo là đã đọc.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "updated": "number",
+          "unreadCount": "number"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/notifications/stream",
+        "Chức năng": "Mở kênh SSE nhận thông báo theo thời gian thực.",
+        "Permission": "Đăng nhập",
+        "Request (ví dụ)": {
+          "headers": [
+            "Authorization: Bearer <accessToken>",
+            "Last-Event-ID (optional)"
+          ]
+        },
+        "Response (ví dụ)": {
+          "example": "SSE event stream; không có JSON envelope"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      }
+    ],
+    "ai-service": [
+      {
+        "API": "POST /api/ai/documents/upload-url",
+        "Chức năng": "Tạo URL tải lên tài liệu AI.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "body": {
+            "fileName": "huong-dan.pdf",
+            "mimeType": "application/pdf",
+            "sizeBytes": 1024,
+            "title": "Thiết bị mẫu",
+            "deviceType": "Ví dụ",
+            "manufacturer": "Ví dụ",
+            "deviceModel": "Ví dụ"
+          }
+        },
+        "Response (ví dụ)": {
+          "uploadUrl": "https://storage.example.com/upload",
+          "method": "PUT",
+          "headers": {
+            "Content-Type": "application/pdf"
+          },
+          "expiresAt": "2026-12-04T09:00:00.000Z",
+          "maxBytes": 10485760
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/ai/documents/:id/confirm",
+        "Chức năng": "Xác nhận tải lên và bắt đầu xử lý tài liệu.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 71,
+          "title": "Hướng dẫn thiết bị",
+          "status": "ready"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        },
+        "HTTP status thành công": 202
+      },
+      {
+        "API": "POST /api/ai/documents/reindex",
+        "Chức năng": "Lập chỉ mục lại toàn bộ tài liệu AI.",
+        "Permission": [
+          "ADMIN"
+        ],
+        "Request (ví dụ)": {},
+        "Response (ví dụ)": {
+          "message": "Ví dụ",
+          "count": "number"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        },
+        "HTTP status thành công": 202
+      },
+      {
+        "API": "POST /api/ai/documents/:id/reindex",
+        "Chức năng": "Lập chỉ mục lại một tài liệu AI.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 71,
+          "title": "Hướng dẫn thiết bị",
+          "status": "ready"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        },
+        "HTTP status thành công": 202
+      },
+      {
+        "API": "GET /api/ai/documents",
+        "Chức năng": "Lấy danh sách tài liệu AI; hỗ trợ bộ lọc và phân trang nếu có.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER",
+          "TECHNICIAN"
+        ],
+        "Request (ví dụ)": {
+          "query": {
+            "page": 1,
+            "limit": 20,
+            "status": "pending",
+            "deviceType": "Ví dụ"
+          }
+        },
+        "Response (ví dụ)": {
+          "items": [
+            {
+              "id": 71,
+              "title": "Hướng dẫn thiết bị",
+              "status": "ready"
+            }
+          ],
+          "total": 1,
+          "page": 1,
+          "limit": 20
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/ai/documents/:id",
+        "Chức năng": "Lấy thông tin chi tiết tài liệu AI.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER",
+          "TECHNICIAN"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": 71,
+          "title": "Hướng dẫn thiết bị",
+          "status": "ready"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/ai/documents/:id/download-url",
+        "Chức năng": "Lấy URL tải tài liệu về.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER",
+          "TECHNICIAN"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          },
+          "query": {
+            "download": false
+          }
+        },
+        "Response (ví dụ)": {
+          "url": "Ví dụ",
+          "expiresAt": "2026-12-04T08:00:00.000Z",
+          "fileName": "huong-dan.pdf",
+          "mimeType": "application/pdf"
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "DELETE /api/ai/documents/:id",
+        "Chức năng": "Xóa tài liệu khỏi kho AI.",
+        "Permission": [
+          "ADMIN",
+          "MANAGER"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "message": "..."
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/ai/ask",
+        "Chức năng": "Gửi câu hỏi cho trợ lý AI và nhận câu trả lời có nguồn tham khảo.",
+        "Permission": [
+          "TECHNICIAN"
+        ],
+        "Request (ví dụ)": {
+          "body": {
+            "question": "Cách bảo trì thiết bị này?",
+            "conversationId": 1,
+            "deviceId": 1,
+            "ticketId": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "conversationId": "conversation-mau",
+          "answer": "Hãy kiểm tra hướng dẫn bảo trì.",
+          "sources": [],
+          "queries": [],
+          "context": {
+            "hasDevice": false,
+            "hasTicket": false,
+            "historyCount": 0,
+            "warnings": []
+          }
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "POST /api/ai/diagnose",
+        "Chức năng": "Yêu cầu AI phân tích và gợi ý xử lý ticket.",
+        "Permission": [
+          "TECHNICIAN"
+        ],
+        "Request (ví dụ)": {
+          "body": {
+            "ticketId": 1,
+            "note": "Nội dung mẫu",
+            "conversationId": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "conversationId": "conversation-mau",
+          "answer": "Hãy kiểm tra hướng dẫn bảo trì.",
+          "sources": [],
+          "queries": [],
+          "context": {
+            "hasDevice": false,
+            "hasTicket": false,
+            "historyCount": 0,
+            "warnings": []
+          }
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/ai/conversations",
+        "Chức năng": "Lấy danh sách cuộc trò chuyện AI.",
+        "Permission": [
+          "TECHNICIAN"
+        ],
+        "Request (ví dụ)": {
+          "query": {
+            "page": 1,
+            "limit": 20
+          }
+        },
+        "Response (ví dụ)": {
+          "items": [
+            {
+              "id": "conversation-mau",
+              "title": "Hỗ trợ bảo trì"
+            }
+          ],
+          "total": 1,
+          "page": 1,
+          "limit": 20
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      },
+      {
+        "API": "GET /api/ai/conversations/:id",
+        "Chức năng": "Lấy chi tiết một cuộc trò chuyện AI.",
+        "Permission": [
+          "TECHNICIAN"
+        ],
+        "Request (ví dụ)": {
+          "path": {
+            "id": 1
+          }
+        },
+        "Response (ví dụ)": {
+          "id": "conversation-mau",
+          "messages": []
+        },
+        "Báo lỗi": {
+          "example": {
+            "success": false,
+            "data": {
+              "statusCode": 400,
+              "message": "Dữ liệu không hợp lệ"
+            },
+            "meta": {
+              "timestamp": "<ISO-8601 timestamp>"
+            }
+          },
+          "note": "Status code/message thay đổi theo lỗi thực tế; ví dụ trên minh họa lỗi validation."
+        }
+      }
+    ]
+  },
+  "knownGaps": [
+    {
+      "service": "Devices",
+      "detail": "Gateway không có GET /api/devices/:id/history, dù frontend API client hiện có hàm gọi route này."
+    },
+    {
+      "service": "Inventory",
+      "detail": "DTO/service có batches, require-items và usage-items nhưng hiện không thấy HTTP routes tương ứng ở Gateway."
+    },
+    {
+      "service": "Expertises",
+      "detail": "GET /api/expertises/assigned/:userId không đọc userId từ path; GET /api/expertises/:id khai báo @Param(':id') trong controller."
+    },
+    {
+      "service": "Maintenance tickets",
+      "detail": "Service hiện gắn confirm và resolve ticket vào cùng message pattern TICKET_CMD.CONFIRM; route resolve trên Gateway có thể lỗi tại service."
+    }
+  ],
+  "sources": [
+    "CMMS-backend/apps/api-gateway/src/modules/**",
+    "CMMS-backend/libs/shared/src/contracts/**",
+    "CMMS-backend/libs/shared/src/types/find-query.ts",
+    "CMMS-backend/apps/api-gateway/src/common/interceptors/response.interceptor.ts",
+    "CMMS-backend/apps/api-gateway/src/common/filters/rpc-to-http.filter.ts",
+    "fe_cmms/src/services/api/**"
+  ]
+}

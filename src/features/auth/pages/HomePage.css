@@ -68,9 +68,6 @@
 .auth-submit { display: flex; align-items: center; justify-content: center; min-height: 44px; margin-top: 2px; padding: 0 15px; border: 0; border-radius: 6px; color: #fff; background: #285d59; font-size: 11px; font-weight: 600; cursor: pointer; transition: background .16s, transform .16s; }
 .auth-submit:hover:not(:disabled) { transform: translateY(-1px); background: #204e4a; }
 .auth-submit:disabled { cursor: wait; opacity: .7; }
-.auth-feedback { margin: -2px 0 0; padding: 10px 11px; border-radius: 6px; font-size: 10px; line-height: 1.5; }
-.auth-feedback--error { color: #9d4642; background: #fff0ee; }
-.auth-feedback--success { color: #36705b; background: #eaf5ee; }
 .auth-switch { margin: 21px 0 0; color: #838d8a; font-size: 10px; text-align: center; }
 .auth-switch .auth-text-button { margin-left: 3px; }
 .auth-secure { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 27px; padding-top: 16px; border-top: 1px solid #e5e9e5; color: #9aa39f; font-size: 8px; }

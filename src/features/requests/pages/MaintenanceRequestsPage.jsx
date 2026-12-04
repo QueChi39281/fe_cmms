@@ -12,6 +12,7 @@ import {
   updateMaintenanceRequest,
 } from '../../../services/api/requests.js'
 import { getEquipmentById } from '../../../services/api/equipment.js'
+import { notifyRequestError, notifyToast } from '../../../services/feedback/toast.js'
 
 const EMPTY_TICKETS = []
 const priorityLabels = { low: 'Thấp', medium: 'Trung bình', high: 'Cao' }
@@ -50,7 +51,6 @@ export default function MaintenanceRequestsPage({ role }) {
   const [editingTicket, setEditingTicket] = useState(null)
   const [submitting, setSubmitting] = useState(false)
   const [pendingTicketId, setPendingTicketId] = useState(null)
-  const [feedback, setFeedback] = useState(null)
   const [employeeById, setEmployeeById] = useState({})
   const [deviceById, setDeviceById] = useState({})
   const [referenceError, setReferenceError] = useState(null)
@@ -101,6 +101,7 @@ export default function MaintenanceRequestsPage({ role }) {
       setEmployeeById(employees)
       setDeviceById(devices)
       setReferenceError(failed ? 'Một số thông tin người gửi hoặc thiết bị chưa tải được.' : null)
+      if (failed) notifyToast('error', 'Một số thông tin người gửi hoặc thiết bị chưa tải được.')
     })
 
     return () => { active = false }
@@ -111,7 +112,6 @@ export default function MaintenanceRequestsPage({ role }) {
     const form = event.currentTarget
     const formData = new FormData(form)
     setSubmitting(true)
-    setFeedback(null)
     try {
       await createMaintenanceRequest({
         deviceId: Number(formData.get('deviceId')),
@@ -121,11 +121,11 @@ export default function MaintenanceRequestsPage({ role }) {
       })
       form.reset()
       setShowForm(false)
-      setFeedback({ type: 'success', text: 'Đã gửi yêu cầu sửa chữa.' })
+      notifyToast('success', 'Đã gửi yêu cầu sửa chữa.')
       setPage(1)
       reload()
     } catch (requestError) {
-      setFeedback({ type: 'error', text: requestError.message })
+      notifyRequestError(requestError)
     } finally {
       setSubmitting(false)
     }
@@ -135,7 +135,6 @@ export default function MaintenanceRequestsPage({ role }) {
     event.preventDefault()
     const formData = new FormData(event.currentTarget)
     setSubmitting(true)
-    setFeedback(null)
     try {
       await updateMaintenanceRequest(editingTicket.id, {
         priority: formData.get('priority'),
@@ -143,10 +142,10 @@ export default function MaintenanceRequestsPage({ role }) {
         imgUrl: String(formData.get('imgUrl')).trim(),
       })
       setEditingTicket(null)
-      setFeedback({ type: 'success', text: 'Đã cập nhật yêu cầu sửa chữa.' })
+      notifyToast('success', 'Đã cập nhật yêu cầu sửa chữa.')
       reload()
     } catch (requestError) {
-      setFeedback({ type: 'error', text: requestError.message })
+      notifyRequestError(requestError)
     } finally {
       setSubmitting(false)
     }
@@ -156,7 +155,6 @@ export default function MaintenanceRequestsPage({ role }) {
     if (pendingTicketId !== null) return
     if (action === 'delete' && !window.confirm('Bạn có chắc chắn muốn xóa yêu cầu sửa chữa này không?')) return
     setPendingTicketId(Number(ticket.id))
-    setFeedback(null)
     try {
       if (action === 'confirm') await confirmMaintenanceRequest(ticket.id)
       else if (action === 'resolve') await resolveMaintenanceRequest(ticket.id)
@@ -166,10 +164,10 @@ export default function MaintenanceRequestsPage({ role }) {
         resolve: 'Đã đánh dấu yêu cầu đã giải quyết.',
         delete: 'Đã xóa yêu cầu sửa chữa.',
       }
-      setFeedback({ type: 'success', text: actionLabels[action] })
+      notifyToast('success', actionLabels[action])
       reload()
     } catch (requestError) {
-      setFeedback({ type: 'error', text: requestError.message })
+      notifyRequestError(requestError)
     } finally {
       setPendingTicketId(null)
     }
@@ -336,12 +334,6 @@ export default function MaintenanceRequestsPage({ role }) {
         </div>
       </form>
 
-      {feedback && <div className={`api-feedback api-feedback--${feedback.type}`} role={feedback.type === 'error' ? 'alert' : 'status'}>{feedback.text}</div>}
-      {referenceError && (
-        <div className="api-feedback api-feedback--error" role="alert">
-          {referenceError} <button className="button button--secondary" onClick={reload} type="button">Tải lại</button>
-        </div>
-      )}
       <ApiTable
         actions={canConfirm || canCreate ? (ticket) => {
           const canEdit = canCreate && Number(ticket.creatorId) === employeeId && !ticket.isConfirmed

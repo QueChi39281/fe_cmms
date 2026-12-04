@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { CalendarCheck2, Clock3, Cpu, Eye, EyeOff, ShieldCheck } from 'lucide-react'
 import { useAuth } from '../../../hooks/useAuth.js'
 import { login } from '../../../services/api/auth.js'
+import { notifyRequestError } from '../../../services/feedback/toast.js'
 import './HomePage.css'
 
 const initialValues = { username: '', password: '' }
@@ -10,7 +11,6 @@ const initialValues = { username: '', password: '' }
 export default function HomePage() {
   const [values, setValues] = useState(initialValues)
   const [showPassword, setShowPassword] = useState(false)
-  const [feedback, setFeedback] = useState(null)
   const [submitting, setSubmitting] = useState(false)
   const navigate = useNavigate()
   const { signIn } = useAuth()
@@ -22,8 +22,6 @@ export default function HomePage() {
   async function handleSubmit(event) {
     event.preventDefault()
     setSubmitting(true)
-    setFeedback(null)
-
     try {
       const result = await login(values)
       const roleId = {
@@ -36,7 +34,7 @@ export default function HomePage() {
       signIn(result)
       navigate(`/${roleId}/dashboard`)
     } catch (error) {
-      setFeedback({ type: 'error', text: error.message || 'Không thể xử lý yêu cầu. Vui lòng thử lại.' })
+      notifyRequestError(error)
     } finally {
       setSubmitting(false)
     }
@@ -100,7 +98,6 @@ export default function HomePage() {
                 </button>
               </span>
             </label>
-            {feedback && <p className={`auth-feedback auth-feedback--${feedback.type}`} role="status">{feedback.text}</p>}
             <button className="auth-submit" disabled={submitting} type="submit">
               {submitting ? 'Đang xử lý...' : 'Đăng nhập'}
             </button>

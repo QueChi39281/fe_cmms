@@ -11,12 +11,28 @@ export const changeEquipmentState = (id, newState) => apiRequest(`/devices/${enc
   body: JSON.stringify({ newState }),
 })
 export const getDeviceCategories = (params = '') => apiRequest(`/categories${params}`)
+export const getDeviceCategoryById = (id) => apiRequest(`/categories/${encodeURIComponent(id)}`)
 export const createDeviceCategory = (payload) => apiRequest('/categories', {
   method: 'POST',
   body: JSON.stringify(payload),
 })
+export const updateDeviceCategory = (id, payload) => apiRequest(`/categories/${encodeURIComponent(id)}`, {
+  method: 'PATCH',
+  body: JSON.stringify(payload),
+})
+export const deleteDeviceCategory = (id) => apiRequest(`/categories/${encodeURIComponent(id)}`, {
+  method: 'DELETE',
+})
 export const getDeviceSources = (params = '') => apiRequest(`/devices/sources${params}`)
+export const getDeviceSourceById = (id) => apiRequest(`/devices/sources/${encodeURIComponent(id)}`)
 export const createDeviceSource = (payload) => apiRequest('/devices/sources', {
   method: 'POST',
   body: JSON.stringify(payload),
+})
+export const updateDeviceSource = (id, payload) => apiRequest(`/devices/sources/${encodeURIComponent(id)}`, {
+  method: 'PATCH',
+  body: JSON.stringify(payload),
+})
+export const deleteDeviceSource = (id) => apiRequest(`/devices/sources/${encodeURIComponent(id)}`, {
+  method: 'DELETE',
 })

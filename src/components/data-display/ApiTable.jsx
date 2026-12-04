@@ -36,7 +36,7 @@ export default function ApiTable({ columns, rows, loading, error, onRetry, actio
           <thead>
             <tr>
               {columns.map((column) => (
-                <th key={column.key}>
+                <th className={column.sticky ? 'api-table__sticky-column' : undefined} key={column.key}>
                   {column.sortable ? (
                     <button className="table-sort" onClick={() => toggleSort(column.key)} type="button">
                       {column.label}
@@ -52,10 +52,10 @@ export default function ApiTable({ columns, rows, loading, error, onRetry, actio
             {loading || error || sortedRows.length === 0 ? (
               <tr>
                 <td className="api-table-state-cell" colSpan={columns.length + (actions ? 1 : 0)}>
-                  <div className="api-table-state" role={error ? 'alert' : 'status'}>
+                  <div className="api-table-state" role="status">
                     {loading ? 'Đang tải dữ liệu...' : error ? (
                       <>
-                        <span>{error.message || 'Không thể tải dữ liệu từ máy chủ.'}</span>
+                        <span>Không thể tải dữ liệu.</span>
                         <button className="button button--secondary" type="button" onClick={onRetry}><RefreshCw size={14} /> Thử lại</button>
                       </>
                     ) : 'Chưa có dữ liệu phù hợp.'}
@@ -64,7 +64,11 @@ export default function ApiTable({ columns, rows, loading, error, onRetry, actio
               </tr>
             ) : sortedRows.map((row) => (
               <tr key={row.id}>
-                {columns.map((column) => <td key={column.key}>{column.render ? column.render(row) : row[column.key] ?? '—'}</td>)}
+                {columns.map((column) => (
+                  <td className={column.sticky ? 'api-table__sticky-column' : undefined} key={column.key}>
+                    {column.render ? column.render(row) : row[column.key] ?? '—'}
+                  </td>
+                ))}
                 {actions && <td>{actions(row)}</td>}
               </tr>
             ))}

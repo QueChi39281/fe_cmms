@@ -6,6 +6,7 @@ import { useAuth } from '../../hooks/useAuth.js'
 import { getEquipment } from '../../services/api/equipment.js'
 import { getMaintenanceRequests } from '../../services/api/requests.js'
 import { getWorkOrders } from '../../services/api/workOrders.js'
+import { notifyRequestError } from '../../services/feedback/toast.js'
 import { dashboardData } from '../../config/navigation.js'
 import './DashboardPage.css'
 
@@ -58,7 +59,11 @@ export default function DashboardPage({ role }) {
         })
         setError(null)
       })
-      .catch((requestError) => active && setError(requestError))
+      .catch((requestError) => {
+        if (!active) return
+        notifyRequestError(requestError)
+        setError(requestError)
+      })
       .finally(() => active && setLoading(false))
     return () => { active = false }
   }, [reloadKey])
@@ -106,7 +111,7 @@ export default function DashboardPage({ role }) {
         <div><p className="eyebrow">TỔNG QUAN VẬN HÀNH</p><h1>Xin chào, {user?.fullname || user?.username || ''}</h1><p className="page-description">{template.description}</p></div>
         {role.id === 'equipment-user' && <Link className="button button--primary" to={`/${role.id}/requests`}><Plus size={16} /> Tạo yêu cầu</Link>}
       </section>
-      {error && <div className="api-feedback api-feedback--error" role="alert">{error.message} <button className="button button--secondary" onClick={retryDashboard} type="button"><RefreshCw size={13} /> Tải lại</button></div>}
+      {error && <div className="api-feedback api-feedback--error" role="status">Không thể tải dữ liệu tổng quan. <button className="button button--secondary" onClick={retryDashboard} type="button"><RefreshCw size={13} /> Tải lại</button></div>}
       <section className="stats-grid" aria-label="Chỉ số tổng quan">
         {stats.map((stat) => <StatCard key={stat.label} stat={stat} />)}
       </section>

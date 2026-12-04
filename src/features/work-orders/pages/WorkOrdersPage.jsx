@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Plus, RefreshCw } from 'lucide-react'
+import { getEmployees } from '../../../services/api/employees.js'
 import {
   cancelWorkOrder,
+  createWorkOrderAssignee,
   createWorkOrder,
   deleteWorkOrder,
   endWorkOrder,
@@ -12,6 +14,7 @@ import {
   startWorkOrder,
   updateWorkOrder,
 } from '../../../services/api/workOrders.js'
+import { notifyRequestError, notifyToast } from '../../../services/feedback/toast.js'
 import './WorkOrdersPage.css'
 
 const stages = [
@@ -39,7 +42,7 @@ const transitionLabels = {
   fail: 'Đánh giá không đạt',
 }
 
-async function fetchAllPages(fetchPage, query) {
+async function fetchAllPages(fetchPage, query, resourceName = 'Task') {
   const items = []
   let total = 0
   let page = 1
@@ -48,12 +51,12 @@ async function fetchAllPages(fetchPage, query) {
     const params = new URLSearchParams({ ...query, page: String(page), limit: '100' })
     const result = await fetchPage(`?${params}`)
     if (!Array.isArray(result?.items) || !Number.isFinite(Number(result.total))) {
-      throw new Error('Dữ liệu Task trả về không đúng định dạng.')
+      throw new Error(`Dữ liệu ${resourceName} trả về không đúng định dạng.`)
     }
     items.push(...result.items)
     total = Number(result.total)
     if (items.length >= total) break
-    if (!result.items.length) throw new Error('Không thể tải đủ danh sách Task từ máy chủ.')
+    if (!result.items.length) throw new Error(`Không thể tải đủ danh sách ${resourceName} từ máy chủ.`)
     page += 1
   } while (items.length < total)
 
@@ -123,10 +126,12 @@ export default function WorkOrdersPage({ role }) {
   const [filters, setFilters] = useState({ search: '', tag: '', from: '', to: '' })
   const [appliedFilters, setAppliedFilters] = useState({ search: '', tag: '', from: '', to: '' })
   const [showForm, setShowForm] = useState(false)
+  const [technicians, setTechnicians] = useState([])
+  const [techniciansLoading, setTechniciansLoading] = useState(false)
+  const [techniciansError, setTechniciansError] = useState(null)
   const [editingTask, setEditingTask] = useState(null)
   const [submitting, setSubmitting] = useState(false)
   const [pendingTaskId, setPendingTaskId] = useState(null)
-  const [feedback, setFeedback] = useState(null)
   const [draggedTaskId, setDraggedTaskId] = useState(null)
   const [dragOverStage, setDragOverStage] = useState(null)
   const employeeId = useMemo(() => getEmployeeIdFromToken(), [])
@@ -134,6 +139,30 @@ export default function WorkOrdersPage({ role }) {
   const query = useMemo(() => Object.fromEntries(
     Object.entries(appliedFilters).filter(([, value]) => value),
   ), [appliedFilters])
+
+  useEffect(() => {
+    if (!showForm || !canCreate) return undefined
+    let active = true
+    fetchAllPages(getEmployees, {}, 'nhân viên')
+      .then((employees) => {
+        if (!active) return
+        const availableTechnicians = employees
+          .filter((employee) => employee.user?.role?.code === 'TECHNICIAN' && employee.user.isActive)
+          .sort((left, right) => (left.user.fullname || left.user.username)
+            .localeCompare(right.user.fullname || right.user.username, 'vi', { sensitivity: 'base' }))
+        setTechnicians(availableTechnicians)
+      })
+      .catch((error) => {
+        if (active) {
+          notifyRequestError(error)
+          setTechniciansError(error)
+        }
+      })
+      .finally(() => {
+        if (active) setTechniciansLoading(false)
+      })
+    return () => { active = false }
+  }, [canCreate, showForm])
 
   useEffect(() => {
     let active = true
@@ -147,7 +176,10 @@ export default function WorkOrdersPage({ role }) {
       setTasks(loadedTasks)
       setAssignedTaskIds(new Set(assignees.map((assignee) => Number(assignee.taskId))))
     }).catch((error) => {
-      if (active) setLoadError(error)
+      if (active) {
+        notifyRequestError(error)
+        setLoadError(error)
+      }
     }).finally(() => {
       if (active) setLoading(false)
     })
@@ -169,22 +201,44 @@ export default function WorkOrdersPage({ role }) {
     const formData = new FormData(form)
     const scheduledStartAt = formData.get('scheduledStartAt')
     const scheduledEndAt = formData.get('scheduledEndAt')
+    const assigneeId = Number(formData.get('assigneeId')) || null
     setSubmitting(true)
-    setFeedback(null)
     try {
-      await createWorkOrder({
+      const createdTask = await createWorkOrder({
         title: String(formData.get('title')).trim(),
         content: String(formData.get('content')).trim(),
         tag: formData.get('tag'),
         ...(scheduledStartAt ? { scheduledStartAt: new Date(scheduledStartAt).toISOString() } : {}),
         ...(scheduledEndAt ? { scheduledEndAt: new Date(scheduledEndAt).toISOString() } : {}),
       })
+      if (assigneeId && !createdTask?.id) {
+        setShowForm(false)
+        notifyToast('error', 'Task đã được tạo nhưng phản hồi không có ID nên chưa thể phân công.')
+        reload()
+        return
+      }
+      if (assigneeId) {
+        try {
+          await createWorkOrderAssignee({ taskId: Number(createdTask.id), assigneeId })
+        } catch {
+          setShowForm(false)
+          notifyToast('error', `Đã tạo Task #${createdTask.id} nhưng phân công thất bại.`)
+          reload()
+          return
+        }
+      }
       form.reset()
       setShowForm(false)
-      setFeedback({ type: 'success', text: 'Đã tạo Task.' })
+      const selectedTechnician = technicians.find((technician) => Number(technician.employee.id) === assigneeId)
+      notifyToast(
+        'success',
+        assigneeId
+          ? `Đã tạo Task #${createdTask.id} và phân công cho ${selectedTechnician?.user.fullname || selectedTechnician?.user.username}.`
+          : `Đã tạo Task #${createdTask.id}.`,
+      )
       reload()
     } catch (error) {
-      setFeedback({ type: 'error', text: error.message })
+      notifyRequestError(error)
     } finally {
       setSubmitting(false)
     }
@@ -196,7 +250,6 @@ export default function WorkOrdersPage({ role }) {
     const scheduledStartAt = formData.get('scheduledStartAt')
     const scheduledEndAt = formData.get('scheduledEndAt')
     setSubmitting(true)
-    setFeedback(null)
     try {
       await updateWorkOrder(editingTask.id, {
         title: String(formData.get('title')).trim(),
@@ -206,10 +259,10 @@ export default function WorkOrdersPage({ role }) {
         ...(scheduledEndAt ? { scheduledEndAt: new Date(scheduledEndAt).toISOString() } : {}),
       })
       setEditingTask(null)
-      setFeedback({ type: 'success', text: `Đã cập nhật Task #${editingTask.id}.` })
+      notifyToast('success', `Đã cập nhật Task #${editingTask.id}.`)
       reload()
     } catch (error) {
-      setFeedback({ type: 'error', text: error.message })
+      notifyRequestError(error)
     } finally {
       setSubmitting(false)
     }
@@ -219,13 +272,12 @@ export default function WorkOrdersPage({ role }) {
     if (pendingTaskId !== null) return
     if (!window.confirm(`Bạn có chắc chắn muốn xóa Task #${task.id} không?`)) return
     setPendingTaskId(Number(task.id))
-    setFeedback(null)
     try {
       await deleteWorkOrder(task.id)
-      setFeedback({ type: 'success', text: `Đã xóa Task #${task.id}.` })
+      notifyToast('success', `Đã xóa Task #${task.id}.`)
       reload()
     } catch (error) {
-      setFeedback({ type: 'error', text: error.message })
+      notifyRequestError(error)
     } finally {
       setPendingTaskId(null)
     }
@@ -234,17 +286,16 @@ export default function WorkOrdersPage({ role }) {
   async function handleTransition(task, transition) {
     if (pendingTaskId !== null) return
     setPendingTaskId(Number(task.id))
-    setFeedback(null)
     try {
       if (transition.action === 'start') await startWorkOrder(task.id)
       else if (transition.action === 'end') await endWorkOrder(task.id)
       else if (transition.action === 'cancel') await cancelWorkOrder(task.id)
       else if (transition.action === 'reopen') await reopenWorkOrder(task.id)
       else await evaluateWorkOrder(task.id, transition.stage)
-      setFeedback({ type: 'success', text: `Đã cập nhật trạng thái Task #${task.id}.` })
+      notifyToast('success', `Đã cập nhật trạng thái Task #${task.id}.`)
       reload()
     } catch (error) {
-      setFeedback({ type: 'error', text: error.message })
+      notifyRequestError(error)
     } finally {
       setPendingTaskId(null)
       setDraggedTaskId(null)
@@ -291,7 +342,14 @@ export default function WorkOrdersPage({ role }) {
           <p className="page-description">Theo dõi Task theo trạng thái. Kéo thẻ sang cột sáng để chuyển trạng thái hợp lệ.</p>
         </div>
         {canCreate && (
-          <button className="button button--primary" onClick={() => setShowForm((visible) => !visible)} type="button">
+            <button className="button button--primary" onClick={() => {
+              const nextVisible = !showForm
+              if (nextVisible) {
+                setTechniciansLoading(true)
+                setTechniciansError(null)
+              }
+              setShowForm(nextVisible)
+            }} type="button">
             <Plus size={16} /> Tạo Task
           </button>
         )}
@@ -311,6 +369,21 @@ export default function WorkOrdersPage({ role }) {
           </label>
           <label>Lịch bắt đầu<input name="scheduledStartAt" type="datetime-local" /></label>
           <label>Lịch kết thúc<input name="scheduledEndAt" type="datetime-local" /></label>
+          <label>Phân công kỹ thuật viên (không bắt buộc)
+            <select disabled={techniciansLoading || Boolean(techniciansError)} defaultValue="" name="assigneeId">
+              <option value="">
+                {techniciansLoading ? 'Đang tải kỹ thuật viên...' : techniciansError ? 'Không tải được danh sách' : 'Chưa phân công'}
+              </option>
+              {technicians.map((technician) => (
+                <option key={technician.employee.id} value={technician.employee.id}>
+                  {technician.user.fullname || technician.user.username} ({technician.user.username})
+                </option>
+              ))}
+            </select>
+          </label>
+          {!techniciansLoading && !techniciansError && technicians.length === 0 && (
+            <p className="page-description task-schedule-note">Chưa có nhân viên kỹ thuật viên đang hoạt động để phân công.</p>
+          )}
           <label className="api-form__wide">Nội dung<textarea name="content" required /></label>
           <div className="api-form__actions">
             <button className="button button--primary" disabled={submitting} type="submit">{submitting ? 'Đang tạo...' : 'Tạo Task'}</button>
@@ -357,10 +430,9 @@ export default function WorkOrdersPage({ role }) {
         </div>
       </form>
 
-      {feedback && <div className={`api-feedback api-feedback--${feedback.type}`} role={feedback.type === 'error' ? 'alert' : 'status'}>{feedback.text}</div>}
       {loadError && (
         <div className="api-feedback api-feedback--error task-load-error" role="alert">
-          <span>{loadError.message || 'Không thể tải danh sách Task.'}</span>
+          <span>Không thể tải danh sách Task.</span>
           <button className="button button--secondary" onClick={reload} type="button"><RefreshCw size={14} /> Thử lại</button>
         </div>
       )}

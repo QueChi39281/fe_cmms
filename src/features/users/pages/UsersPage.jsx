@@ -5,6 +5,7 @@ import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import { useApi } from '../../../hooks/useApi.js'
 import { useAuth } from '../../../hooks/useAuth.js'
 import { createUser, deactivateUser, getUsers, updateUserRole } from '../../../services/api/users.js'
+import { notifyRequestError, notifyToast } from '../../../services/feedback/toast.js'
 
 const roleLabels = {
   ADMIN: 'Quản trị viên',
@@ -37,8 +38,6 @@ export default function UsersPage({ role }) {
   const [templateLoading, setTemplateLoading] = useState(false)
   const [showImportDialog, setShowImportDialog] = useState(false)
   const [importProgress, setImportProgress] = useState('')
-  const [dialogFeedback, setDialogFeedback] = useState(null)
-  const [feedback, setFeedback] = useState(null)
   const importInput = useRef(null)
   const canManage = role.id === 'admin' || role.id === 'manager'
 
@@ -54,26 +53,24 @@ export default function UsersPage({ role }) {
 
   async function handleRoleChange(account, roleCode) {
     if (Number(account.id) === Number(currentUser?.id) || account.role?.code === roleCode) return
-    setFeedback(null)
     try {
       await updateUserRole(account.id, roleCode)
-      setFeedback({ type: 'success', text: `Đã cập nhật vai trò cho ${account.fullname}.` })
+      notifyToast('success', `Đã cập nhật vai trò cho ${account.fullname}.`)
       reload()
     } catch (requestError) {
-      setFeedback({ type: 'error', text: requestError.message })
+      notifyRequestError(requestError)
     }
   }
 
   async function handleDeactivate(account) {
     if (Number(account.id) === Number(currentUser?.id)) return
     if (!window.confirm(`Bạn có chắc chắn muốn vô hiệu hóa tài khoản ${account.username} không?`)) return
-    setFeedback(null)
     try {
       await deactivateUser(account.id)
-      setFeedback({ type: 'success', text: `Đã vô hiệu hóa tài khoản ${account.username}.` })
+      notifyToast('success', `Đã vô hiệu hóa tài khoản ${account.username}.`)
       reload()
     } catch (requestError) {
-      setFeedback({ type: 'error', text: requestError.message })
+      notifyRequestError(requestError)
     }
   }
 
@@ -82,7 +79,6 @@ export default function UsersPage({ role }) {
     const form = event.currentTarget
     const formData = new FormData(form)
     setSubmitting(true)
-    setFeedback(null)
     try {
       await createUser({
         username: String(formData.get('username')).trim(),
@@ -95,11 +91,11 @@ export default function UsersPage({ role }) {
       })
       form.reset()
       setShowForm(false)
-      setFeedback({ type: 'success', text: 'Đã tạo tài khoản người dùng.' })
+      notifyToast('success', 'Đã tạo tài khoản người dùng.')
       setPage(1)
       reload()
     } catch (requestError) {
-      setFeedback({ type: 'error', text: requestError.message })
+      notifyRequestError(requestError)
     } finally {
       setSubmitting(false)
     }
@@ -112,7 +108,6 @@ export default function UsersPage({ role }) {
 
     setImporting(true)
     setImportProgress('Đang đọc file Excel...')
-    setFeedback(null)
     try {
       const { readUserImport } = await import('../utils/userExcel.js')
       const importedRows = await readUserImport(file)
@@ -134,18 +129,15 @@ export default function UsersPage({ role }) {
         }
       }
 
-      setFeedback({
-        type: failures.length ? 'error' : 'success',
-        text: `Đã nhập ${created}/${importedRows.length} người dùng.${failures.length ? ` Có ${failures.length} dòng không nhập được.` : ''}`,
-        errors: failures.slice(0, 8),
-        remainingErrors: Math.max(0, failures.length - 8),
-      })
+      const summary = `Đã nhập ${created}/${importedRows.length} người dùng.${failures.length ? ` Có ${failures.length} dòng không nhập được.` : ''}`
+      const details = failures.length ? `\n${failures.slice(0, 5).join('\n')}` : ''
+      notifyToast(failures.length ? 'error' : 'success', `${summary}${details}`)
       if (created > 0) {
         if (page === 1) reload()
         else setPage(1)
       }
     } catch (requestError) {
-      setFeedback({ type: 'error', text: requestError.message })
+      notifyRequestError(requestError)
     } finally {
       setImporting(false)
       setImportProgress('')
@@ -155,7 +147,6 @@ export default function UsersPage({ role }) {
 
   async function handleExport() {
     setExporting(true)
-    setFeedback(null)
     try {
       const params = new URLSearchParams({ page: '1', limit: '100' })
       Object.entries(appliedFilters).forEach(([key, value]) => {
@@ -176,9 +167,9 @@ export default function UsersPage({ role }) {
 
       const { downloadUserExport } = await import('../utils/userExcel.js')
       await downloadUserExport(users, roleLabels)
-      setFeedback({ type: 'success', text: `Đã xuất ${users.length} người dùng ra Excel.` })
+      notifyToast('success', `Đã xuất ${users.length} người dùng ra Excel.`)
     } catch (requestError) {
-      setFeedback({ type: 'error', text: requestError.message })
+      notifyRequestError(requestError)
     } finally {
       setExporting(false)
     }
@@ -186,13 +177,12 @@ export default function UsersPage({ role }) {
 
   async function handleDownloadTemplate() {
     setTemplateLoading(true)
-    setDialogFeedback(null)
     try {
       const { downloadUserTemplate } = await import('../utils/userExcel.js')
       await downloadUserTemplate()
-      setDialogFeedback({ type: 'success', text: 'Đã tải file mẫu nhập người dùng.' })
+      notifyToast('success', 'Đã tải file mẫu nhập người dùng.')
     } catch (requestError) {
-      setDialogFeedback({ type: 'error', text: requestError.message })
+      notifyRequestError(requestError)
     } finally {
       setTemplateLoading(false)
     }
@@ -201,7 +191,6 @@ export default function UsersPage({ role }) {
   function closeImportDialog() {
     if (importing) return
     setShowImportDialog(false)
-    setDialogFeedback(null)
   }
 
   function applyFilters(event) {
@@ -256,7 +245,7 @@ export default function UsersPage({ role }) {
           <button className="button button--secondary" disabled={exporting || importing} onClick={handleExport} type="button"><Download size={15} />{exporting ? 'Đang xuất...' : 'Xuất Excel'}</button>
           {canManage && (
             <>
-              <button className="button button--secondary" disabled={importing} onClick={() => { setDialogFeedback(null); setShowImportDialog(true) }} type="button"><Upload size={15} />Nhập Excel</button>
+              <button className="button button--secondary" disabled={importing} onClick={() => setShowImportDialog(true)} type="button"><Upload size={15} />Nhập Excel</button>
               <button className="button button--primary" disabled={importing} onClick={() => setShowForm((visible) => !visible)} type="button"><Plus size={16} /> Tạo người dùng</button>
             </>
           )}
@@ -276,7 +265,6 @@ export default function UsersPage({ role }) {
               <input accept=".xlsx" hidden onChange={handleImportFile} ref={importInput} type="file" />
             </div>
             {importProgress && <p className="page-description" role="status">{importProgress}</p>}
-            {dialogFeedback && <p className={`api-feedback api-feedback--${dialogFeedback.type}`} role={dialogFeedback.type === 'error' ? 'alert' : 'status'}>{dialogFeedback.text}</p>}
             <div className="users-import-modal__footer">
               <button className="button button--secondary" disabled={importing} onClick={closeImportDialog} type="button">Đóng</button>
             </div>
@@ -307,13 +295,6 @@ export default function UsersPage({ role }) {
           <button className="button button--secondary" onClick={clearFilters} type="button">Xóa lọc</button>
         </div>
       </form>
-      {feedback && (
-        <div className={`api-feedback api-feedback--${feedback.type}`} role={feedback.type === 'error' ? 'alert' : 'status'}>
-          <p>{feedback.text}</p>
-          {feedback.errors?.length > 0 && <ul>{feedback.errors.map((message) => <li key={message}>{message}</li>)}</ul>}
-          {feedback.remainingErrors > 0 && <p>Còn {feedback.remainingErrors} lỗi khác chưa hiển thị.</p>}
-        </div>
-      )}
       <ApiTable
         actions={role.id === 'admin' ? (account) => (
           <div className="row-actions">

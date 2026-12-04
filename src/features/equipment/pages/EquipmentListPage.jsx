@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom'
 import { Download, Plus, Upload, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import { useApi } from '../../../hooks/useApi.js'
-import { changeEquipmentState, createDeviceCategory, createDeviceSource, createEquipment, getDeviceCategories, getDeviceEmployeeAssignments, getDeviceSources, getEquipment, getEquipmentById } from '../../../services/api/equipment.js'
+import { changeEquipmentState, createDeviceCategory, createDeviceSource, createEquipment, deleteDeviceCategory, deleteDeviceSource, getDeviceCategories, getDeviceCategoryById, getDeviceEmployeeAssignments, getDeviceSourceById, getDeviceSources, getEquipment, getEquipmentById, updateDeviceCategory, updateDeviceSource } from '../../../services/api/equipment.js'
+import { notifyRequestError, notifyToast } from '../../../services/feedback/toast.js'
 import { equipmentStates, stateTransitions } from '../equipment.constants.js'
 
 const initialFilters = {
@@ -76,7 +77,6 @@ export default function EquipmentListPage({ role }) {
   const [filters, setFilters] = useState(initialFilters)
   const [appliedFilters, setAppliedFilters] = useState(initialFilters)
   const [page, setPage] = useState(1)
-  const [feedback, setFeedback] = useState(null)
   const [showForm, setShowForm] = useState(false)
   const [createAttempted, setCreateAttempted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -85,13 +85,18 @@ export default function EquipmentListPage({ role }) {
   const [referencesLoading, setReferencesLoading] = useState(true)
   const [referenceDialogType, setReferenceDialogType] = useState(null)
   const [referenceSubmitting, setReferenceSubmitting] = useState(false)
-  const [referenceFeedback, setReferenceFeedback] = useState(null)
+  const [referenceDetails, setReferenceDetails] = useState(null)
+  const [referenceDetailsData, setReferenceDetailsData] = useState(null)
+  const [referenceDetailsLoading, setReferenceDetailsLoading] = useState(false)
+  const [referenceDetailsError, setReferenceDetailsError] = useState(null)
+  const [referenceDetailsReloadKey, setReferenceDetailsReloadKey] = useState(0)
+  const [referenceDetailsEditing, setReferenceDetailsEditing] = useState(false)
+  const [referenceDetailsSubmitting, setReferenceDetailsSubmitting] = useState(false)
   const [showExcelImportDialog, setShowExcelImportDialog] = useState(false)
   const [excelImporting, setExcelImporting] = useState(false)
   const [excelExporting, setExcelExporting] = useState(false)
   const [excelTemplateLoading, setExcelTemplateLoading] = useState(false)
   const [excelImportProgress, setExcelImportProgress] = useState('')
-  const [excelDialogFeedback, setExcelDialogFeedback] = useState(null)
   const excelInput = useRef(null)
   const isEquipmentUser = role.id === 'equipment-user'
   const canManage = role.id === 'admin' || role.id === 'manager'
@@ -123,7 +128,10 @@ export default function EquipmentListPage({ role }) {
         setEmployeeDevices(devices.sort((left, right) => left.code.localeCompare(right.code, 'vi', { numeric: true })))
         setEmployeeDevicesError(null)
       } catch (requestError) {
-        if (active) setEmployeeDevicesError(requestError)
+        if (active) {
+          notifyRequestError(requestError)
+          setEmployeeDevicesError(requestError)
+        }
       } finally {
         if (active) setEmployeeDevicesLoading(false)
       }
@@ -159,9 +167,9 @@ export default function EquipmentListPage({ role }) {
   useEffect(() => {
     let active = true
     const requests = [
-      getDeviceCategories('?page=1&limit=100'),
-      getDeviceSources('?page=1&limit=100&type=manufacturer'),
-      getDeviceSources('?page=1&limit=100&type=supplier'),
+      getDeviceCategories(),
+      getDeviceSources('?type=manufacturer'),
+      getDeviceSources('?type=supplier'),
     ]
     Promise.all(requests.map((request) => request.then(
       (value) => ({ value }),
@@ -189,25 +197,62 @@ export default function EquipmentListPage({ role }) {
     return () => { active = false }
   }, [])
 
+  useEffect(() => {
+    if (!referenceDetails) return undefined
+    let active = true
+    const request = referenceDetails.type === 'category'
+      ? getDeviceCategoryById(referenceDetails.id)
+      : getDeviceSourceById(referenceDetails.id)
+    request
+      .then((result) => active && setReferenceDetailsData(result))
+      .catch((error) => active && setReferenceDetailsError(error))
+      .finally(() => active && setReferenceDetailsLoading(false))
+    return () => { active = false }
+  }, [referenceDetails, referenceDetailsReloadKey])
+
   async function handleCreateReference(event) {
     event.preventDefault()
     if (!referenceDialogType) return
     const formData = new FormData(event.currentTarget)
     setReferenceSubmitting(true)
-    setReferenceFeedback(null)
     try {
+      const name = String(formData.get('name') ?? '').trim()
+      const code = String(formData.get('code') ?? '').trim()
+      if (!name || !code) {
+        notifyToast('error', 'Tên và mã không được để trống.')
+        return
+      }
       const payload = {
-        name: String(formData.get('name')).trim(),
-        code: String(formData.get('code')).trim(),
+        name,
+        code,
       }
       if (referenceDialogType === 'category') {
+        const intervalValue = String(formData.get('intervalValue') ?? '').trim()
+        const intervalUnit = String(formData.get('intervalUnit') ?? '').trim()
+        const depreciationMin = String(formData.get('depreciationPeriodMinMonths') ?? '').trim()
+        const depreciationMax = String(formData.get('depreciationPeriodMaxMonths') ?? '').trim()
+        if (Boolean(intervalValue) !== Boolean(intervalUnit)) {
+          notifyToast('error', 'Chu kỳ bảo trì cần có cả giá trị và đơn vị.')
+          return
+        }
+        if (depreciationMin && depreciationMax && Number(depreciationMax) < Number(depreciationMin)) {
+          notifyToast('error', 'Thời hạn khấu hao tối đa phải lớn hơn hoặc bằng tối thiểu.')
+          return
+        }
+        if (String(formData.get('description') ?? '').trim()) payload.description = String(formData.get('description')).trim()
+        if (intervalValue) {
+          payload.intervalValue = Number(intervalValue)
+          payload.intervalUnit = intervalUnit
+        }
+        if (depreciationMin) payload.depreciationPeriodMinMonths = Number(depreciationMin)
+        if (depreciationMax) payload.depreciationPeriodMaxMonths = Number(depreciationMax)
         const category = await createDeviceCategory(payload)
         setReferenceData((current) => ({
           ...current,
           categories: [...current.categories, category].sort((a, b) => a.code.localeCompare(b.code)),
         }))
         setReferenceErrors((current) => ({ ...current, categories: null }))
-        setReferenceFeedback({ type: 'success', text: 'Đã thêm danh mục vào danh sách.' })
+        notifyToast('success', 'Đã thêm danh mục vào danh sách.')
       } else {
         const source = await createDeviceSource({ ...payload, type: referenceDialogType })
         const field = referenceDialogType === 'manufacturer' ? 'manufacturers' : 'suppliers'
@@ -216,28 +261,154 @@ export default function EquipmentListPage({ role }) {
           [field]: [...current[field], source].sort((a, b) => a.code.localeCompare(b.code)),
         }))
         setReferenceErrors((current) => ({ ...current, [field]: null }))
-        setReferenceFeedback({
-          type: 'success',
-          text: `Đã thêm ${referenceDialogType === 'manufacturer' ? 'nhà sản xuất' : 'nhà cung cấp'} vào danh sách.`,
-        })
+        notifyToast('success', `Đã thêm ${referenceDialogType === 'manufacturer' ? 'nhà sản xuất' : 'nhà cung cấp'} vào danh sách.`)
       }
       setReferenceDialogType(null)
     } catch (requestError) {
-      setReferenceFeedback({ type: 'error', text: requestError.message })
+      notifyRequestError(requestError)
     } finally {
       setReferenceSubmitting(false)
     }
   }
 
   function openReferenceDialog(type) {
-    setReferenceFeedback(null)
     setReferenceDialogType(type)
+  }
+
+  function openReferenceDetails(type, reference, deviceId) {
+    if (!reference?.id) return
+    setReferenceDetailsData(null)
+    setReferenceDetailsError(null)
+    setReferenceDetailsLoading(true)
+    setReferenceDetailsEditing(false)
+    setReferenceDetails({ type, id: reference.id, deviceId })
+  }
+
+  function closeReferenceDetails() {
+    if (referenceDetailsSubmitting) return
+    setReferenceDetails(null)
+    setReferenceDetailsEditing(false)
+  }
+
+  async function handleUpdateReference(event) {
+    event.preventDefault()
+    if (!referenceDetails || !referenceDetailsData) return
+    const formData = new FormData(event.currentTarget)
+    const name = String(formData.get('name') ?? '').trim()
+    if (!name) {
+      notifyToast('error', 'Tên không được để trống.')
+      return
+    }
+
+    let payload
+    if (referenceDetails.type === 'category') {
+      const intervalValue = String(formData.get('intervalValue') ?? '').trim()
+      const intervalUnit = String(formData.get('intervalUnit') ?? '').trim()
+      const depreciationMin = String(formData.get('depreciationPeriodMinMonths') ?? '').trim()
+      const depreciationMax = String(formData.get('depreciationPeriodMaxMonths') ?? '').trim()
+      if (Boolean(intervalValue) !== Boolean(intervalUnit)) {
+        notifyToast('error', 'Chu kỳ bảo trì cần có cả giá trị và đơn vị.')
+        return
+      }
+      if (depreciationMin && depreciationMax && Number(depreciationMax) < Number(depreciationMin)) {
+        notifyToast('error', 'Thời hạn khấu hao tối đa phải lớn hơn hoặc bằng tối thiểu.')
+        return
+      }
+      payload = {
+        name,
+        description: String(formData.get('description') ?? '').trim(),
+      }
+      if (intervalValue) {
+        payload.intervalValue = Number(intervalValue)
+        payload.intervalUnit = intervalUnit
+      } else {
+        payload.intervalValue = null
+        payload.intervalUnit = null
+      }
+      if (depreciationMin) payload.depreciationPeriodMinMonths = Number(depreciationMin)
+      if (depreciationMax) payload.depreciationPeriodMaxMonths = Number(depreciationMax)
+    } else {
+      const code = String(formData.get('code') ?? '').trim()
+      if (!code) {
+        notifyToast('error', 'Mã không được để trống.')
+        return
+      }
+      payload = { name, code }
+    }
+
+    setReferenceDetailsSubmitting(true)
+    try {
+      const updated = referenceDetails.type === 'category'
+        ? await updateDeviceCategory(referenceDetails.id, payload)
+        : await updateDeviceSource(referenceDetails.id, payload)
+      setReferenceDetailsData(updated)
+      setReferenceDetailsEditing(false)
+      setReferenceData((current) => {
+        if (referenceDetails.type === 'category') {
+          return {
+            ...current,
+            categories: current.categories.map((item) => item.id === updated.id ? updated : item),
+          }
+        }
+        const field = updated.type === 'manufacturer' ? 'manufacturers' : 'suppliers'
+        return {
+          ...current,
+          [field]: current[field].map((item) => item.id === updated.id ? updated : item),
+        }
+      })
+      notifyToast('success', 'Đã cập nhật thông tin.')
+    } catch (requestError) {
+      notifyRequestError(requestError)
+    } finally {
+      setReferenceDetailsSubmitting(false)
+    }
+  }
+
+  async function handleDeleteReference() {
+    if (!referenceDetails || !referenceDetailsData || !canManage) return
+    const label = referenceDetails.type === 'category' ? 'danh mục' : 'nguồn thiết bị'
+    if (!window.confirm(`Bạn có chắc chắn muốn xóa ${label} "${referenceDetailsData.name}" không?`)) return
+    setReferenceDetailsSubmitting(true)
+    try {
+      if (referenceDetails.type === 'category') {
+        await deleteDeviceCategory(referenceDetails.id)
+        setReferenceData((current) => ({
+          ...current,
+          categories: current.categories.filter((item) => item.id !== referenceDetails.id),
+        }))
+        setFilters((current) => current.categoryId === String(referenceDetails.id) ? { ...current, categoryId: '' } : current)
+        setAppliedFilters((current) => current.categoryId === String(referenceDetails.id) ? { ...current, categoryId: '' } : current)
+      } else {
+        await deleteDeviceSource(referenceDetails.id)
+        const field = referenceDetailsData.type === 'manufacturer' ? 'manufacturers' : 'suppliers'
+        setReferenceData((current) => ({
+          ...current,
+          [field]: current[field].filter((item) => item.id !== referenceDetails.id),
+        }))
+        setFilters((current) => referenceDetailsData.type === 'manufacturer' && current.manufacturerId === String(referenceDetails.id)
+          ? { ...current, manufacturerId: '' }
+          : referenceDetailsData.type === 'supplier' && current.supplierId === String(referenceDetails.id)
+            ? { ...current, supplierId: '' }
+            : current)
+        setAppliedFilters((current) => referenceDetailsData.type === 'manufacturer' && current.manufacturerId === String(referenceDetails.id)
+          ? { ...current, manufacturerId: '' }
+          : referenceDetailsData.type === 'supplier' && current.supplierId === String(referenceDetails.id)
+            ? { ...current, supplierId: '' }
+            : current)
+      }
+      notifyToast('success', `Đã xóa ${label}.`)
+      setReferenceDetails(null)
+      setReferenceDetailsEditing(false)
+    } catch (requestError) {
+      notifyRequestError(requestError)
+    } finally {
+      setReferenceDetailsSubmitting(false)
+    }
   }
 
   function closeReferenceDialog() {
     if (referenceSubmitting) return
     setReferenceDialogType(null)
-    setReferenceFeedback(null)
   }
 
   async function handleCreate(event) {
@@ -254,14 +425,18 @@ export default function EquipmentListPage({ role }) {
     ) return
 
     const formData = new FormData(event.currentTarget)
+    const code = String(formData.get('code') ?? '')
+    if (!code.trim() || /^\s/.test(code)) {
+      notifyToast('error', 'Mã thiết bị không được để trống hoặc bắt đầu bằng khoảng trắng.')
+      return
+    }
     setSubmitting(true)
-    setFeedback(null)
     try {
       const payload = {
         categoryId: Number(formData.get('categoryId')),
         manufacturerId: Number(formData.get('manufacturerId')),
         supplierId: Number(formData.get('supplierId')),
-        code: String(formData.get('code')).trim(),
+        code: code.trim(),
       }
       for (const field of ['model', 'serialNumber', 'installLocation', 'manufactureDate', 'purchaseDate', 'purchasePrice', 'originalCost']) {
         const value = String(formData.get(field) ?? '').trim()
@@ -270,24 +445,23 @@ export default function EquipmentListPage({ role }) {
       await createEquipment(payload)
       event.currentTarget.reset()
       setShowForm(false)
-      setFeedback({ type: 'success', text: 'Đã thêm thiết bị.' })
+      notifyToast('success', 'Đã thêm thiết bị.')
       setPage(1)
       reload()
     } catch (requestError) {
-      setFeedback({ type: 'error', text: requestError.message })
+      notifyRequestError(requestError)
     } finally {
       setSubmitting(false)
     }
   }
 
   async function handleStateChange(device, newState) {
-    setFeedback(null)
     try {
       await changeEquipmentState(device.id, newState)
-      setFeedback({ type: 'success', text: `Đã cập nhật trạng thái thiết bị ${device.code}.` })
+      notifyToast('success', `Đã cập nhật trạng thái thiết bị ${device.code}.`)
       reload()
     } catch (requestError) {
-      setFeedback({ type: 'error', text: requestError.message })
+      notifyRequestError(requestError)
       reload()
     }
   }
@@ -299,7 +473,6 @@ export default function EquipmentListPage({ role }) {
 
     setExcelImporting(true)
     setExcelImportProgress('Đang đọc file Excel...')
-    setFeedback(null)
     try {
       const { readEquipmentImport } = await import('../utils/equipmentExcel.js')
       const importedRows = await readEquipmentImport(file)
@@ -321,18 +494,15 @@ export default function EquipmentListPage({ role }) {
         }
       }
 
-      setFeedback({
-        type: failures.length ? 'error' : 'success',
-        text: `Đã nhập ${created}/${importedRows.length} thiết bị.${failures.length ? ` Có ${failures.length} dòng không nhập được.` : ''}`,
-        errors: failures.slice(0, 8),
-        remainingErrors: Math.max(0, failures.length - 8),
-      })
+      const summary = `Đã nhập ${created}/${importedRows.length} thiết bị.${failures.length ? ` Có ${failures.length} dòng không nhập được.` : ''}`
+      const details = failures.length ? `\n${failures.slice(0, 5).join('\n')}` : ''
+      notifyToast(failures.length ? 'error' : 'success', `${summary}${details}`)
       if (created > 0) {
         if (page === 1) reload()
         else setPage(1)
       }
     } catch (requestError) {
-      setFeedback({ type: 'error', text: requestError.message })
+      notifyRequestError(requestError)
     } finally {
       setExcelImporting(false)
       setExcelImportProgress('')
@@ -342,7 +512,6 @@ export default function EquipmentListPage({ role }) {
 
   async function handleExcelExport() {
     setExcelExporting(true)
-    setFeedback(null)
     try {
       let devices
       if (isEquipmentUser) {
@@ -368,9 +537,9 @@ export default function EquipmentListPage({ role }) {
 
       const { downloadEquipmentExport } = await import('../utils/equipmentExcel.js')
       await downloadEquipmentExport(devices, equipmentStates)
-      setFeedback({ type: 'success', text: `Đã xuất ${devices.length} thiết bị ra Excel.` })
+      notifyToast('success', `Đã xuất ${devices.length} thiết bị ra Excel.`)
     } catch (requestError) {
-      setFeedback({ type: 'error', text: requestError.message })
+      notifyRequestError(requestError)
     } finally {
       setExcelExporting(false)
     }
@@ -378,13 +547,12 @@ export default function EquipmentListPage({ role }) {
 
   async function handleDownloadExcelTemplate() {
     setExcelTemplateLoading(true)
-    setExcelDialogFeedback(null)
     try {
       const { downloadEquipmentTemplate } = await import('../utils/equipmentExcel.js')
       await downloadEquipmentTemplate()
-      setExcelDialogFeedback({ type: 'success', text: 'Đã tải file mẫu nhập thiết bị.' })
+      notifyToast('success', 'Đã tải file mẫu nhập thiết bị.')
     } catch (requestError) {
-      setExcelDialogFeedback({ type: 'error', text: requestError.message })
+      notifyRequestError(requestError)
     } finally {
       setExcelTemplateLoading(false)
     }
@@ -393,7 +561,6 @@ export default function EquipmentListPage({ role }) {
   function closeExcelImportDialog() {
     if (excelImporting) return
     setShowExcelImportDialog(false)
-    setExcelDialogFeedback(null)
   }
 
   function applyFilters(event) {
@@ -409,11 +576,11 @@ export default function EquipmentListPage({ role }) {
   }
 
   const columns = [
-    { key: 'code', label: 'Mã thiết bị', sortable: true, render: (device) => <Link className="device-code-link" to={`/${role.id}/equipment/${device.id}`}>{device.code}</Link> },
+    { key: 'code', label: 'Mã thiết bị', sortable: true, sticky: true, render: (device) => <Link className="device-code-link" to={`/${role.id}/equipment/${device.id}`}>{device.code}</Link> },
     { key: 'model', label: 'Model', sortable: true, render: (device) => device.model || '—' },
-    { key: 'category', label: 'Danh mục', sortable: true, sortValue: (device) => device.category?.name, render: (device) => device.category?.name || '—' },
-    { key: 'manufacturer', label: 'Nhà sản xuất', sortable: true, sortValue: (device) => device.manufacturer?.name, render: (device) => device.manufacturer?.name || '—' },
-    { key: 'supplier', label: 'Nhà cung cấp', sortable: true, sortValue: (device) => device.supplier?.name, render: (device) => device.supplier?.name || '—' },
+    { key: 'category', label: 'Danh mục', sortable: true, sortValue: (device) => device.category?.name, render: (device) => device.category?.id ? <button className="device-reference-link" onClick={() => openReferenceDetails('category', device.category, device.id)} type="button">{device.category.name}</button> : '—' },
+    { key: 'manufacturer', label: 'Nhà sản xuất', sortable: true, sortValue: (device) => device.manufacturer?.name, render: (device) => device.manufacturer?.id ? <button className="device-reference-link" onClick={() => openReferenceDetails('source', device.manufacturer, device.id)} type="button">{device.manufacturer.name}</button> : '—' },
+    { key: 'supplier', label: 'Nhà cung cấp', sortable: true, sortValue: (device) => device.supplier?.name, render: (device) => device.supplier?.id ? <button className="device-reference-link" onClick={() => openReferenceDetails('source', device.supplier, device.id)} type="button">{device.supplier.name}</button> : '—' },
     { key: 'installLocation', label: 'Vị trí lắp đặt', sortable: true, render: (device) => device.installLocation || '—' },
     { key: 'serialNumber', label: 'Số serial', sortable: true, render: (device) => device.serialNumber || '—' },
     { key: 'manufactureDate', label: 'Ngày sản xuất', sortable: true, sortValue: (device) => device.manufactureDate ? new Date(device.manufactureDate).getTime() : null, render: (device) => formatDate(device.manufactureDate) },
@@ -435,12 +602,12 @@ export default function EquipmentListPage({ role }) {
   return (
     <section className="resource-page">
       <div className="page-heading">
-        <div><p className="eyebrow">{role.label}</p><h1>{isEquipmentUser ? 'Thiết bị của tôi' : 'Thiết bị'}</h1><p className="page-description">{isEquipmentUser ? 'Danh sách chỉ gồm thiết bị đang được cấp phát cho bạn.' : 'Tra cứu thiết bị theo bộ lọc của API và xem hồ sơ, lịch sử trạng thái.'}</p></div>
+        <div><p className="eyebrow">{role.label}</p><h1>{isEquipmentUser ? 'Thiết bị của tôi' : 'Thiết bị'}</h1><p className="page-description">{isEquipmentUser ? 'Danh sách chỉ gồm thiết bị đang được cấp phát cho bạn.' : 'Danh sách các thiết bị. Nhấn vào mã thiết bị để xem hồ sơ thiết bị'}</p></div>
         <div className="row-actions equipment-excel-toolbar">
           <button className="button button--secondary" disabled={excelExporting || excelImporting || (isEquipmentUser && (loading || error))} onClick={handleExcelExport} type="button"><Download size={15} />{excelExporting ? 'Đang xuất...' : 'Xuất Excel'}</button>
           {canManage && (
             <>
-              <button className="button button--secondary" disabled={excelImporting} onClick={() => { setFeedback(null); setExcelDialogFeedback(null); setShowExcelImportDialog(true) }} type="button"><Upload size={15} />Nhập Excel</button>
+              <button className="button button--secondary" disabled={excelImporting} onClick={() => setShowExcelImportDialog(true)} type="button"><Upload size={15} />Nhập Excel</button>
               <button className="button button--primary" onClick={() => { setShowForm((visible) => !visible); setCreateAttempted(false) }} type="button"><Plus size={16} /> Thêm thiết bị</button>
             </>
           )}
@@ -470,7 +637,6 @@ export default function EquipmentListPage({ role }) {
               <input accept=".xlsx" hidden onChange={handleExcelImport} ref={excelInput} type="file" />
             </div>
             {excelImportProgress && <p className="page-description" role="status">{excelImportProgress}</p>}
-            {excelDialogFeedback && <p className={`api-feedback api-feedback--${excelDialogFeedback.type}`} role={excelDialogFeedback.type === 'error' ? 'alert' : 'status'}>{excelDialogFeedback.text}</p>}
             <div className="equipment-import-modal__footer">
               <button className="button button--secondary" disabled={excelImporting} onClick={closeExcelImportDialog} type="button">Đóng</button>
             </div>
@@ -480,22 +646,22 @@ export default function EquipmentListPage({ role }) {
       {showForm && (
         <form className="api-form" onSubmit={handleCreate}>
           <h2>Thêm thiết bị</h2>
-          <label>Mã thiết bị<input name="code" required /></label>
-          <label>Danh mục
+          <label><span className="form-label-title">Mã thiết bị<span aria-hidden="true" className="required-mark">*</span></span><input name="code" pattern="\S.*" required title="Mã thiết bị không được để trống hoặc bắt đầu bằng khoảng trắng." /></label>
+          <label><span className="form-label-title">Danh mục<span aria-hidden="true" className="required-mark">*</span></span>
             <div className="api-form__field-control">
               <select defaultValue="" name="categoryId" required><option disabled value="">Chọn danh mục</option>{referenceData.categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select>
               <button aria-label="Thêm danh mục" className="button button--secondary api-form__add-button" onClick={() => openReferenceDialog('category')} title="Thêm danh mục" type="button"><Plus size={16} /></button>
             </div>
           </label>
-          <label>Nhà sản xuất
+          <label><span className="form-label-title">Nhà sản xuất<span aria-hidden="true" className="required-mark">*</span></span>
             <div className="api-form__field-control">
-              <select defaultValue="" name="manufacturerId" required><option disabled value="">{referenceErrors.manufacturers ? 'Không tải được danh sách' : referenceData.manufacturers.length ? 'Chọn nhà sản xuất' : referencesLoading ? 'Đang tải...' : 'Chưa có nhà sản xuất'}</option>{referenceData.manufacturers.map((source) => <option key={source.id} value={source.id}>{source.name}</option>)}</select>
+              <select defaultValue="" name="manufacturerId" required><option disabled value="">{referenceData.manufacturers.length ? 'Chọn nhà sản xuất' : referencesLoading ? 'Đang tải...' : 'Chưa có nhà sản xuất'}</option>{referenceData.manufacturers.map((source) => <option key={source.id} value={source.id}>{source.name}</option>)}</select>
               <button aria-label="Thêm nhà sản xuất" className="button button--secondary api-form__add-button" onClick={() => openReferenceDialog('manufacturer')} title="Thêm nhà sản xuất" type="button"><Plus size={16} /></button>
             </div>
           </label>
-          <label>Nhà cung cấp
+          <label><span className="form-label-title">Nhà cung cấp<span aria-hidden="true" className="required-mark">*</span></span>
             <div className="api-form__field-control">
-              <select defaultValue="" name="supplierId" required><option disabled value="">{referenceErrors.suppliers ? 'Không tải được danh sách' : referenceData.suppliers.length ? 'Chọn nhà cung cấp' : referencesLoading ? 'Đang tải...' : 'Chưa có nhà cung cấp'}</option>{referenceData.suppliers.map((source) => <option key={source.id} value={source.id}>{source.name}</option>)}</select>
+              <select defaultValue="" name="supplierId" required><option disabled value="">{referenceData.suppliers.length ? 'Chọn nhà cung cấp' : referencesLoading ? 'Đang tải...' : 'Chưa có nhà cung cấp'}</option>{referenceData.suppliers.map((source) => <option key={source.id} value={source.id}>{source.name}</option>)}</select>
               <button aria-label="Thêm nhà cung cấp" className="button button--secondary api-form__add-button" onClick={() => openReferenceDialog('supplier')} title="Thêm nhà cung cấp" type="button"><Plus size={16} /></button>
             </div>
           </label>
@@ -506,14 +672,108 @@ export default function EquipmentListPage({ role }) {
           <label>Giá mua<input min="0" name="purchasePrice" step="0.01" type="number" /></label>
           <label>Nguyên giá<input min="0" name="originalCost" step="0.01" type="number" /></label>
           <label className="api-form__wide">Vị trí lắp đặt<input name="installLocation" /></label>
-          {createAttempted && referenceErrors.categories && <p className="api-feedback api-feedback--error api-form__wide" role="alert">Không tải được danh mục thiết bị: {referenceErrors.categories.message}</p>}
-          {createAttempted && referenceErrors.manufacturers && <p className="api-feedback api-feedback--error api-form__wide" role="alert">Không tải được nhà sản xuất: {referenceErrors.manufacturers.message}</p>}
-          {createAttempted && referenceErrors.suppliers && <p className="api-feedback api-feedback--error api-form__wide" role="alert">Không tải được nhà cung cấp: {referenceErrors.suppliers.message}</p>}
           {createAttempted && !referenceErrors.categories && !referenceData.categories.length && <p className="api-feedback api-feedback--error api-form__wide" role="alert">Chưa có danh mục thiết bị. Hãy thêm danh mục trước khi tạo thiết bị.</p>}
           {createAttempted && !referenceErrors.manufacturers && !referenceData.manufacturers.length && <p className="api-feedback api-feedback--error api-form__wide" role="alert">Chưa có nhà sản xuất. Hãy thêm nhà sản xuất trước khi tạo thiết bị.</p>}
           {createAttempted && !referenceErrors.suppliers && !referenceData.suppliers.length && <p className="api-feedback api-feedback--error api-form__wide" role="alert">Chưa có nhà cung cấp. Hãy thêm nhà cung cấp trước khi tạo thiết bị.</p>}
           <div className="api-form__actions"><button className="button button--primary" disabled={submitting || referencesLoading} onClick={() => setCreateAttempted(true)} type="submit">{submitting ? 'Đang lưu...' : 'Thêm thiết bị'}</button><button className="button button--secondary" onClick={() => { setShowForm(false); setCreateAttempted(false) }} type="button">Hủy</button></div>
         </form>
+      )}
+      {referenceDetails && (
+        <div className="reference-modal-backdrop" onClick={(event) => { if (event.target === event.currentTarget) closeReferenceDetails() }} role="presentation">
+          <section aria-labelledby="reference-details-title" aria-modal="true" className="reference-modal" onClick={(event) => event.stopPropagation()} role="dialog">
+            <div className="reference-modal__header">
+              <h2 id="reference-details-title">{referenceDetails.type === 'category' ? 'Chi tiết danh mục' : 'Chi tiết nhà sản xuất / nhà cung cấp'}</h2>
+              <button aria-label="Đóng cửa sổ" className="reference-modal__close" disabled={referenceDetailsSubmitting} onClick={closeReferenceDetails} type="button"><X size={18} /></button>
+            </div>
+            {referenceDetailsLoading && <p className="api-table-state">Đang tải thông tin...</p>}
+            {referenceDetailsError && (
+              <div className="reference-modal__error" role="status">
+                Không thể tải thông tin chi tiết.
+                <button className="button button--secondary" onClick={() => {
+                  setReferenceDetailsError(null)
+                  setReferenceDetailsLoading(true)
+                  setReferenceDetailsReloadKey((key) => key + 1)
+                }} type="button">Thử lại</button>
+              </div>
+            )}
+            {referenceDetailsData && referenceDetailsEditing && canManage && (
+              <form className="api-form reference-modal__form" onSubmit={handleUpdateReference}>
+                <label><span className="form-label-title">Tên<span aria-hidden="true" className="required-mark">*</span></span><input defaultValue={referenceDetailsData.name ?? ''} name="name" required /></label>
+                {referenceDetails.type === 'category' ? (
+                  <>
+                    <label>Mã<input readOnly value={referenceDetailsData.code ?? ''} /></label>
+                    <label className="api-form__wide">Mô tả<input defaultValue={referenceDetailsData.description ?? ''} name="description" /></label>
+                    <label>Chu kỳ bảo trì<input defaultValue={referenceDetailsData.intervalValue ?? ''} min="1" name="intervalValue" step="1" type="number" /></label>
+                    <label>Đơn vị chu kỳ
+                      <select defaultValue={referenceDetailsData.intervalUnit ?? ''} name="intervalUnit">
+                        <option value="">Không thiết lập</option>
+                        <option value="day">Ngày</option>
+                        <option value="week">Tuần</option>
+                        <option value="month">Tháng</option>
+                        <option value="year">Năm</option>
+                      </select>
+                    </label>
+                    <label>Khấu hao tối thiểu (tháng)<input defaultValue={referenceDetailsData.depreciationPeriodMinMonths ?? ''} min="1" name="depreciationPeriodMinMonths" step="1" type="number" /></label>
+                    <label>Khấu hao tối đa (tháng)<input defaultValue={referenceDetailsData.depreciationPeriodMaxMonths ?? ''} min="1" name="depreciationPeriodMaxMonths" step="1" type="number" /></label>
+                  </>
+                ) : (
+                  <>
+                    <label><span className="form-label-title">Mã<span aria-hidden="true" className="required-mark">*</span></span><input defaultValue={referenceDetailsData.code ?? ''} name="code" required /></label>
+                    <label>Loại<input readOnly value={referenceDetailsData.type === 'manufacturer' ? 'Nhà sản xuất' : 'Nhà cung cấp'} /></label>
+                  </>
+                )}
+                <div className="api-form__actions">
+                  <button className="button button--primary" disabled={referenceDetailsSubmitting} type="submit">{referenceDetailsSubmitting ? 'Đang lưu...' : 'Lưu thay đổi'}</button>
+                  <button className="button button--secondary" disabled={referenceDetailsSubmitting} onClick={() => setReferenceDetailsEditing(false)} type="button">Hủy</button>
+                </div>
+              </form>
+            )}
+            {referenceDetailsData && !referenceDetailsEditing && (
+              <dl className="reference-detail-list">
+                {(referenceDetails.type === 'category'
+                  ? [
+                    ['ID', referenceDetailsData.id],
+                    ['Tên', referenceDetailsData.name],
+                    ['Mã', referenceDetailsData.code],
+                    ['Mô tả', referenceDetailsData.description],
+                    ['Chu kỳ bảo trì', referenceDetailsData.intervalValue && referenceDetailsData.intervalUnit ? `${referenceDetailsData.intervalValue} ${referenceDetailsData.intervalUnit}` : null],
+                    ['Khấu hao tối thiểu (tháng)', referenceDetailsData.depreciationPeriodMinMonths],
+                    ['Khấu hao tối đa (tháng)', referenceDetailsData.depreciationPeriodMaxMonths],
+                    ['Trạng thái', referenceDetailsData.isActive ? 'Đang hoạt động' : 'Ngừng hoạt động'],
+                    ['Ngày tạo', formatDate(referenceDetailsData.createdAt ?? referenceDetailsData.created_at)],
+                    ['Cập nhật lần cuối', formatDate(referenceDetailsData.updatedAt ?? referenceDetailsData.updated_at)],
+                  ]
+                  : [
+                    ['ID', referenceDetailsData.id],
+                    ['Tên', referenceDetailsData.name],
+                    ['Mã', referenceDetailsData.code],
+                    ['Loại', referenceDetailsData.type === 'manufacturer' ? 'Nhà sản xuất' : referenceDetailsData.type === 'supplier' ? 'Nhà cung cấp' : referenceDetailsData.type],
+                    ['Ngày tạo', formatDate(referenceDetailsData.createdAt ?? referenceDetailsData.created_at)],
+                    ['Cập nhật lần cuối', formatDate(referenceDetailsData.updatedAt ?? referenceDetailsData.updated_at)],
+                  ]).map(([label, value]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{value === null || value === undefined || value === '' ? '—' : value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            <div className="reference-modal__footer">
+              {canManage && referenceDetailsData && !referenceDetailsEditing && (
+                <>
+                  <div className="row-actions">
+                    <button className="button button--primary" disabled={referenceDetailsSubmitting} onClick={() => setReferenceDetailsEditing(true)} type="button">Sửa {referenceDetails.type === 'category' ? 'danh mục' : 'nguồn'}</button>
+                    <button className="button button--secondary" disabled={referenceDetailsSubmitting} onClick={handleDeleteReference} type="button">Xóa</button>
+                  </div>
+                  <button className="button button--secondary" disabled={referenceDetailsSubmitting} onClick={closeReferenceDetails} type="button">Hủy</button>
+                </>
+              )}
+              {(!canManage || !referenceDetailsData) && (
+                <button className="button button--secondary" disabled={referenceDetailsSubmitting} onClick={closeReferenceDetails} type="button">Hủy</button>
+              )}
+            </div>
+          </section>
+        </div>
       )}
       {referenceDialogType && (
         <div className="reference-modal-backdrop" onClick={closeReferenceDialog} role="presentation">
@@ -531,9 +791,25 @@ export default function EquipmentListPage({ role }) {
               <button aria-label="Đóng cửa sổ" className="reference-modal__close" disabled={referenceSubmitting} onClick={closeReferenceDialog} type="button"><X size={18} /></button>
             </div>
             <form className="api-form reference-modal__form" onSubmit={handleCreateReference}>
-              <label>Tên<input autoComplete="organization" name="name" required /></label>
-              <label>Mã<input name="code" required /></label>
-              {referenceFeedback && <p className={`api-feedback api-feedback--${referenceFeedback.type} api-form__wide`} role="alert">{referenceFeedback.text}</p>}
+              <label><span className="form-label-title">Tên<span aria-hidden="true" className="required-mark">*</span></span><input autoComplete="organization" name="name" required /></label>
+              <label><span className="form-label-title">Mã<span aria-hidden="true" className="required-mark">*</span></span><input name="code" required /></label>
+              {referenceDialogType === 'category' && (
+                <>
+                  <label className="api-form__wide">Mô tả<input name="description" /></label>
+                  <label>Chu kỳ bảo trì<input min="1" name="intervalValue" step="1" type="number" /></label>
+                  <label>Đơn vị chu kỳ
+                    <select defaultValue="" name="intervalUnit">
+                      <option value="">Không thiết lập</option>
+                      <option value="day">Ngày</option>
+                      <option value="week">Tuần</option>
+                      <option value="month">Tháng</option>
+                      <option value="year">Năm</option>
+                    </select>
+                  </label>
+                  <label>Khấu hao tối thiểu (tháng)<input min="1" name="depreciationPeriodMinMonths" step="1" type="number" /></label>
+                  <label>Khấu hao tối đa (tháng)<input min="1" name="depreciationPeriodMaxMonths" step="1" type="number" /></label>
+                </>
+              )}
               <div className="api-form__actions">
                 <button className="button button--primary" disabled={referenceSubmitting} type="submit">{referenceSubmitting ? 'Đang lưu...' : 'Lưu'}</button>
                 <button className="button button--secondary" disabled={referenceSubmitting} onClick={closeReferenceDialog} type="button">Đóng</button>
@@ -542,7 +818,6 @@ export default function EquipmentListPage({ role }) {
           </section>
         </div>
       )}
-      {referenceFeedback && !referenceDialogType && <div className={`api-feedback api-feedback--${referenceFeedback.type}`} role="status">{referenceFeedback.text}</div>}
       <form className="filter-grid" onSubmit={applyFilters}>
         <label>Từ khóa (mã/model/serial/vị trí)<input onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))} value={filters.search} /></label>
         <label>Danh mục<select onChange={(event) => setFilters((current) => ({ ...current, categoryId: event.target.value }))} value={filters.categoryId}><option value="">Tất cả danh mục</option>{referenceData.categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
@@ -555,13 +830,6 @@ export default function EquipmentListPage({ role }) {
         <label>Ngày mua đến<input onChange={(event) => setFilters((current) => ({ ...current, to: event.target.value }))} type="date" value={filters.to} /></label>
         <div className="filter-grid__actions"><button className="button button--primary" type="submit">Lọc thiết bị</button><button className="button button--secondary" onClick={clearFilters} type="button">Xóa lọc</button></div>
       </form>
-      {feedback && (
-        <div className={`api-feedback api-feedback--${feedback.type}`} role={feedback.type === 'error' ? 'alert' : 'status'}>
-          <p>{feedback.text}</p>
-          {feedback.errors?.length > 0 && <ul>{feedback.errors.map((message) => <li key={message}>{message}</li>)}</ul>}
-          {feedback.remainingErrors > 0 && <p>Còn {feedback.remainingErrors} lỗi khác chưa hiển thị.</p>}
-        </div>
-      )}
       <ApiTable columns={columns} error={error} loading={loading} onRetry={reload} rows={rows} />
       {data && !error && (
         <div className="pagination-bar">

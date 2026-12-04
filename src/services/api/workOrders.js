@@ -13,3 +13,7 @@ export const evaluateWorkOrder = (id, newStage) => apiRequest(`/tasks/${encodeUR
   body: JSON.stringify({ newStage }),
 })
 export const getWorkOrderAssignees = (params = '') => apiRequest(`/assignees${params}`)
+export const createWorkOrderAssignee = (payload) => apiRequest('/assignees', {
+  method: 'POST',
+  body: JSON.stringify(payload),
+})

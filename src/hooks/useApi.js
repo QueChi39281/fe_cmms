@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { apiRequest } from '../services/api/client.js'
+import { notifyRequestError } from '../services/feedback/toast.js'
 
 const EMPTY_OPTIONS = {}
 
@@ -11,7 +12,11 @@ export function useApi(path, options = EMPTY_OPTIONS) {
     let active = true
     apiRequest(path, options)
       .then((data) => active && setState({ path, data, loading: false, error: null }))
-      .catch((error) => active && setState({ path, data: null, loading: false, error }))
+      .catch((error) => {
+        if (!active) return
+        notifyRequestError(error)
+        setState({ path, data: null, loading: false, error })
+      })
     return () => { active = false }
   }, [path, options, reloadKey])
 
