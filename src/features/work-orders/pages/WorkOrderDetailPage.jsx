@@ -221,7 +221,7 @@ export default function WorkOrderDetailPage({ role }) {
     let active = true
     getWorkOrderById(taskId)
       .then((loadedTask) => {
-        if (!loadedTask?.id) throw new Error('Phản hồi API không có mã Task.')
+        if (!loadedTask?.id) throw new Error('Không nhận được mã Task.')
         if (active) setTaskResult({ id: taskId, task: loadedTask, error: null, loading: false })
       })
       .catch((error) => {
@@ -272,7 +272,7 @@ export default function WorkOrderDetailPage({ role }) {
     setReportSubmittingId(report.id)
     try {
       const confirmed = await confirmWorkOrderDamageReport(report.id)
-      if (!confirmed?.id) throw new Error('Phản hồi API xác nhận không có mã báo cáo hư hỏng.')
+      if (!confirmed?.id) throw new Error('Không nhận được mã báo cáo hư hỏng đã xác nhận.')
       setDamageReportResult((current) => ({
         taskId,
         reports: current.reports.map((item) => Number(item.id) === Number(confirmed.id) ? confirmed : item),
@@ -323,7 +323,7 @@ export default function WorkOrderDetailPage({ role }) {
       const result = recordType === 'acceptance'
         ? await confirmWorkOrderAcceptance(recordId)
         : await confirmWorkOrderDisposeProposal(recordId)
-      if (!result?.id) throw new Error('Phản hồi API xác nhận không có mã hồ sơ.')
+      if (!result?.id) throw new Error('Không nhận được mã hồ sơ đã xác nhận.')
       notifyToast('success', `Đã gửi xác nhận hồ sơ #${result.id}.`)
       form.reset()
     } catch (error) {
@@ -397,7 +397,7 @@ export default function WorkOrderDetailPage({ role }) {
       const updatedTask = action === 'start'
         ? await startWorkOrder(task.id)
         : await endWorkOrder(task.id)
-      if (!updatedTask?.id) throw new Error('Phản hồi API không có mã Task.')
+      if (!updatedTask?.id) throw new Error('Không nhận được mã Task.')
       setTaskResult({ id: taskId, task: updatedTask, error: null, loading: false })
       notifyToast('success', action === 'start' ? 'Đã bắt đầu Task.' : 'Đã hoàn thành Task.')
     } catch (error) {
@@ -441,7 +441,7 @@ export default function WorkOrderDetailPage({ role }) {
         : editingSubmission
           ? await updateAction(editingSubmission.id, payload)
           : await createAction({ taskId: Number(task.id), ...payload })
-      if (!saved?.id) throw new Error('Phản hồi API không có mã bản ghi.')
+      if (!saved?.id) throw new Error('Không nhận được mã bản ghi.')
       if (selectedAction === 'damageReport') {
         setDamageReportResult((current) => {
           const reports = current.taskId === taskId ? current.reports : []
@@ -625,7 +625,7 @@ export default function WorkOrderDetailPage({ role }) {
         <div>
           <p className="eyebrow">{role.label} / Task</p>
           <h1>{task.title || `Task #${task.id}`}</h1>
-          <p className="page-description">Chi tiết công việc và các thao tác được API hỗ trợ cho vai trò của bạn.</p>
+          <p className="page-description">Chi tiết công việc và các thao tác dành cho vai trò của bạn.</p>
         </div>
         <Link className="button button--secondary" to={`/${role.id}/work-orders`}><ArrowLeft size={14} /> Về danh sách Task</Link>
       </div>
@@ -740,7 +740,7 @@ export default function WorkOrderDetailPage({ role }) {
             <header className="work-order-detail__report-heading">
               <div>
                 <h3>Xác nhận hồ sơ bảo trì</h3>
-                <p>API hiện không cung cấp danh sách hồ sơ thanh lý/nghiệm thu; nhập mã hồ sơ nhận được từ người tạo.</p>
+                <p>Nhập mã hồ sơ thanh lý hoặc nghiệm thu do người tạo cung cấp để xác nhận.</p>
               </div>
             </header>
             <form className="work-order-detail__actions" onSubmit={handleConfirmMaintenanceRecord}>

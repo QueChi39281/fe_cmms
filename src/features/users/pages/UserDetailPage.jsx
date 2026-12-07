@@ -80,7 +80,7 @@ export default function UserDetailPage({ role }) {
   return (
     <section className="resource-page">
       <div className="page-heading">
-        <div><p className="eyebrow">{role.label} / Hồ sơ người dùng</p><h1>{user.username}</h1><p className="page-description">Thông tin tài khoản đầy đủ. Chỉ các trường API cho phép mới có thể cập nhật.</p></div>
+        <div><p className="eyebrow">{role.label} / Hồ sơ người dùng</p><h1>{user.username}</h1><p className="page-description">Thông tin tài khoản đầy đủ. Chỉ một số trường có thể chỉnh sửa.</p></div>
         <div className="row-actions">
           {isOwnAccount && <button className="button button--primary" onClick={() => setEditing((value) => !value)} type="button">{editing ? 'Đóng chỉnh sửa' : 'Chỉnh sửa thông tin'}</button>}
           <Link className="button button--secondary" to={`/${role.id}/${role.id === 'admin' ? 'users' : role.id === 'technician' ? 'work-orders' : 'requests'}`}>
@@ -96,7 +96,7 @@ export default function UserDetailPage({ role }) {
           <label><FieldTitle required>Họ và tên</FieldTitle><input defaultValue={user.fullname} name="fullname" required /></label>
           <label><FieldTitle required>Số điện thoại</FieldTitle><input defaultValue={user.phone === 'Missing' ? '' : user.phone} name="phone" required /></label>
           <label><FieldTitle required>Ngày sinh</FieldTitle><input defaultValue={dateForInput(user.dob)} name="dob" required type="date" /></label>
-          <p className="page-description api-form__wide">Tên đăng nhập, email, vai trò và trạng thái không được cập nhật bởi API này.</p>
+          <p className="page-description api-form__wide">Tên đăng nhập, email, vai trò và trạng thái chỉ xem, không chỉnh sửa được.</p>
           <div className="api-form__actions">
             <button className="button button--primary" disabled={submitting} type="submit"><Save size={14} />{submitting ? 'Đang lưu...' : 'Lưu thay đổi'}</button>
             <button className="button button--secondary" disabled={submitting} onClick={() => setEditing(false)} type="button">Hủy</button>

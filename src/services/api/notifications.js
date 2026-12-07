@@ -8,7 +8,7 @@ export const markAllNotificationsRead = () => apiRequest('/notifications/read-al
   body: JSON.stringify({}),
 })
 
-export async function streamNotifications(onEvent, signal) {
+export async function streamNotifications(onEvent, signal, onConnect) {
   let lastEventId = null
   let refreshedAfterUnauthorized = false
 
@@ -43,6 +43,7 @@ export async function streamNotifications(onEvent, signal) {
       throw new Error(message || `Không thể mở kênh thông báo (HTTP ${response.status}).`)
     }
     if (!response.body) throw new Error('Trình duyệt không hỗ trợ đọc kênh thông báo thời gian thực.')
+    onConnect?.()
 
     const reader = response.body.getReader()
     const decoder = new TextDecoder()
@@ -53,7 +54,9 @@ export async function streamNotifications(onEvent, signal) {
 
     function dispatchEvent() {
       if (eventId) lastEventId = eventId
-      if (dataLines.length) onEvent({ event: eventName || 'message', data: dataLines.join('\n'), id: eventId || lastEventId })
+      if (dataLines.length || eventName) {
+        onEvent({ event: eventName || 'message', data: dataLines.join('\n'), id: eventId || lastEventId })
+      }
       eventName = ''
       eventId = ''
       dataLines = []

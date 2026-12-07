@@ -228,10 +228,10 @@ export default function AiKnowledgePage({ role }) {
     setActiveAction(`download-${document.id}`)
     try {
       const result = await getAiDocumentDownloadUrl(document.id, true)
-      if (!result?.url) throw new Error('Máy chủ không trả về URL tải file.')
+      if (!result?.url) throw new Error('Không thể tạo liên kết tải file.')
       const downloadUrl = new URL(result.url, window.location.href)
       if (downloadUrl.protocol !== 'https:' && downloadUrl.protocol !== 'http:') {
-        throw new Error('URL tải file do máy chủ trả về không hợp lệ.')
+        throw new Error('Liên kết tải file không hợp lệ.')
       }
       window.location.assign(downloadUrl.href)
     } catch (requestError) {
@@ -264,7 +264,7 @@ export default function AiKnowledgePage({ role }) {
     setActiveAction(`reindex-${document.id}`)
     try {
       await reindexAiDocument(document.id)
-      notifyToast('success', 'Đã gửi yêu cầu lập chỉ mục lại tài liệu.')
+      notifyToast('success', 'Đã gửi yêu cầu cập nhật lại tài liệu.')
       reload()
       if (selectedDocumentId === document.id) {
         setDetailLoading(true)
@@ -282,7 +282,7 @@ export default function AiKnowledgePage({ role }) {
     setActiveAction('reindex-all')
     try {
       const result = await reindexAllAiDocuments()
-      notifyToast('success', result?.message || 'Đã gửi yêu cầu lập chỉ mục lại toàn bộ tài liệu.')
+      notifyToast('success', result?.message || 'Đã gửi yêu cầu cập nhật lại toàn bộ tài liệu.')
       reload()
     } catch (requestError) {
       notifyRequestError(requestError)
@@ -362,7 +362,7 @@ export default function AiKnowledgePage({ role }) {
             type="button"
           >
             {activeAction === `reindex-${document.id}` ? <LoaderCircle className="ai-knowledge__spinner" size={14} /> : <RefreshCw size={13} />}
-            Lập chỉ mục
+            Cập nhật tài liệu
           </button>
         )}
         {canManage && (
@@ -400,7 +400,7 @@ export default function AiKnowledgePage({ role }) {
             type="button"
           >
             {activeAction === 'reindex-all' ? <LoaderCircle className="ai-knowledge__spinner" size={15} /> : <RefreshCw size={15} />}
-            Lập chỉ mục tất cả
+            Cập nhật toàn bộ tài liệu
           </button>
         )}
       </header>
@@ -428,7 +428,7 @@ export default function AiKnowledgePage({ role }) {
             <FieldTitle optional>Model thiết bị</FieldTitle>
             <input maxLength="100" name="deviceModel" />
           </label>
-          <p className="ai-knowledge__upload-note">Hỗ trợ PDF, DOCX, TXT. File được gửi trực tiếp tới URL có chữ ký do API cấp; URL và thông tin xác thực không được lưu.</p>
+          <p className="ai-knowledge__upload-note">Chỉ hỗ trợ tệp PDF, DOCX và TXT.</p>
           <div className="api-form__actions">
             <button className="button button--primary" disabled={uploading} type="submit">
               {uploading ? <LoaderCircle className="ai-knowledge__spinner" size={15} /> : <Upload size={15} />}

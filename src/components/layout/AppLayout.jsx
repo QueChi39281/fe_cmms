@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Bell, CircleHelp, LogOut, Menu } from 'lucide-react'
+import { appLogo, appName } from '../../config/branding.js'
 import { navigationByRole, roles } from '../../config/navigation.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { getMaintenanceRequests } from '../../services/api/requests.js'
@@ -13,7 +14,6 @@ import {
 } from '../../services/api/notifications.js'
 import { notifyRequestError } from '../../services/feedback/toast.js'
 import { formatDate } from '../../utils/formatters.js'
-import logo from '../../assets/logo.png'
 import './AppLayout.css'
 
 export default function AppLayout({ role }) {
@@ -97,15 +97,26 @@ export default function AppLayout({ role }) {
     let active = true
     let errorReported = false
     let retryTimer
+    let retryDelay = 1000
     const connect = () => {
-      streamNotifications(() => {
-        if (active) setNotificationReloadKey((key) => key + 1)
-      }, controller.signal)
+      streamNotifications(
+        () => {
+          if (active) setNotificationReloadKey((key) => key + 1)
+        },
+        controller.signal,
+        () => {
+          if (!active) return
+          errorReported = false
+          retryDelay = 1000
+          setNotificationReloadKey((key) => key + 1)
+        },
+      )
         .catch((error) => {
           if (!active || controller.signal.aborted) return
           if (!errorReported) notifyRequestError(error)
           errorReported = true
-          retryTimer = window.setTimeout(connect, 5000)
+          retryTimer = window.setTimeout(connect, retryDelay)
+          retryDelay = Math.min(retryDelay * 2, 30000)
         })
     }
     connect()
@@ -199,9 +210,9 @@ export default function AppLayout({ role }) {
   return (
     <div className={`app-shell${sidebarCollapsed ? ' app-shell--sidebar-collapsed' : ''}`}>
       <aside className={`sidebar ${menuOpen ? 'sidebar--open' : ''}`}>
-        <a className="brand" href={`/${role.id}/dashboard`} aria-label="CMMS Bảo Trì - trang chủ">
-          <img alt="" className="brand__logo" src={logo} />
-          <span className="brand__name">CMMS Bảo Trì</span>
+        <a className="brand" href={`/${role.id}/dashboard`} aria-label={`${appName} - trang chủ`}>
+          <img alt="" className="brand__logo" src={appLogo} />
+          <span className="brand__name">{appName}</span>
         </a>
         <div className="workspace-label">KHÔNG GIAN LÀM VIỆC</div>
         <nav className="side-nav" aria-label="Điều hướng chính">

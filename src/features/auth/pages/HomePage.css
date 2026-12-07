@@ -17,7 +17,7 @@
 .live-indicator i { width: 6px; height: 6px; border-radius: 50%; background: #78c49b; }
 .visual-content { gap: clamp(20px, 3.5vw, 43px); padding: 20px 0 18px; }
 .visual-score { gap: 12px; min-width: 175px; }
-.visual-ring { position: relative; display: grid; width: 67px; height: 67px; flex: 0 0 67px; place-items: center; border-radius: 50%; background: conic-gradient(#f3b657 0deg 260deg, #ffffff20 260deg 360deg); }
+.visual-ring { position: relative; display: grid; width: 67px; height: 67px; flex: 0 0 67px; place-items: center; border-radius: 50%; background: conic-gradient(#ffffff20 0deg 14.4deg, #78c49b 14.4deg 360deg); }
 .visual-ring::before { position: absolute; inset: 5px; border-radius: 50%; background: #1b343d; content: ''; }
 .visual-ring > span { position: relative; color: #fff; font: 700 19px 'Manrope', sans-serif; }
 .visual-ring small { font-size: 9px; }

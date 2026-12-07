@@ -36,7 +36,7 @@ function PageHeading({ role }) {
       <div>
         <p className="eyebrow">{role?.label ?? 'Quản trị CMMS'}</p>
         <h1>Nhân sự &amp; tổ chức</h1>
-        <p className="page-description">Quản lý hồ sơ nhân viên, phòng ban và chuyên môn theo API workforce.</p>
+        <p className="page-description">Quản lý hồ sơ nhân viên, phòng ban và chuyên môn.</p>
       </div>
     </div>
   )
@@ -55,7 +55,7 @@ function RequestState({ loading, error, reload }) {
 
 function InvalidResponse({ data }) {
   if (!data || itemsFrom(data)) return null
-  return <p className="workforce-error" role="alert">Phản hồi API không có danh sách items như schema đã mô tả.</p>
+  return <p className="workforce-error" role="alert">Dữ liệu danh sách không đúng định dạng.</p>
 }
 
 function DataTable({ columns, rows, rowKey }) {
@@ -177,7 +177,7 @@ function EmployeesPanel({ canManage }) {
     <div className="workforce-stack">
       <Panel
         title="Danh sách nhân viên"
-        description="GET /employees — có phân trang và bộ lọc theo me, department."
+        description="Danh sách nhân viên; có thể lọc theo phạm vi và phòng ban."
         actions={canManage && <button className="button button--primary" onClick={() => setShowCreate((value) => !value)} type="button">{showCreate ? 'Đóng biểu mẫu' : 'Tạo hồ sơ'}</button>}
       >
         {showCreate && canManage && (
@@ -198,7 +198,7 @@ function EmployeesPanel({ canManage }) {
           <label><FieldTitle optional>Phòng ban</FieldTitle><input onChange={(event) => setFilters((value) => ({ ...value, department: event.target.value }))} value={filters.department} /></label>
           <label><FieldTitle optional>Phạm vi</FieldTitle>
             <select onChange={(event) => setFilters((value) => ({ ...value, me: event.target.value }))} value={filters.me}>
-              <option value="">Mặc định API</option><option value="true">Của tôi (me=true)</option><option value="false">Toàn bộ (me=false)</option>
+              <option value="">Tất cả</option><option value="true">Của tôi (me=true)</option><option value="false">Toàn bộ (me=false)</option>
             </select>
           </label>
           <button className="button button--secondary" type="submit">Áp dụng lọc</button>
@@ -212,7 +212,7 @@ function EmployeesPanel({ canManage }) {
           </>
         )}
       </Panel>
-      <Panel title="Tra cứu hồ sơ theo user ID" description="GET /employees/current/:userId — yêu cầu đăng nhập.">
+      <Panel title="Tra cứu hồ sơ theo user ID" description="Tra cứu hồ sơ nhân viên theo mã người dùng.">
         <form className="workforce-lookup" onSubmit={lookupEmployee}>
           <label><FieldTitle required>User ID</FieldTitle><input min="1" onChange={(event) => setLookupValue(event.target.value)} required type="number" value={lookupValue} /></label>
           <button className="button button--secondary" type="submit">Tra cứu</button>
@@ -314,7 +314,7 @@ function DepartmentsPanel({ canManage }) {
   return (
     <Panel
       title="Phòng ban"
-      description="GET /departments và POST /departments (ADMIN)."
+      description="Danh sách phòng ban; quản trị viên có thể tạo mới."
       actions={canManage && <button className="button button--primary" onClick={() => setShowCreate((value) => !value)} type="button">{showCreate ? 'Đóng biểu mẫu' : 'Tạo phòng ban'}</button>}
     >
       {showCreate && canManage && (
@@ -331,7 +331,7 @@ function DepartmentsPanel({ canManage }) {
       <form className="workforce-filters" onSubmit={applyFilter}>
         <label><FieldTitle optional>Phạm vi</FieldTitle>
           <select onChange={(event) => setMe(event.target.value)} value={me}>
-            <option value="">Mặc định API</option><option value="true">Của tôi (me=true)</option>
+            <option value="">Tất cả</option><option value="true">Của tôi (me=true)</option>
           </select>
         </label>
         <button className="button button--secondary" type="submit">Áp dụng lọc</button>
@@ -489,7 +489,7 @@ function ExpertisesPanel({ canCreate, canAssign }) {
     <div className="workforce-stack">
       <Panel
         title="Danh mục chuyên môn"
-        description="GET /expertises và GET /expertises/:id."
+        description="Danh sách chuyên môn và thông tin chi tiết."
         actions={
           <div className="row-actions">
             {canAssign && <button className="button button--secondary" onClick={() => setShowAssign((value) => !value)} type="button">{showAssign ? 'Đóng gán chuyên môn' : 'Gán chuyên môn'}</button>}
@@ -523,7 +523,7 @@ function ExpertisesPanel({ canCreate, canAssign }) {
         <form className="workforce-filters" onSubmit={applyFilter}>
           <label><FieldTitle optional>Phạm vi</FieldTitle>
             <select onChange={(event) => setMe(event.target.value)} value={me}>
-              <option value="">Mặc định API</option><option value="true">Của tôi (me=true)</option>
+              <option value="">Tất cả</option><option value="true">Của tôi (me=true)</option>
             </select>
           </label>
           <button className="button button--secondary" type="submit">Áp dụng lọc</button>
@@ -542,14 +542,14 @@ function ExpertisesPanel({ canCreate, canAssign }) {
           </>
         )}
       </Panel>
-      <Panel title="Tra cứu theo ID" description="GET /expertises/:id.">
+      <Panel title="Tra cứu theo ID" description="Nhập mã chuyên môn để xem thông tin chi tiết.">
         <form className="workforce-lookup" onSubmit={lookupExpertise}>
           <label><FieldTitle required>Expertise ID</FieldTitle><input min="1" onChange={(event) => setExpertiseSearch(event.target.value)} required type="number" value={expertiseSearch} /></label>
           <button className="button button--secondary" type="submit">Tra cứu</button>
         </form>
         {expertiseId && <ExpertiseLookup expertiseId={expertiseId} />}
       </Panel>
-      <Panel title="Chuyên môn đã gán" description="GET /expertises/assigned/:userId — API schema lưu ý controller có thể không đọc userId từ path.">
+      <Panel title="Chuyên môn đã gán" description="Tra cứu các chuyên môn đã gán theo ID người dùng.">
         <form className="workforce-lookup" onSubmit={lookupAssigned}>
           <label><FieldTitle required>User ID</FieldTitle><input min="1" onChange={(event) => setUserSearch(event.target.value)} required type="number" value={userSearch} /></label>
           <button className="button button--secondary" type="submit">Tra cứu</button>
@@ -562,31 +562,14 @@ function ExpertisesPanel({ canCreate, canAssign }) {
   )
 }
 
-function HistoryPanel() {
-  const [page, setPage] = useState(1)
-  const [me, setMe] = useState('')
-  const [appliedMe, setAppliedMe] = useState('')
-  const params = new URLSearchParams({ page: String(page), limit: String(pageSize) })
-  if (appliedMe) params.set('me', appliedMe)
+function HistoryResults({ userId, page, setPage }) {
+  const params = new URLSearchParams({ userId: String(userId) })
+  if (page > 1) params.set('page', String(page))
   const { data, loading, error, reload } = useApi(`/employees/history?${params}`)
   const rows = itemsFrom(data) ?? []
 
-  function applyFilter(event) {
-    event.preventDefault()
-    setPage(1)
-    setAppliedMe(me)
-  }
-
   return (
-    <Panel title="Lịch sử công tác" description="GET /employees/history — chỉ ADMIN và MANAGER theo permission schema.">
-      <form className="workforce-filters" onSubmit={applyFilter}>
-        <label><FieldTitle optional>Phạm vi</FieldTitle>
-          <select onChange={(event) => setMe(event.target.value)} value={me}>
-            <option value="">Mặc định API</option><option value="true">Của tôi (me=true)</option>
-          </select>
-        </label>
-        <button className="button button--secondary" type="submit">Áp dụng lọc</button>
-      </form>
+    <>
       <RequestState error={error} loading={loading} reload={reload} />
       <InvalidResponse data={data} />
       {data && !error && !loading && itemsFrom(data) && (
@@ -601,6 +584,20 @@ function HistoryPanel() {
           <Pagination data={data} loading={loading} page={page} setPage={setPage} />
         </>
       )}
+    </>
+  )
+}
+
+function HistoryPanel() {
+  const { user } = useAuth()
+  const [page, setPage] = useState(1)
+  const userId = user?.id
+
+  return (
+    <Panel title="Lịch sử công tác" description="Lịch sử công tác của tài khoản hiện tại.">
+      {userId != null
+        ? <HistoryResults page={page} setPage={setPage} userId={userId} />
+        : <p className="workforce-request-state">Không thể xác định tài khoản hiện tại.</p>}
     </Panel>
   )
 }

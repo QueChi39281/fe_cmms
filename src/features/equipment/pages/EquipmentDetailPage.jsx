@@ -220,7 +220,7 @@ export default function EquipmentDetailPage({ role }) {
     setAssignmentSubmitting(true)
     try {
       const assignment = await createDeviceEmployeeAssignment(payload)
-      if (!assignment?.id) throw new Error('Phản hồi API không có mã phân công thiết bị.')
+      if (!assignment?.id) throw new Error('Không nhận được mã phân công thiết bị.')
       notifyToast('success', 'Đã phân công thiết bị cho nhân viên.')
       setShowAssignmentForm(false)
       form.reset()
@@ -385,7 +385,7 @@ export default function EquipmentDetailPage({ role }) {
       </div>
       {editing && canManage && (
         <form className="api-form" onSubmit={handleUpdate}>
-          <h2>Cập nhật thông tin (chỉ các trường API hỗ trợ)</h2>
+          <h2>Cập nhật thông tin thiết bị</h2>
           <label><span className="form-label-title">Mã thiết bị<span aria-hidden="true" className="required-mark">*</span></span><input defaultValue={device.code} name="code" pattern="\S.*" required title="Mã thiết bị không được để trống hoặc bắt đầu bằng khoảng trắng." /></label>
           <label><span className="form-label-title">Danh mục<span aria-hidden="true" className="required-mark">*</span></span><select defaultValue={String(device.category?.id ?? '')} name="categoryId" required>{references.categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
           <label><span className="form-label-title">Nhà sản xuất<span aria-hidden="true" className="required-mark">*</span></span><select defaultValue={String(device.manufacturer?.id ?? '')} name="manufacturerId" required>{references.manufacturers.map((source) => <option key={source.id} value={source.id}>{source.name}</option>)}</select></label>

@@ -545,7 +545,7 @@ export default function WorkOrdersPage({ role }) {
       const proposal = editingWorkOrderProposal
         ? await updateWorkOrderProposal(editingWorkOrderProposal.id, payload)
         : await createWorkOrderProposal({ taskId: Number(detailTask.id), ...payload })
-      if (!proposal?.id) throw new Error('Phản hồi API đề xuất chỉnh sửa không có mã đề xuất.')
+      if (!proposal?.id) throw new Error('Không nhận được mã đề xuất chỉnh sửa.')
       setWorkOrderProposals((current) => editingWorkOrderProposal
         ? current.map((item) => Number(item.id) === Number(proposal.id) ? proposal : item)
         : [proposal, ...current])
@@ -583,7 +583,7 @@ export default function WorkOrdersPage({ role }) {
     setProposalSubmitting(true)
     try {
       const confirmed = await confirmWorkOrderProposal(proposal.id)
-      if (!confirmed?.id) throw new Error('Phản hồi API duyệt đề xuất không có mã đề xuất.')
+      if (!confirmed?.id) throw new Error('Không nhận được mã đề xuất đã duyệt.')
       setWorkOrderProposals((current) => current.map((item) => Number(item.id) === Number(confirmed.id) ? confirmed : item))
       notifyToast('success', `Đã duyệt đề xuất #${proposal.id}.`)
     } catch (error) {
@@ -963,7 +963,7 @@ export default function WorkOrdersPage({ role }) {
                 <section aria-label="Đề xuất chỉnh sửa Task" className="task-proposals">
                   <div className="task-proposals__header">
                     <h3>Đề xuất chỉnh sửa Task</h3>
-                    <p>{canCreate ? 'Xem xét và duyệt đề xuất gửi từ kỹ thuật viên.' : 'Gửi nội dung đề xuất để người quản lý xem xét; API không cho sửa trực tiếp thông tin Task.'}</p>
+                    <p>{canCreate ? 'Xem xét và duyệt đề xuất gửi từ kỹ thuật viên.' : 'Gửi nội dung đề xuất để người quản lý xem xét thay đổi Task.'}</p>
                   </div>
                   {workOrderProposalsLoading && <p className="task-board-state">Đang tải đề xuất...</p>}
                   {workOrderProposalsError && (

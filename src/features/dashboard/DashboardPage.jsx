@@ -77,13 +77,13 @@ export default function DashboardPage({ role }) {
   const taskCompletionRate = tasks.length ? `${Math.round((completedTasks / tasks.length) * 100)}%` : '0%'
   const cardData = role.id === 'technician'
     ? [
-      { label: 'Lệnh được giao', value: snapshot?.taskTotal ?? '—', change: 'Theo dữ liệu API' },
+      { label: 'Lệnh được giao', value: snapshot?.taskTotal ?? '—', change: 'Theo dữ liệu mới nhất' },
       { label: 'Đang thực hiện', value: activeTasks, change: 'Cập nhật từ công việc' },
       { label: 'Đã hoàn thành', value: completedTasks, change: 'Cập nhật từ công việc' },
       { label: 'Chờ thực hiện', value: tasks.filter((task) => task.stage === 'todo').length, change: 'Cập nhật từ công việc' },
     ]
     : [
-      { label: 'Tổng thiết bị', value: snapshot?.deviceTotal ?? '—', change: 'Theo dữ liệu API' },
+      { label: 'Tổng thiết bị', value: snapshot?.deviceTotal ?? '—', change: 'Theo dữ liệu mới nhất' },
       { label: 'Yêu cầu chưa xác nhận', value: openRequests, change: 'Trong danh sách tải về' },
       { label: 'Công việc đang thực hiện', value: activeTasks, change: 'Trong danh sách tải về' },
       { label: 'Tỷ lệ hoàn thành công việc', value: taskCompletionRate, change: 'Trong danh sách tải về' },

@@ -56,6 +56,7 @@ export const navigationByRole = {
   technician: [
     { label: 'Tổng quan', path: 'dashboard', icon: LayoutDashboard },
     { label: 'Task', path: 'work-orders', icon: ClipboardList },
+    { label: 'Nghiệp vụ thiết bị', path: 'device-operations', icon: Wrench },
     { label: 'Thiết bị', path: 'equipment', icon: Cpu },
     { label: 'Kho tri thức AI', path: 'ai-knowledge', icon: Bot },
     { label: 'Cài đặt cá nhân', path: 'settings', icon: Settings },

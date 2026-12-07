@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   ArrowLeft, ArrowRight, Check, ChevronDown, Eye, ImagePlus, Pencil, Plus, RefreshCw, RotateCcw, Trash2, Upload, X,
 } from 'lucide-react'
@@ -57,8 +58,8 @@ const resourceDefinitions = {
     canEdit: () => false,
     canDelete: () => false,
     fields: (options) => [
-      { name: 'deviceId', label: 'Thiết bị', type: 'select', required: true, options: options.devices },
-      { name: 'employeeId', label: 'Nhân viên', type: 'select', required: true, options: options.employees },
+      { name: 'deviceId', label: 'Thiết bị', type: 'select', required: true, valueAsNumber: true, options: options.devices },
+      { name: 'employeeId', label: 'Nhân viên', type: 'select', required: true, valueAsNumber: true, options: options.employees },
       { name: 'assignedAt', label: 'Thời điểm cấp', type: 'datetime-local' },
     ],
   },
@@ -82,12 +83,12 @@ const resourceDefinitions = {
       status,
     }),
     fields: (options) => [
-      { name: 'categoryId', label: 'Danh mục thiết bị', type: 'select', required: true, options: options.categories },
+      { name: 'categoryId', label: 'Danh mục thiết bị', type: 'select', required: true, valueAsNumber: true, options: options.categories },
       { name: 'reason', label: 'Lý do yêu cầu', type: 'textarea', required: true },
       { name: 'require', label: 'Yêu cầu / mô tả thiết bị', type: 'textarea', required: true },
     ],
     editFields: (options) => [
-      { name: 'categoryId', label: 'Danh mục thiết bị', type: 'select', required: false, options: options.categories },
+      { name: 'categoryId', label: 'Danh mục thiết bị', type: 'select', required: false, valueAsNumber: true, options: options.categories },
       { name: 'reason', label: 'Lý do yêu cầu', type: 'textarea' },
       { name: 'require', label: 'Yêu cầu / mô tả thiết bị', type: 'textarea' },
       { name: 'status', label: 'Trạng thái', type: 'select', options: STATUS_OPTIONS },
@@ -105,12 +106,12 @@ const resourceDefinitions = {
       ['isConfirmed', 'Đã xác nhận'],
     ],
     filters: [{ key: 'isConfirmed', label: 'Đã xác nhận', options: yesNoOptions }],
-    canCreate: () => true,
-    canEdit: () => true,
-    canDelete: () => true,
+    canCreate: (role) => ['equipment-user', 'manager'].includes(role),
+    canEdit: (role) => ['equipment-user', 'manager'].includes(role),
+    canDelete: (role) => ['equipment-user', 'manager'].includes(role),
     confirm: (id) => retrievalRequestsApi.confirm(id),
     fields: (options) => [
-      { name: 'deviceId', label: 'Thiết bị', type: 'select', required: true, options: options.devices },
+      { name: 'deviceId', label: 'Thiết bị', type: 'select', required: true, valueAsNumber: true, options: options.returnDevices },
       { name: 'requiredTime', label: 'Thời gian cần thu hồi', type: 'datetime-local', required: true },
     ],
     editFields: () => [
@@ -139,16 +140,16 @@ const resourceDefinitions = {
     canDelete: () => true,
     confirm: (id) => handoverRequestsApi.confirm(id),
     fields: (options) => [
-      { name: 'deviceId', label: 'Thiết bị', type: 'select', required: true, options: options.devices },
-      { name: 'deliverId', label: 'Mã nhân viên giao', type: 'select', required: true, options: options.employees },
-      { name: 'receiverId', label: 'Mã nhân viên nhận', type: 'select', required: true, options: options.employees },
-      { name: 'type', label: 'Loại biên bản', type: 'select', required: true, options: HANDOVER_TYPES },
+      { name: 'deviceId', label: 'Thiết bị', type: 'select', required: true, valueAsNumber: true, options: options.devices },
+      { name: 'deliverId', label: 'Mã nhân viên giao', type: 'select', required: true, valueAsNumber: true, options: options.employees },
+      { name: 'receiverId', label: 'Mã nhân viên nhận', type: 'select', required: true, valueAsNumber: true, options: options.employees },
+      { name: 'type', label: 'Loại biên bản', type: 'select', required: true, options: options.handoverTypes },
       { name: 'taskId', label: 'Mã task (tùy chọn)', type: 'number', min: 1, optional: true },
     ],
     editFields: (options) => [
-      { name: 'deliverId', label: 'Mã nhân viên giao', type: 'select', optional: true, options: options.employees },
-      { name: 'receiverId', label: 'Mã nhân viên nhận', type: 'select', optional: true, options: options.employees },
-      { name: 'type', label: 'Loại biên bản', type: 'select', optional: true, options: HANDOVER_TYPES },
+      { name: 'deliverId', label: 'Mã nhân viên giao', type: 'select', valueAsNumber: true, optional: true, options: options.employees },
+      { name: 'receiverId', label: 'Mã nhân viên nhận', type: 'select', valueAsNumber: true, optional: true, options: options.employees },
+      { name: 'type', label: 'Loại biên bản', type: 'select', optional: true, options: options.handoverTypes },
       { name: 'handoveredAt', label: 'Thời điểm bàn giao', type: 'datetime-local' },
     ],
   },
@@ -168,7 +169,7 @@ const resourceDefinitions = {
     canEdit: () => false,
     canDelete: () => false,
     fields: (options) => [
-      { name: 'deviceId', label: 'Thiết bị', type: 'select', required: true, options: options.devices },
+      { name: 'deviceId', label: 'Thiết bị', type: 'select', required: true, valueAsNumber: true, options: options.devices },
       { name: 'disposalDate', label: 'Ngày thanh lý', type: 'date', required: true },
       { name: 'disposalValue', label: 'Giá trị thanh lý', type: 'number', min: 0, step: '0.01', required: true, valueAsString: true },
       { name: 'reason', label: 'Lý do', type: 'textarea' },
@@ -231,17 +232,22 @@ async function fetchAllPages(fetchPage, label) {
   return results
 }
 
-function buildOptions(referenceData) {
+function buildOptions(referenceData, roleId) {
   return {
     devices: referenceData.devices.map((item) => ({ value: item.id, label: `${item.code ?? `#${item.id}`} — ${item.model ?? item.name ?? 'Thiết bị'}` })),
+    returnDevices: referenceData.returnDevices.map((item) => ({ value: item.id, label: `${item.code ?? `#${item.id}`} — ${item.model ?? item.name ?? 'Thiết bị'}` })),
     employees: referenceData.employees.map((item) => {
       const user = item.user ?? item
+      const employeeId = item.employee?.id ?? item.employeeId ?? item.id
       return {
-        value: item.id ?? item.employeeId,
-        label: `${user.fullName ?? user.name ?? user.email ?? `Nhân viên #${item.id ?? item.employeeId}`}`,
+        value: employeeId,
+        label: `${user.fullname ?? user.fullName ?? user.name ?? user.email ?? `Nhân viên #${employeeId}`}`,
       }
     }),
     categories: referenceData.categories.map((item) => ({ value: item.id, label: `${item.name ?? item.code ?? `Danh mục #${item.id}`}` })),
+    handoverTypes: roleId === 'equipment-user'
+      ? HANDOVER_TYPES.filter((type) => type.value !== 'retrieve')
+      : HANDOVER_TYPES,
   }
 }
 
@@ -259,7 +265,7 @@ function buildPayload(formData, fields) {
   fields.forEach((field) => {
     let value = formData.get(field.name)
     if (value === '' || value === null) return
-    if (field.type === 'number' && !field.valueAsString) value = Number(value)
+    if ((field.type === 'number' || field.valueAsNumber) && !field.valueAsString) value = Number(value)
     if (field.type === 'datetime-local') value = new Date(value).toISOString()
     payload[field.name] = value
   })
@@ -270,13 +276,22 @@ export default function DeviceOperationsPage({ role }) {
   const roleId = getRoleId(role)
   const isManager = ['admin', 'manager'].includes(roleId)
   const visibleSections = useMemo(() => Object.entries(resourceDefinitions)
-    .filter(([key]) => key !== 'disposals' || isManager), [isManager])
+    .filter(([key]) => {
+      if (key === 'disposals') return isManager
+      if (roleId === 'equipment-user') return ['assignmentRequests', 'retrievalRequests', 'handovers'].includes(key)
+      if (roleId === 'technician') return key === 'handovers'
+      return true
+    }), [isManager, roleId])
   const canManageImages = isManager
   const availableSections = useMemo(() => [
     ...visibleSections.map(([key]) => key),
     ...(canManageImages ? ['images'] : []),
   ], [canManageImages, visibleSections])
-  const [activeSection, setActiveSection] = useState('assignments')
+  const [activeSection, setActiveSection] = useState(() => {
+    if (roleId === 'equipment-user') return 'assignmentRequests'
+    if (roleId === 'technician') return 'handovers'
+    return 'assignments'
+  })
   const [page, setPage] = useState(1)
   const [filterValues, setFilterValues] = useState({})
   const [records, setRecords] = useState([])
@@ -284,7 +299,7 @@ export default function DeviceOperationsPage({ role }) {
   const [loadedListQuery, setLoadedListQuery] = useState('')
   const [listError, setListError] = useState(null)
   const [reloadKey, setReloadKey] = useState(0)
-  const [referenceData, setReferenceData] = useState({ devices: [], employees: [], categories: [] })
+  const [referenceData, setReferenceData] = useState({ devices: [], returnDevices: [], employees: [], categories: [] })
   const [referenceLoading, setReferenceLoading] = useState(true)
   const [referenceErrors, setReferenceErrors] = useState([])
   const [modal, setModal] = useState(null)
@@ -301,7 +316,15 @@ export default function DeviceOperationsPage({ role }) {
   const [pendingImage, setPendingImage] = useState(null)
 
   const currentResource = resourceDefinitions[activeSection]
-  const options = useMemo(() => buildOptions(referenceData), [referenceData])
+  const isReturnRequestForEmployee = roleId === 'equipment-user' && activeSection === 'retrievalRequests'
+  const currentTitle = isReturnRequestForEmployee ? 'Yêu cầu trả thiết bị' : currentResource?.title
+  const currentDescription = isReturnRequestForEmployee
+    ? 'Gửi yêu cầu trả thiết bị đang được giao cho bạn và theo dõi xác nhận.'
+    : currentResource?.description
+  const currentColumns = isReturnRequestForEmployee
+    ? currentResource.columns.map(([path, label]) => [path, path === 'requireTime' ? 'Thời gian cần trả' : label])
+    : currentResource?.columns ?? []
+  const options = useMemo(() => buildOptions(referenceData, roleId), [referenceData, roleId])
   const activeFilters = filterValues[activeSection] ?? { key: '', value: '' }
   const pageCount = Math.max(1, Math.ceil(total / PAGE_LIMIT))
   const listQuery = buildQuery(page, activeFilters.key, activeFilters.value, activeSection === 'assignments' && isManager)
@@ -323,21 +346,25 @@ export default function DeviceOperationsPage({ role }) {
       fetchAllPages(getEquipment, 'thiết bị'),
       fetchAllPages(getEmployees, 'nhân viên'),
       fetchAllPages(getDeviceCategories, 'danh mục thiết bị'),
+      ['equipment-user', 'manager'].includes(roleId)
+        ? fetchAllPages((query) => deviceEmployeeAssignmentsApi.list(query), 'thiết bị đang được giao')
+        : Promise.resolve([]),
     ]).then((results) => {
       if (!active) return
-      const labels = ['thiết bị', 'nhân viên', 'danh mục']
-      const loaded = { devices: [], employees: [], categories: [] }
+      const labels = ['thiết bị', 'nhân viên', 'danh mục', 'thiết bị đang được giao']
+      const loaded = { devices: [], returnDevices: [], employees: [], categories: [] }
       const errors = []
+      const keys = ['devices', 'employees', 'categories', 'returnDevices']
       results.forEach((result, index) => {
-        const key = ['devices', 'employees', 'categories'][index]
-        if (result.status === 'fulfilled') loaded[key] = result.value
-        else errors.push(`${labels[index]}: ${result.reason?.message ?? 'Không thể tải dữ liệu.'}`)
+        if (result.status === 'fulfilled') {
+          loaded[keys[index]] = index === 3 ? result.value.map((assignment) => assignment.device).filter(Boolean) : result.value
+        } else errors.push(`${labels[index]}: ${result.reason?.message ?? 'Không thể tải dữ liệu.'}`)
       })
       setReferenceData(loaded)
       setReferenceErrors(errors)
     }).finally(() => active && setReferenceLoading(false))
     return () => { active = false }
-  }, [])
+  }, [roleId])
 
   useEffect(() => {
     if (!currentResource) return undefined
@@ -504,10 +531,10 @@ export default function DeviceOperationsPage({ role }) {
         sizeBytes: file.size,
       })
       if (!ticket?.imageId) {
-        throw new Error('API upload-url không trả imageId nên không thể gọi endpoint confirm. Không tải ảnh lên để tránh ảnh bị bỏ dở.')
+        throw new Error('Không nhận được mã ảnh để xác nhận. Ảnh chưa được tải lên; vui lòng thử lại.')
       }
       if (ticket.maxBytes && file.size > Number(ticket.maxBytes)) {
-        throw new Error(`Ảnh vượt quá giới hạn ${Math.round(Number(ticket.maxBytes) / 1024 / 1024)} MB của URL tải lên.`)
+        throw new Error(`Ảnh vượt quá giới hạn ${Math.round(Number(ticket.maxBytes) / 1024 / 1024)} MB.`)
       }
       await uploadDeviceImage(ticket, file)
       setPendingImage({ deviceId: imageDeviceId, imageId: ticket.imageId })
@@ -559,7 +586,11 @@ export default function DeviceOperationsPage({ role }) {
   const canDelete = currentResource?.canDelete(roleId) ?? false
   const visibleListError = listError?.key === listRequestKey ? listError.error : null
   const activeFields = modal && ['create', 'edit'].includes(modal.mode)
-    ? getFormFields(currentResource, options, modal.mode)
+    ? getFormFields(currentResource, options, modal.mode).map((field) => (
+      isReturnRequestForEmployee && field.name === 'requiredTime'
+        ? { ...field, label: 'Thời gian cần trả' }
+        : field
+    ))
     : modal?.mode === 'return' ? modal.fields : []
 
   return (
@@ -568,7 +599,11 @@ export default function DeviceOperationsPage({ role }) {
         <div>
           <p className="eyebrow">{role?.label ?? 'Quản lý thiết bị'}</p>
           <h1>Vận hành thiết bị</h1>
-          <p className="page-description">Quản lý cấp phát, thu hồi, bàn giao, thanh lý và hình ảnh thiết bị qua API.</p>
+          {roleId === 'technician' ? (
+            <p className="page-description">Tạo biên bản bàn giao tại đây; gửi yêu cầu thanh lý trong Task đang được giao. <Link to="/technician/work-orders">Mở danh sách Task</Link></p>
+          ) : (
+            <p className="page-description">Quản lý cấp phát, yêu cầu trả, bàn giao, thanh lý và hình ảnh thiết bị.</p>
+          )}
         </div>
         <button className="button button--secondary" type="button" onClick={refresh} disabled={listLoading}>
           <RefreshCw size={15} /> Làm mới
@@ -583,7 +618,7 @@ export default function DeviceOperationsPage({ role }) {
             type="button"
             onClick={() => chooseSection(key)}
           >
-            {resource.title}
+            {roleId === 'equipment-user' && key === 'retrievalRequests' ? 'Yêu cầu trả thiết bị' : resource.title}
           </button>
         ))}
         {canManageImages && (
@@ -598,7 +633,7 @@ export default function DeviceOperationsPage({ role }) {
           {canManageImages && (
             <>
               <div className="device-operations__panel-heading">
-                <div><h2>Ảnh thiết bị</h2><p>Xin URL tải lên, PUT trực tiếp lên kho lưu trữ, xác nhận hoặc gỡ ảnh.</p></div>
+                <div><h2>Ảnh thiết bị</h2><p>Tải ảnh lên, xác nhận hoặc gỡ ảnh thiết bị.</p></div>
               </div>
               <div className="device-operations__image-toolbar">
                 <label className="device-operations__field">
@@ -655,7 +690,7 @@ export default function DeviceOperationsPage({ role }) {
       ) : (
         <section className="device-operations__panel">
           <div className="device-operations__panel-heading">
-            <div><h2>{currentResource.title}</h2><p>{currentResource.description}</p></div>
+            <div><h2>{currentTitle}</h2><p>{currentDescription}</p></div>
             {canCreate && (
               <button className="button button--primary" type="button" onClick={() => {
                 setActionError(null)
@@ -686,7 +721,7 @@ export default function DeviceOperationsPage({ role }) {
           </div>
 
           {visibleListError && <div className="device-operations__error-box" role="alert">
-            <span>{visibleListError.message ?? 'Không thể tải danh sách từ API.'}</span>
+            <span>{visibleListError.message ?? 'Không thể tải danh sách.'}</span>
             <button type="button" onClick={refresh}>Thử lại</button>
           </div>}
           {actionError && <div className="device-operations__error-box" role="alert">{actionError}</div>}
@@ -698,15 +733,15 @@ export default function DeviceOperationsPage({ role }) {
           <div className="device-operations__table-wrap">
             <table className="device-operations__table">
               <thead><tr>
-                {currentResource.columns.map(([, label]) => <th key={label}>{label}</th>)}
+                {currentColumns.map(([, label]) => <th key={label}>{label}</th>)}
                 <th className="device-operations__actions-heading">Thao tác</th>
               </tr></thead>
               <tbody>
-                {listLoading && <tr><td className="device-operations__empty" colSpan={currentResource.columns.length + 1}>Đang tải dữ liệu API…</td></tr>}
-                {!listLoading && !visibleListError && records.length === 0 && <tr><td className="device-operations__empty" colSpan={currentResource.columns.length + 1}>Không có bản ghi nào.</td></tr>}
+                {listLoading && <tr><td className="device-operations__empty" colSpan={currentColumns.length + 1}>Đang tải dữ liệu…</td></tr>}
+                {!listLoading && !visibleListError && records.length === 0 && <tr><td className="device-operations__empty" colSpan={currentColumns.length + 1}>Không có bản ghi nào.</td></tr>}
                 {!listLoading && !visibleListError && records.map((record) => (
                   <tr key={record.id}>
-                    {currentResource.columns.map(([path, label]) => <td key={label}>{formatValue(getNestedValue(record, path))}</td>)}
+                    {currentColumns.map(([path, label]) => <td key={label}>{formatValue(getNestedValue(record, path))}</td>)}
                     <td className="device-operations__actions">
                       <button type="button" title="Chi tiết" aria-label={`Chi tiết #${record.id}`} onClick={() => openDetail(record)}><Eye size={15} /></button>
                       {activeSection === 'assignments' && isManager && !record.isReturned && (
@@ -748,7 +783,7 @@ export default function DeviceOperationsPage({ role }) {
             <header>
               <div>
                 <p className="eyebrow">{modal.mode === 'detail' ? 'CHI TIẾT BẢN GHI' : modal.mode === 'edit' ? 'CẬP NHẬT' : modal.mode === 'return' ? 'HOÀN TRẢ THIẾT BỊ' : 'TẠO MỚI'}</p>
-                <h2 id="device-operation-dialog-title">{modal.mode === 'return' ? `Ghi nhận trả #${modal.record.id}` : modal.mode === 'detail' || modal.mode === 'edit' ? `${currentResource.title} #${modal.record.id}` : currentResource.title}</h2>
+                <h2 id="device-operation-dialog-title">{modal.mode === 'return' ? `Ghi nhận trả #${modal.record.id}` : modal.mode === 'detail' || modal.mode === 'edit' ? `${currentTitle} #${modal.record.id}` : currentTitle}</h2>
               </div>
               <button className="device-operations__icon-button" type="button" aria-label="Đóng" onClick={() => setModal(null)}><X size={18} /></button>
             </header>

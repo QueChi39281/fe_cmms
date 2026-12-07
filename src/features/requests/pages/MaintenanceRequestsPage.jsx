@@ -434,7 +434,7 @@ export default function MaintenanceRequestsPage({ role }) {
           <label><FieldTitle>Mã thiết bị</FieldTitle><input disabled readOnly value={deviceById[editingTicket.deviceId]?.code ?? 'Đang tải thông tin thiết bị...'} /></label>
           <label className="api-form__wide"><FieldTitle optional>Mô tả tình trạng</FieldTitle><textarea defaultValue={editingTicket.description ?? ''} name="description" /></label>
           <label className="api-form__wide"><FieldTitle optional>Liên kết hình ảnh</FieldTitle><input defaultValue={editingTicket.imgUrl ?? ''} name="imgUrl" type="url" /></label>
-          <p className="page-description api-form__wide">Người gửi và thiết bị không được cập nhật bởi API này. Chỉ yêu cầu chưa xác nhận mới sửa được.</p>
+          <p className="page-description api-form__wide">Không thể thay đổi người gửi hoặc thiết bị. Chỉ yêu cầu chưa xác nhận mới sửa được.</p>
           <div className="api-form__actions">
             <button className="button button--primary" disabled={submitting} type="submit">{submitting ? 'Đang lưu...' : 'Lưu thay đổi'}</button>
             <button className="button button--secondary" disabled={submitting} onClick={() => setEditingTicket(null)} type="button">Hủy</button>

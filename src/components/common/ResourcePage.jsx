@@ -32,7 +32,7 @@ export default function ResourcePage({ title, role }) {
       <div className="empty-panel">
         <span className="empty-panel__icon"><EmptyIcon size={22} strokeWidth={1.8} /></span>
         <h2>Khu vực {heading.toLowerCase()}</h2>
-        <p>Giao diện đã sẵn sàng để kết nối dữ liệu từ API.</p>
+        <p>Khu vực này đang được hoàn thiện.</p>
         <button className="button button--secondary" type="button"><Plus size={16} /> Thêm {title.toLowerCase()}</button>
       </div>
     </section>
