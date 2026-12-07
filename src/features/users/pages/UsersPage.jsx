@@ -1,11 +1,13 @@
 import { useMemo, useRef, useState } from 'react'
-import { Download, Plus, PowerOff, Upload, X } from 'lucide-react'
+import { Download, Eye, EyeOff, Plus, PowerOff, Upload, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
+import FieldTitle from '../../../components/forms/FieldTitle.jsx'
 import { useApi } from '../../../hooks/useApi.js'
 import { useAuth } from '../../../hooks/useAuth.js'
 import { createUser, deactivateUser, getUsers, updateUserRole } from '../../../services/api/users.js'
 import { notifyRequestError, notifyToast } from '../../../services/feedback/toast.js'
+import { formatDate } from '../../../utils/formatters.js'
 
 const roleLabels = {
   ADMIN: 'Quản trị viên',
@@ -16,22 +18,13 @@ const roleLabels = {
 
 const initialFilters = { search: '', roleCode: '' }
 
-function formatDate(value, includeTime = false) {
-  if (!value) return '—'
-  if (value === 'Missing') return 'Chưa cập nhật'
-  const parsed = new Date(value)
-  if (Number.isNaN(parsed.getTime())) return value
-  return new Intl.DateTimeFormat('vi-VN', includeTime
-    ? { dateStyle: 'medium', timeStyle: 'short' }
-    : { dateStyle: 'medium' }).format(parsed)
-}
-
 export default function UsersPage({ role }) {
   const { user: currentUser } = useAuth()
   const [filters, setFilters] = useState(initialFilters)
   const [appliedFilters, setAppliedFilters] = useState(initialFilters)
   const [page, setPage] = useState(1)
   const [showForm, setShowForm] = useState(false)
+  const [showNewUserPassword, setShowNewUserPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [importing, setImporting] = useState(false)
   const [exporting, setExporting] = useState(false)
@@ -91,6 +84,7 @@ export default function UsersPage({ role }) {
       })
       form.reset()
       setShowForm(false)
+      setShowNewUserPassword(false)
       notifyToast('success', 'Đã tạo tài khoản người dùng.')
       setPage(1)
       reload()
@@ -206,6 +200,12 @@ export default function UsersPage({ role }) {
   }
 
   const columns = [
+    {
+      key: 'stt',
+      label: 'STT',
+      compact: true,
+      render: (_, rowIndex) => (page - 1) * (data?.limit ?? 20) + rowIndex + 1,
+    },
     { key: 'fullname', label: 'Họ và tên', sortable: true, render: (account) => account.fullname === 'No name' ? 'Chưa cập nhật' : account.fullname },
     { key: 'username', label: 'Tên đăng nhập', sortable: true, render: (account) => <Link className="device-code-link" to={`/${role.id}/users/${account.id}`}>{account.username}</Link> },
     { key: 'email', label: 'Email', sortable: true },
@@ -234,7 +234,7 @@ export default function UsersPage({ role }) {
         </div>
       ),
     },
-    { key: 'createdAt', label: 'Ngày tạo', sortable: true, sortValue: (account) => new Date(account.createdAt).getTime(), render: (account) => formatDate(account.createdAt, true) },
+    { key: 'createdAt', label: 'Ngày tạo', sortable: true, sortValue: (account) => new Date(account.createdAt).getTime(), render: (account) => formatDate(account.createdAt) },
   ]
 
   return (
@@ -274,16 +274,26 @@ export default function UsersPage({ role }) {
       {showForm && canManage && (
         <form className="api-form" onSubmit={handleCreate}>
           <h2>Tạo tài khoản</h2>
-          <label>Họ và tên<input autoComplete="name" name="fullname" required /></label>
-          <label>Tên đăng nhập<input autoComplete="username" minLength="3" maxLength="32" name="username" pattern="[A-Za-z0-9_.]+" required /></label>
-          <label>Email<input autoComplete="email" name="email" required type="email" /></label>
-          <label>Mật khẩu<input autoComplete="new-password" minLength="8" maxLength="72" name="password" required type="password" /></label>
-          <label>Vai trò<select defaultValue="EMPLOYEE" name="roleCode">{Object.entries(roleLabels).map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select></label>
-          <label>Ngày sinh<input name="dob" required type="date" /></label>
-          <label>Số điện thoại<input autoComplete="tel" name="phone" required /></label>
+          <label><FieldTitle required>Họ và tên</FieldTitle><input autoComplete="name" name="fullname" required /></label>
+          <label><FieldTitle required>Tên đăng nhập</FieldTitle><input autoComplete="username" minLength="3" maxLength="32" name="username" pattern="[A-Za-z0-9_.]+" required /></label>
+          <label><FieldTitle required>Email</FieldTitle><input autoComplete="email" name="email" required type="email" /></label>
+          <label><FieldTitle required>Mật khẩu</FieldTitle>
+            <span className="password-input-wrap">
+              <input autoComplete="new-password" maxLength="72" minLength="8" name="password" required type={showNewUserPassword ? 'text' : 'password'} />
+              <button aria-label={showNewUserPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} aria-pressed={showNewUserPassword} className="password-visibility" onClick={() => setShowNewUserPassword((visible) => !visible)} type="button">
+                {showNewUserPassword ? <EyeOff aria-hidden="true" size={17} /> : <Eye aria-hidden="true" size={17} />}
+              </button>
+            </span>
+          </label>
+          <label><FieldTitle required>Vai trò</FieldTitle><select defaultValue="EMPLOYEE" name="roleCode" required>{Object.entries(roleLabels).map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select></label>
+          <label><FieldTitle required>Ngày sinh</FieldTitle><input name="dob" required type="date" /></label>
+          <label><FieldTitle required>Số điện thoại</FieldTitle><input autoComplete="tel" name="phone" required /></label>
           <div className="api-form__actions">
             <button className="button button--primary" disabled={submitting} type="submit">{submitting ? 'Đang tạo...' : 'Tạo người dùng'}</button>
-            <button className="button button--secondary" onClick={() => setShowForm(false)} type="button">Hủy</button>
+            <button className="button button--secondary" onClick={() => {
+              setShowForm(false)
+              setShowNewUserPassword(false)
+            }} type="button">Hủy</button>
           </div>
         </form>
       )}

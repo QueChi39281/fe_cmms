@@ -1,9 +1,19 @@
-import { useMemo, useRef, useState } from 'react'
-import { Download, Plus, Save, Upload, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Download, Eye, Plus, Save, Trash2, Upload, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
+import FieldTitle from '../../../components/forms/FieldTitle.jsx'
 import { useApi } from '../../../hooks/useApi.js'
-import { createInventoryItem, getInventoryItems, updateInventoryItem } from '../../../services/api/inventory.js'
+import { getDeviceSourceById } from '../../../services/api/equipment.js'
+import {
+  createInventoryItem,
+  deleteInventoryImage,
+  getInventoryItemById,
+  getInventoryItems,
+  updateInventoryItem,
+  uploadInventoryImage,
+} from '../../../services/api/inventory.js'
 import { notifyRequestError, notifyToast } from '../../../services/feedback/toast.js'
+import { formatDate } from '../../../utils/formatters.js'
 
 const initialFilters = { search: '', unit: '' }
 
@@ -13,13 +23,26 @@ export default function InventoryPage({ role }) {
   const [page, setPage] = useState(1)
   const [showForm, setShowForm] = useState(false)
   const [editingItem, setEditingItem] = useState(null)
+  const [detailsId, setDetailsId] = useState(null)
+  const [detailsData, setDetailsData] = useState(null)
+  const [detailsLoading, setDetailsLoading] = useState(false)
+  const [detailsError, setDetailsError] = useState(null)
+  const [detailsReloadKey, setDetailsReloadKey] = useState(0)
+  const [sourceDetails, setSourceDetails] = useState(null)
+  const [sourceDetailsData, setSourceDetailsData] = useState(null)
+  const [sourceDetailsLoading, setSourceDetailsLoading] = useState(false)
+  const [sourceDetailsError, setSourceDetailsError] = useState(null)
+  const [sourceDetailsReloadKey, setSourceDetailsReloadKey] = useState(0)
   const [submitting, setSubmitting] = useState(false)
+  const [imageUploading, setImageUploading] = useState(false)
+  const [deletingImageId, setDeletingImageId] = useState(null)
   const [importing, setImporting] = useState(false)
   const [showImportDialog, setShowImportDialog] = useState(false)
   const [templateLoading, setTemplateLoading] = useState(false)
   const [importProgress, setImportProgress] = useState('')
   const [exporting, setExporting] = useState(false)
   const importInput = useRef(null)
+  const imageInput = useRef(null)
   const canManage = role.id === 'admin' || role.id === 'manager'
 
   const listUrl = useMemo(() => {
@@ -31,6 +54,38 @@ export default function InventoryPage({ role }) {
   }, [appliedFilters, page])
   const { data, loading, error, reload } = useApi(listUrl)
   const rows = data?.items ?? []
+
+  useEffect(() => {
+    if (detailsId === null) return undefined
+    let active = true
+    getInventoryItemById(detailsId)
+      .then((result) => {
+        if (active) setDetailsData(result)
+      })
+      .catch((requestError) => {
+        if (active) setDetailsError(requestError)
+      })
+      .finally(() => {
+        if (active) setDetailsLoading(false)
+      })
+    return () => { active = false }
+  }, [detailsId, detailsReloadKey])
+
+  useEffect(() => {
+    if (!sourceDetails) return undefined
+    let active = true
+    getDeviceSourceById(sourceDetails.id)
+      .then((result) => {
+        if (active) setSourceDetailsData(result)
+      })
+      .catch((requestError) => {
+        if (active) setSourceDetailsError(requestError)
+      })
+      .finally(() => {
+        if (active) setSourceDetailsLoading(false)
+      })
+    return () => { active = false }
+  }, [sourceDetails, sourceDetailsReloadKey])
 
   async function handleCreate(event) {
     event.preventDefault()
@@ -70,7 +125,7 @@ export default function InventoryPage({ role }) {
         code: String(formData.get('code')).trim(),
         unit: String(formData.get('unit')).trim(),
         description: String(formData.get('description')).trim(),
-        minimum: Number(formData.get('minimum')),
+        ...(formData.get('minimum') ? { minimum: Number(formData.get('minimum')) } : {}),
       })
       setEditingItem(null)
       notifyToast('success', 'Đã cập nhật thông tin vật tư.')
@@ -79,6 +134,55 @@ export default function InventoryPage({ role }) {
       notifyRequestError(requestError)
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  async function handleImageUpload(event) {
+    const files = Array.from(event.target.files ?? [])
+    event.target.value = ''
+    if (!files.length || !editingItem) return
+
+    setImageUploading(true)
+    let uploadedCount = 0
+    const failures = []
+    try {
+      for (const file of files) {
+        try {
+          await uploadInventoryImage(editingItem.id, file)
+          uploadedCount += 1
+        } catch (requestError) {
+          failures.push(`${file.name}: ${requestError.message}`)
+        }
+      }
+
+      if (uploadedCount) {
+        reload()
+        notifyToast('success', `Đã tải lên ${uploadedCount} ảnh vật tư.`)
+        try {
+          setEditingItem(await getInventoryItemById(editingItem.id))
+        } catch (requestError) {
+          failures.push(`Không thể tải lại chi tiết vật tư: ${requestError.message}`)
+        }
+      }
+      if (failures.length) notifyRequestError(new Error(failures.join('\n')))
+    } catch (requestError) {
+      notifyRequestError(requestError)
+    } finally {
+      setImageUploading(false)
+    }
+  }
+
+  async function handleImageDelete(imageId) {
+    setDeletingImageId(imageId)
+    try {
+      await deleteInventoryImage(editingItem.id, imageId)
+      reload()
+      notifyToast('success', 'Đã xóa ảnh vật tư.')
+      setEditingItem(await getInventoryItemById(editingItem.id))
+    } catch (requestError) {
+      notifyRequestError(requestError)
+    } finally {
+      setDeletingImageId(null)
     }
   }
 
@@ -174,6 +278,42 @@ export default function InventoryPage({ role }) {
     setShowImportDialog(false)
   }
 
+  function openSourceDetails(type, source) {
+    if (!source?.id) return
+    setSourceDetails({ type, id: source.id })
+    setSourceDetailsData(null)
+    setSourceDetailsError(null)
+    setSourceDetailsLoading(true)
+  }
+
+  function closeSourceDetails() {
+    setSourceDetails(null)
+    setSourceDetailsData(null)
+    setSourceDetailsError(null)
+  }
+
+  function openItemDetails(itemId) {
+    setDetailsId(itemId)
+    setDetailsData(null)
+    setDetailsError(null)
+    setDetailsLoading(true)
+  }
+
+  function closeItemDetails() {
+    setDetailsId(null)
+    setDetailsData(null)
+    setDetailsError(null)
+  }
+
+  function renderSourceLink(source, type) {
+    if (!source?.id) return source?.name || '—'
+    return (
+      <button className="device-reference-link" onClick={() => openSourceDetails(type, source)} type="button">
+        {source.name || '—'}
+      </button>
+    )
+  }
+
   function applyFilters(event) {
     event.preventDefault()
     setPage(1)
@@ -189,8 +329,8 @@ export default function InventoryPage({ role }) {
   const columns = [
     { key: 'code', label: 'Mã vật tư', sortable: true, render: (item) => <strong>{item.code}</strong> },
     { key: 'name', label: 'Tên vật tư', sortable: true, render: (item) => item.name || '—' },
-    { key: 'manufacturer', label: 'Nhà sản xuất', sortable: true, sortValue: (item) => item.manufacturer?.name, render: (item) => item.manufacturer?.name || '—' },
-    { key: 'supplier', label: 'Nhà cung cấp', sortable: true, sortValue: (item) => item.supplier?.name, render: (item) => item.supplier?.name || '—' },
+    { key: 'manufacturer', label: 'Nhà sản xuất', sortable: true, sortValue: (item) => item.manufacturer?.name, render: (item) => renderSourceLink(item.manufacturer, 'manufacturer') },
+    { key: 'supplier', label: 'Nhà cung cấp', sortable: true, sortValue: (item) => item.supplier?.name, render: (item) => renderSourceLink(item.supplier, 'supplier') },
     { key: 'unit', label: 'Đơn vị tính', sortable: true, render: (item) => item.unit || '—' },
     { key: 'stock', label: 'Tồn kho', sortable: true, sortValue: (item) => item.stock, render: (item) => `${item.stock ?? 0} ${item.unit ?? ''}`.trim() },
     { key: 'minimum', label: 'Tồn tối thiểu', sortable: true, render: (item) => item.minimum },
@@ -248,13 +388,13 @@ export default function InventoryPage({ role }) {
       {showForm && canManage && (
         <form className="api-form" onSubmit={handleCreate}>
           <h2>Thêm vật tư</h2>
-          <label>Mã vật tư<input name="code" required /></label>
-          <label>Tên vật tư<input name="name" required /></label>
-          <label>ID nhà sản xuất<input min="1" name="manufacturerId" required type="number" /></label>
-          <label>ID nhà cung cấp<input min="1" name="supplierId" required type="number" /></label>
-          <label>Đơn vị tính<input name="unit" placeholder="cái, hộp..." required /></label>
-          <label>Tồn tối thiểu<input defaultValue="1" min="1" name="minimum" required type="number" /></label>
-          <label className="api-form__wide">Mô tả<textarea name="description" /></label>
+          <label><FieldTitle required>Mã vật tư</FieldTitle><input name="code" required /></label>
+          <label><FieldTitle required>Tên vật tư</FieldTitle><input name="name" required /></label>
+          <label><FieldTitle required>ID nhà sản xuất</FieldTitle><input min="1" name="manufacturerId" required type="number" /></label>
+          <label><FieldTitle required>ID nhà cung cấp</FieldTitle><input min="1" name="supplierId" required type="number" /></label>
+          <label><FieldTitle required>Đơn vị tính</FieldTitle><input name="unit" placeholder="cái, hộp..." required /></label>
+          <label><FieldTitle required>Tồn tối thiểu</FieldTitle><input defaultValue="1" min="1" name="minimum" required type="number" /></label>
+          <label className="api-form__wide"><FieldTitle optional>Mô tả</FieldTitle><textarea name="description" /></label>
           <div className="api-form__actions">
             <button className="button button--primary" disabled={submitting} type="submit">{submitting ? 'Đang lưu...' : 'Thêm vật tư'}</button>
             <button className="button button--secondary" onClick={() => setShowForm(false)} type="button">Hủy</button>
@@ -262,22 +402,144 @@ export default function InventoryPage({ role }) {
         </form>
       )}
       {editingItem && canManage && (
-        <form className="api-form" onSubmit={handleUpdate}>
-          <h2>Cập nhật vật tư {editingItem.code}</h2>
-          <label>Mã vật tư<input defaultValue={editingItem.code} name="code" required /></label>
-          <label>Tên vật tư<input defaultValue={editingItem.name ?? ''} name="name" required /></label>
-          <label>Đơn vị tính<input defaultValue={editingItem.unit ?? ''} name="unit" required /></label>
-          <label>Tồn tối thiểu<input defaultValue={editingItem.minimum} min="1" name="minimum" required type="number" /></label>
-          <label className="api-form__wide">Mô tả<textarea defaultValue={editingItem.description ?? ''} name="description" /></label>
-          <div className="api-form__wide">
-            <p className="page-description">Nhà sản xuất, nhà cung cấp và số lượng tồn kho chỉ đọc theo API cập nhật hiện có.</p>
-            <p className="page-description">Nhà sản xuất: {editingItem.manufacturer?.name || '—'} · Nhà cung cấp: {editingItem.supplier?.name || '—'} · Tồn kho: {editingItem.stock ?? 0} {editingItem.unit ?? ''}</p>
-          </div>
-          <div className="api-form__actions">
-            <button className="button button--primary" disabled={submitting} type="submit"><Save size={14} />{submitting ? 'Đang lưu...' : 'Lưu thay đổi'}</button>
-            <button className="button button--secondary" onClick={() => setEditingItem(null)} type="button">Hủy</button>
-          </div>
-        </form>
+        <div className="reference-modal-backdrop" onClick={(event) => { if (event.target === event.currentTarget && !submitting && !imageUploading && !deletingImageId) setEditingItem(null) }} role="presentation">
+          <section aria-labelledby="inventory-edit-title" aria-modal="true" className="reference-modal" onClick={(event) => event.stopPropagation()} role="dialog">
+            <div className="reference-modal__header">
+              <h2 id="inventory-edit-title">Cập nhật vật tư {editingItem.code}</h2>
+              <button aria-label="Đóng cửa sổ" className="reference-modal__close" disabled={submitting || imageUploading || Boolean(deletingImageId)} onClick={() => setEditingItem(null)} type="button"><X size={18} /></button>
+            </div>
+            <form className="api-form reference-modal__form" onSubmit={handleUpdate}>
+              <label><FieldTitle optional>Mã vật tư</FieldTitle><input defaultValue={editingItem.code} name="code" /></label>
+              <label><FieldTitle optional>Tên vật tư</FieldTitle><input defaultValue={editingItem.name ?? ''} name="name" /></label>
+              <label><FieldTitle optional>Đơn vị tính</FieldTitle><input defaultValue={editingItem.unit ?? ''} name="unit" /></label>
+              <label><FieldTitle optional>Tồn tối thiểu</FieldTitle><input defaultValue={editingItem.minimum} min="1" name="minimum" type="number" /></label>
+              <label className="api-form__wide"><FieldTitle optional>Mô tả</FieldTitle><textarea defaultValue={editingItem.description ?? ''} name="description" /></label>
+              <p className="page-description api-form__wide">
+                Nhà sản xuất: {renderSourceLink(editingItem.manufacturer, 'manufacturer')} · Nhà cung cấp: {renderSourceLink(editingItem.supplier, 'supplier')} · Tồn kho: {editingItem.stock ?? 0} {editingItem.unit ?? ''}.
+              </p>
+              <div className="api-form__wide inventory-image-manager">
+                <h3>Ảnh vật tư</h3>
+                {editingItem.images?.length ? editingItem.images.map((image) => (
+                  <div className="inventory-image-manager__item" key={image.id}>
+                    <a href={image.url} rel="noreferrer" target="_blank">{image.fileName || image.url}</a>
+                    <button
+                      aria-label={`Xóa ${image.fileName || 'ảnh vật tư'}`}
+                      className="button button--secondary"
+                      disabled={imageUploading || Boolean(deletingImageId)}
+                      onClick={() => handleImageDelete(image.id)}
+                      type="button"
+                    >
+                      {deletingImageId === image.id ? 'Đang xóa...' : <><Trash2 size={14} /> Xóa</>}
+                    </button>
+                  </div>
+                )) : <p className="page-description">Chưa có ảnh vật tư.</p>}
+                <input accept="image/*" hidden multiple onChange={handleImageUpload} ref={imageInput} type="file" />
+                <button className="button button--secondary" disabled={imageUploading || Boolean(deletingImageId)} onClick={() => imageInput.current?.click()} type="button">
+                  <Upload size={15} />{imageUploading ? 'Đang tải ảnh...' : 'Tải ảnh lên'}
+                </button>
+              </div>
+              <div className="api-form__actions">
+                <button className="button button--primary" disabled={submitting || imageUploading || Boolean(deletingImageId)} type="submit"><Save size={14} />{submitting ? 'Đang lưu...' : 'Lưu thay đổi'}</button>
+                <button className="button button--secondary" disabled={submitting || imageUploading || Boolean(deletingImageId)} onClick={() => setEditingItem(null)} type="button">Hủy</button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+      {detailsId !== null && (
+        <div className="reference-modal-backdrop" onClick={(event) => { if (event.target === event.currentTarget) closeItemDetails() }} role="presentation">
+          <section aria-labelledby="inventory-details-title" aria-modal="true" className="reference-modal" onClick={(event) => event.stopPropagation()} role="dialog">
+            <div className="reference-modal__header">
+              <h2 id="inventory-details-title">Chi tiết vật tư</h2>
+              <button aria-label="Đóng cửa sổ" className="reference-modal__close" onClick={closeItemDetails} type="button"><X size={18} /></button>
+            </div>
+            {detailsLoading && <p className="api-table-state">Đang tải thông tin...</p>}
+            {detailsError && (
+              <div className="reference-modal__error" role="status">
+                <span>Không thể tải thông tin chi tiết.</span>
+                <button className="button button--secondary" onClick={() => {
+                  setDetailsLoading(true)
+                  setDetailsError(null)
+                  setDetailsReloadKey((key) => key + 1)
+                }} type="button">Thử lại</button>
+              </div>
+            )}
+            {detailsData && (
+              <>
+                <dl className="reference-detail-list">
+                  {[
+                    ['ID', detailsData.id],
+                    ['Mã vật tư', detailsData.code],
+                    ['Tên vật tư', detailsData.name],
+                    ['Nhà sản xuất', detailsData.manufacturer?.name],
+                    ['Nhà cung cấp', detailsData.supplier?.name],
+                    ['Đơn vị tính', detailsData.unit],
+                    ['Tồn kho', detailsData.stock],
+                    ['Tồn tối thiểu', detailsData.minimum],
+                    ['Mô tả', detailsData.description],
+                  ].map(([label, value]) => (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd>{value === null || value === undefined || value === '' ? '—' : value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                {detailsData.images?.length > 0 && (
+                  <div className="inventory-image-manager">
+                    <h3>Ảnh vật tư</h3>
+                    {detailsData.images.map((image) => (
+                      <p key={image.id}><a href={image.url} rel="noreferrer" target="_blank">{image.fileName || image.url}</a></p>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+            <div className="reference-modal__footer">
+              <button className="button button--secondary" onClick={closeItemDetails} type="button">Đóng</button>
+            </div>
+          </section>
+        </div>
+      )}
+      {sourceDetails && (
+        <div className="reference-modal-backdrop" onClick={(event) => { if (event.target === event.currentTarget) closeSourceDetails() }} role="presentation">
+          <section aria-labelledby="inventory-source-title" aria-modal="true" className="reference-modal" onClick={(event) => event.stopPropagation()} role="dialog">
+            <div className="reference-modal__header">
+              <h2 id="inventory-source-title">{sourceDetails.type === 'manufacturer' ? 'Chi tiết nhà sản xuất' : 'Chi tiết nhà cung cấp'}</h2>
+              <button aria-label="Đóng cửa sổ" className="reference-modal__close" onClick={closeSourceDetails} type="button"><X size={18} /></button>
+            </div>
+            {sourceDetailsLoading && <p className="api-table-state">Đang tải thông tin...</p>}
+            {sourceDetailsError && (
+              <div className="reference-modal__error" role="status">
+                <span>Không thể tải thông tin chi tiết.</span>
+                <button className="button button--secondary" onClick={() => {
+                  setSourceDetailsError(null)
+                  setSourceDetailsLoading(true)
+                  setSourceDetailsReloadKey((key) => key + 1)
+                }} type="button">Thử lại</button>
+              </div>
+            )}
+            {sourceDetailsData && (
+              <dl className="reference-detail-list">
+                {[
+                  ['ID', sourceDetailsData.id],
+                  ['Tên', sourceDetailsData.name],
+                  ['Mã', sourceDetailsData.code],
+                  ['Loại', sourceDetailsData.type === 'manufacturer' ? 'Nhà sản xuất' : sourceDetailsData.type === 'supplier' ? 'Nhà cung cấp' : sourceDetailsData.type],
+                  ['Ngày tạo', formatDate(sourceDetailsData.createdAt ?? sourceDetailsData.created_at)],
+                  ['Cập nhật lần cuối', formatDate(sourceDetailsData.updatedAt ?? sourceDetailsData.updated_at)],
+                ].map(([label, value]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{value === null || value === undefined || value === '' ? '—' : value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            <div className="reference-modal__footer">
+              <button className="button button--secondary" onClick={closeSourceDetails} type="button">Đóng</button>
+            </div>
+          </section>
+        </div>
       )}
       <form className="filter-grid inventory-filter-grid" onSubmit={applyFilters}>
         <label>Từ khóa (mã/tên)<input onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))} value={filters.search} /></label>
@@ -289,8 +551,13 @@ export default function InventoryPage({ role }) {
       </form>
       <ApiTable
         actions={canManage ? (item) => (
-          <button className="button button--secondary" onClick={() => { setShowForm(false); setEditingItem(item) }} type="button">Chỉnh sửa</button>
-        ) : undefined}
+          <div className="row-actions">
+            <button className="button button--secondary" onClick={() => openItemDetails(item.id)} type="button"><Eye size={14} /> Chi tiết</button>
+            <button className="button button--secondary" onClick={() => { setShowForm(false); setEditingItem(item) }} type="button">Chỉnh sửa</button>
+          </div>
+        ) : (item) => (
+          <button className="button button--secondary" onClick={() => openItemDetails(item.id)} type="button"><Eye size={14} /> Chi tiết</button>
+        )}
         columns={columns}
         error={error}
         loading={loading}

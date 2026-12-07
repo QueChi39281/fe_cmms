@@ -1,4 +1,4 @@
-# FixFlow — Quản lý bảo trì thiết bị
+# CMMS Bảo Trì — Quản lý thiết bị và sửa chữa
 
 Ứng dụng frontend quản lý bảo trì/sửa chữa thiết bị điện tử, xây dựng bằng Vite, React và JavaScript. Các màn hình dùng chung layout/component, có điều hướng theo vai trò và responsive trên laptop, tablet, điện thoại.
 

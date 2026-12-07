@@ -7,6 +7,7 @@ import { getEquipment } from '../../services/api/equipment.js'
 import { getMaintenanceRequests } from '../../services/api/requests.js'
 import { getWorkOrders } from '../../services/api/workOrders.js'
 import { notifyRequestError } from '../../services/feedback/toast.js'
+import { formatDate } from '../../utils/formatters.js'
 import { dashboardData } from '../../config/navigation.js'
 import './DashboardPage.css'
 
@@ -26,12 +27,6 @@ function getRows(response) {
   return response.items
 }
 
-function formatTime(value) {
-  if (!value) return '—'
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit' }).format(date)
-}
-
 export default function DashboardPage({ role }) {
   const template = dashboardData[role.id]
   const { user } = useAuth()
@@ -42,16 +37,20 @@ export default function DashboardPage({ role }) {
 
   useEffect(() => {
     let active = true
+    const requestParams = new URLSearchParams({ page: '1', limit: '1' })
+    if (role.id === 'admin' || role.id === 'manager') requestParams.set('me', 'false')
     Promise.all([
       getEquipment('?page=1&limit=100'),
-      getMaintenanceRequests('?page=1&limit=100'),
+      getMaintenanceRequests(`?${requestParams}`),
       getWorkOrders('?page=1&limit=100'),
     ])
       .then(([devicesPage, requestsPage, tasksPage]) => {
         if (!active) return
+        if (!Number.isSafeInteger(requestsPage?.total) || requestsPage.total < 0) {
+          throw new Error('Dữ liệu yêu cầu sửa chữa trả về không đúng định dạng.')
+        }
         setSnapshot({
           devices: getRows(devicesPage),
-          requests: getRows(requestsPage),
           tasks: getRows(tasksPage),
           deviceTotal: devicesPage.total,
           requestTotal: requestsPage.total,
@@ -66,12 +65,11 @@ export default function DashboardPage({ role }) {
       })
       .finally(() => active && setLoading(false))
     return () => { active = false }
-  }, [reloadKey])
+  }, [reloadKey, role.id])
 
-  const requests = snapshot?.requests ?? []
   const tasks = snapshot?.tasks ?? []
   const devices = snapshot?.devices ?? []
-  const openRequests = requests.filter((request) => !request.isConfirmed).length
+  const openRequests = snapshot?.requestTotal ?? 0
   const activeTasks = tasks.filter((task) => task.stage === 'in_progress').length
   const completedTasks = tasks.filter((task) => task.stage === 'done' || task.stage === 'pass').length
   const healthyDevices = devices.filter((device) => !['broken', 'under_maintenance', 'awaiting_parts', 'awaiting_disposed', 'disposed'].includes(device.state)).length
@@ -124,7 +122,7 @@ export default function DashboardPage({ role }) {
                 <span className={`task-symbol task-symbol--${task.stage === 'done' ? 'green' : task.stage === 'in_progress' ? 'blue' : 'amber'}`}><Wrench size={15} /></span>
                 <div className="task-row__main"><strong>{task.title}</strong><span>{task.deviceId ? `Thiết bị #${task.deviceId}` : task.content}</span></div>
                 <span className={`status-pill status-pill--${task.stage === 'done' ? 'green' : task.stage === 'in_progress' ? 'blue' : 'amber'}`}>{taskStages[task.stage] ?? task.stage}</span>
-                <span className="task-time">{formatTime(task.createdAt)}</span>
+                <span className="task-time">{formatDate(task.createdAt)}</span>
               </div>
             )) : <p className="dashboard-state">{error ? 'Không tải được dữ liệu.' : 'Chưa có Task.'}</p>}
           </div>

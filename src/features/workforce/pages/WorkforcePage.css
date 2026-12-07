@@ -1,0 +1,50 @@
+.workforce-page { min-width: 0; }
+.workforce-heading { align-items: flex-end; }
+.workforce-tabs { display: flex; flex-wrap: wrap; gap: 7px; margin: 0 0 17px; padding: 5px; border: 1px solid #e8edf3; border-radius: 9px; background: #fff; }
+.workforce-tabs button { min-height: 34px; padding: 0 13px; border: 0; border-radius: 6px; color: #788493; background: transparent; font-size: 11px; font-weight: 600; cursor: pointer; }
+.workforce-tabs button:hover { color: #3867e8; background: #f3f6fd; }
+.workforce-tabs button.workforce-tabs__active { color: #28559e; background: #deebff; }
+.workforce-stack { display: grid; gap: 14px; }
+.workforce-panel { min-width: 0; overflow: hidden; }
+.workforce-panel__header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 17px 19px; border-bottom: 1px solid #eef1f5; }
+.workforce-panel__header h2 { margin: 0 0 5px; color: #354254; font-size: 14px; }
+.workforce-panel__header p { margin: 0; color: #8994a2; font-size: 10px; }
+.workforce-form { margin: 14px 18px; }
+.workforce-filters, .workforce-lookup { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 13px 18px; }
+.workforce-filters label, .workforce-lookup label { display: grid; min-width: 175px; gap: 5px; color: #677386; font-size: 10px; font-weight: 600; }
+.workforce-filters input, .workforce-filters select, .workforce-lookup input, .workforce-end-tenure input { min-width: 0; height: 35px; padding: 0 8px; border: 1px solid #e1e6ed; border-radius: 6px; color: #344154; background: #fff; font: inherit; font-size: 10px; }
+.workforce-table-wrap { width: 100%; overflow-x: auto; }
+.workforce-table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: left; }
+.workforce-table th, .workforce-table td { min-width: 100px; padding: 12px 15px; border-bottom: 1px solid #f0f2f5; color: #647082; font-size: 11px; vertical-align: middle; }
+.workforce-table th { color: #28559e; background: #deebff; font-size: 9px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; }
+.workforce-table tr:last-child td { border-bottom: 0; }
+.workforce-table td.workforce-empty { padding: 23px; color: #8994a2; text-align: center; }
+.workforce-end-tenure { display: flex; align-items: center; gap: 6px; }
+.workforce-end-tenure label { display: grid; min-width: 150px; gap: 4px; color: #677386; font-size: 9px; font-weight: 600; }
+.workforce-end-tenure input { height: 31px; }
+.workforce-end-tenure .button { min-height: 31px; padding: 0 9px; font-size: 10px; }
+.workforce-request-state, .workforce-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 18px; color: #788493; font-size: 11px; }
+.workforce-error { padding: 10px 12px; border-radius: 7px; color: #a64343; background: #fff0ef; }
+.workforce-lookup-result { padding: 0 18px 16px; }
+.workforce-details { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 12px 0 0; }
+.workforce-details > div { min-width: 0; padding-bottom: 9px; border-bottom: 1px solid #f0f2f5; }
+.workforce-details dt { margin-bottom: 5px; color: #8a94a2; font-size: 10px; }
+.workforce-details dd { margin: 0; color: #394555; font-size: 11px; overflow-wrap: anywhere; }
+.workforce-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 18px; color: #7d8897; font-size: 10px; }
+.workforce-pagination > div { display: flex; align-items: center; gap: 9px; }
+.workforce-pagination .button { min-height: 31px; padding: 0 10px; font-size: 10px; }
+@media (max-width: 700px) {
+  .workforce-panel__header { align-items: flex-start; flex-direction: column; }
+  .workforce-filters, .workforce-lookup { align-items: stretch; flex-direction: column; }
+  .workforce-filters label, .workforce-lookup label { min-width: 0; }
+  .workforce-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workforce-pagination { align-items: stretch; flex-direction: column; }
+  .workforce-pagination > div { justify-content: space-between; }
+}
+@media (max-width: 460px) {
+  .workforce-heading { align-items: flex-start; }
+  .workforce-tabs { gap: 3px; }
+  .workforce-tabs button { padding: 0 8px; font-size: 10px; }
+  .workforce-details { grid-template-columns: 1fr; }
+  .workforce-end-tenure { align-items: stretch; flex-direction: column; }
+}

@@ -1,26 +1,18 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Save } from 'lucide-react'
+import FieldTitle from '../../../components/forms/FieldTitle.jsx'
 import { useApi } from '../../../hooks/useApi.js'
 import { useAuth } from '../../../hooks/useAuth.js'
 import { updateUser } from '../../../services/api/users.js'
 import { notifyRequestError, notifyToast } from '../../../services/feedback/toast.js'
+import { formatDate } from '../../../utils/formatters.js'
 
 const roleLabels = {
   ADMIN: 'Quản trị viên',
   MANAGER: 'Quản lý',
   EMPLOYEE: 'Người dùng thiết bị',
   TECHNICIAN: 'Kỹ thuật viên',
-}
-
-function formatDate(value, includeTime = false) {
-  if (!value) return '—'
-  if (value === 'Missing') return 'Chưa cập nhật'
-  const parsed = new Date(value)
-  if (Number.isNaN(parsed.getTime())) return value
-  return new Intl.DateTimeFormat('vi-VN', includeTime
-    ? { dateStyle: 'medium', timeStyle: 'short' }
-    : { dateStyle: 'medium' }).format(parsed)
 }
 
 function dateForInput(value) {
@@ -81,8 +73,8 @@ export default function UserDetailPage({ role }) {
     ['Trạng thái', user.isActive ? 'Đang hoạt động' : 'Đã vô hiệu hóa'],
     ['Ngày sinh', formatDate(user.dob)],
     ['Số điện thoại', user.phone === 'Missing' ? 'Chưa cập nhật' : user.phone],
-    ['Ngày tạo tài khoản', formatDate(user.createdAt, true)],
-    ['Cập nhật lần cuối', formatDate(user.updatedAt, true)],
+    ['Ngày tạo tài khoản', formatDate(user.createdAt)],
+    ['Cập nhật lần cuối', formatDate(user.updatedAt)],
   ]
 
   return (
@@ -99,11 +91,11 @@ export default function UserDetailPage({ role }) {
       {editing && isOwnAccount && (
         <form className="api-form" onSubmit={handleUpdate}>
           <h2>Cập nhật thông tin cá nhân</h2>
-          <label>Tên đăng nhập<input disabled readOnly value={user.username} /></label>
-          <label>Email<input disabled readOnly value={user.email} /></label>
-          <label>Họ và tên<input defaultValue={user.fullname} name="fullname" required /></label>
-          <label>Số điện thoại<input defaultValue={user.phone === 'Missing' ? '' : user.phone} name="phone" required /></label>
-          <label>Ngày sinh<input defaultValue={dateForInput(user.dob)} name="dob" required type="date" /></label>
+          <label><FieldTitle>Tên đăng nhập</FieldTitle><input disabled readOnly value={user.username} /></label>
+          <label><FieldTitle>Email</FieldTitle><input disabled readOnly value={user.email} /></label>
+          <label><FieldTitle required>Họ và tên</FieldTitle><input defaultValue={user.fullname} name="fullname" required /></label>
+          <label><FieldTitle required>Số điện thoại</FieldTitle><input defaultValue={user.phone === 'Missing' ? '' : user.phone} name="phone" required /></label>
+          <label><FieldTitle required>Ngày sinh</FieldTitle><input defaultValue={dateForInput(user.dob)} name="dob" required type="date" /></label>
           <p className="page-description api-form__wide">Tên đăng nhập, email, vai trò và trạng thái không được cập nhật bởi API này.</p>
           <div className="api-form__actions">
             <button className="button button--primary" disabled={submitting} type="submit"><Save size={14} />{submitting ? 'Đang lưu...' : 'Lưu thay đổi'}</button>

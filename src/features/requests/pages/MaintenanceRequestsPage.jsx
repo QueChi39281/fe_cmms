@@ -1,29 +1,24 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Plus } from 'lucide-react'
+import { Eye, Plus, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
+import FieldTitle from '../../../components/forms/FieldTitle.jsx'
 import { useApi } from '../../../hooks/useApi.js'
 import { getEmployeeById } from '../../../services/api/employees.js'
 import {
   confirmMaintenanceRequest,
   createMaintenanceRequest,
   deleteMaintenanceRequest,
+  getMaintenanceRequestById,
   resolveMaintenanceRequest,
   updateMaintenanceRequest,
 } from '../../../services/api/requests.js'
 import { getDeviceEmployeeAssignments, getEquipmentById } from '../../../services/api/equipment.js'
 import { notifyRequestError, notifyToast } from '../../../services/feedback/toast.js'
+import { formatDate } from '../../../utils/formatters.js'
 
 const EMPTY_TICKETS = []
 const priorityLabels = { low: 'Thấp', medium: 'Trung bình', high: 'Cao' }
-
-function formatRequestDate(value) {
-  if (!value) return '—'
-  const date = new Date(value)
-  return Number.isNaN(date.getTime())
-    ? '—'
-    : new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
-}
 
 function getEmployeeIdFromToken() {
   try {
@@ -79,6 +74,11 @@ export default function MaintenanceRequestsPage({ role }) {
   const [editingTicket, setEditingTicket] = useState(null)
   const [submitting, setSubmitting] = useState(false)
   const [pendingTicketId, setPendingTicketId] = useState(null)
+  const [detailsId, setDetailsId] = useState(null)
+  const [detailsData, setDetailsData] = useState(null)
+  const [detailsLoading, setDetailsLoading] = useState(false)
+  const [detailsError, setDetailsError] = useState(null)
+  const [detailsReloadKey, setDetailsReloadKey] = useState(0)
   const [employeeById, setEmployeeById] = useState({})
   const [deviceById, setDeviceById] = useState({})
   const [referenceError, setReferenceError] = useState(null)
@@ -87,11 +87,12 @@ export default function MaintenanceRequestsPage({ role }) {
   const canConfirm = role.id === 'admin' || role.id === 'manager'
   const query = useMemo(() => {
     const params = new URLSearchParams({ page: String(page), limit: '20' })
+    if (canConfirm) params.set('me', 'false')
     Object.entries(appliedFilters).forEach(([key, value]) => {
       if (value) params.set(key, value)
     })
     return `/tickets?${params}`
-  }, [appliedFilters, page])
+  }, [appliedFilters, canConfirm, page])
   const { data, loading, error, reload } = useApi(query)
   const rows = data?.items ?? EMPTY_TICKETS
   const creatorIds = useMemo(
@@ -102,6 +103,16 @@ export default function MaintenanceRequestsPage({ role }) {
     () => [...new Set(rows.map((ticket) => Number(ticket.deviceId)).filter((id) => Number.isInteger(id) && id > 0))],
     [rows],
   )
+
+  useEffect(() => {
+    if (detailsId === null) return undefined
+    let active = true
+    getMaintenanceRequestById(detailsId)
+      .then((result) => active && setDetailsData(result))
+      .catch((requestError) => active && setDetailsError(requestError))
+      .finally(() => active && setDetailsLoading(false))
+    return () => { active = false }
+  }, [detailsId, detailsReloadKey])
 
   useEffect(() => {
     if (!showForm || !canCreate) return undefined
@@ -175,6 +186,7 @@ export default function MaintenanceRequestsPage({ role }) {
       setShowForm(false)
       setAssignedDevices([])
       notifyToast('success', 'Đã gửi yêu cầu sửa chữa.')
+      window.dispatchEvent(new Event('cmms:requests-updated'))
       setPage(1)
       reload()
     } catch (requestError) {
@@ -235,12 +247,26 @@ export default function MaintenanceRequestsPage({ role }) {
         delete: 'Đã xóa yêu cầu sửa chữa.',
       }
       notifyToast('success', actionLabels[action])
+      window.dispatchEvent(new Event('cmms:requests-updated'))
       reload()
     } catch (requestError) {
       notifyRequestError(requestError)
     } finally {
       setPendingTicketId(null)
     }
+  }
+
+  function openTicketDetails(ticketId) {
+    setDetailsId(ticketId)
+    setDetailsData(null)
+    setDetailsError(null)
+    setDetailsLoading(true)
+  }
+
+  function closeTicketDetails() {
+    setDetailsId(null)
+    setDetailsData(null)
+    setDetailsError(null)
   }
 
   function applyFilters(event) {
@@ -305,7 +331,7 @@ export default function MaintenanceRequestsPage({ role }) {
       label: 'Ngày tạo',
       sortable: true,
       sortValue: (ticket) => new Date(ticket.createdAt).getTime(),
-      render: (ticket) => formatRequestDate(ticket.createdAt),
+      render: (ticket) => formatDate(ticket.createdAt),
     },
     {
       key: 'isConfirmed',
@@ -349,7 +375,7 @@ export default function MaintenanceRequestsPage({ role }) {
       {showForm && canCreate && (
         <form className="api-form" onSubmit={handleCreate}>
           <h2>Gửi yêu cầu sửa chữa</h2>
-          <label>Mã thiết bị đang được phân công
+          <label><FieldTitle required>Mã thiết bị đang được phân công</FieldTitle>
             <input
               autoComplete="off"
               disabled={assignedDevicesLoading || Boolean(assignedDevicesError) || assignedDevices.length === 0}
@@ -375,15 +401,15 @@ export default function MaintenanceRequestsPage({ role }) {
           {!assignedDevicesLoading && !assignedDevicesError && assignedDevices.length === 0 && (
             <p className="page-description api-form__wide">Bạn chưa có thiết bị đang được phân công nên chưa thể gửi yêu cầu.</p>
           )}
-          <label>Mức độ ưu tiên
-            <select defaultValue="medium" name="priority">
+          <label><FieldTitle required>Mức độ ưu tiên</FieldTitle>
+            <select defaultValue="medium" name="priority" required>
               <option value="low">Thấp</option>
               <option value="medium">Trung bình</option>
               <option value="high">Cao</option>
             </select>
           </label>
-          <label className="api-form__wide">Mô tả tình trạng<textarea name="description" placeholder="Mô tả lỗi hoặc nhu cầu bảo trì" /></label>
-          <label className="api-form__wide">Liên kết hình ảnh<input name="imgUrl" type="url" /></label>
+          <label className="api-form__wide"><FieldTitle optional>Mô tả tình trạng</FieldTitle><textarea name="description" placeholder="Mô tả lỗi hoặc nhu cầu bảo trì" /></label>
+          <label className="api-form__wide"><FieldTitle optional>Liên kết hình ảnh</FieldTitle><input name="imgUrl" type="url" /></label>
           <div className="api-form__actions">
             <button
               className="button button--primary"
@@ -398,16 +424,16 @@ export default function MaintenanceRequestsPage({ role }) {
       {editingTicket && (
         <form className="api-form" onSubmit={handleUpdate}>
           <h2>Cập nhật yêu cầu sửa chữa</h2>
-          <label>Mức độ ưu tiên
+          <label><FieldTitle optional>Mức độ ưu tiên</FieldTitle>
             <select defaultValue={editingTicket.priority} name="priority">
               <option value="low">Thấp</option>
               <option value="medium">Trung bình</option>
               <option value="high">Cao</option>
             </select>
           </label>
-          <label>Mã thiết bị<input disabled readOnly value={deviceById[editingTicket.deviceId]?.code ?? 'Đang tải thông tin thiết bị...'} /></label>
-          <label className="api-form__wide">Mô tả tình trạng<textarea defaultValue={editingTicket.description ?? ''} name="description" /></label>
-          <label className="api-form__wide">Liên kết hình ảnh<input defaultValue={editingTicket.imgUrl ?? ''} name="imgUrl" type="url" /></label>
+          <label><FieldTitle>Mã thiết bị</FieldTitle><input disabled readOnly value={deviceById[editingTicket.deviceId]?.code ?? 'Đang tải thông tin thiết bị...'} /></label>
+          <label className="api-form__wide"><FieldTitle optional>Mô tả tình trạng</FieldTitle><textarea defaultValue={editingTicket.description ?? ''} name="description" /></label>
+          <label className="api-form__wide"><FieldTitle optional>Liên kết hình ảnh</FieldTitle><input defaultValue={editingTicket.imgUrl ?? ''} name="imgUrl" type="url" /></label>
           <p className="page-description api-form__wide">Người gửi và thiết bị không được cập nhật bởi API này. Chỉ yêu cầu chưa xác nhận mới sửa được.</p>
           <div className="api-form__actions">
             <button className="button button--primary" disabled={submitting} type="submit">{submitting ? 'Đang lưu...' : 'Lưu thay đổi'}</button>
@@ -433,12 +459,58 @@ export default function MaintenanceRequestsPage({ role }) {
         </div>
       </form>
 
+      {detailsId !== null && (
+        <div className="reference-modal-backdrop" onClick={(event) => { if (event.target === event.currentTarget) closeTicketDetails() }} role="presentation">
+          <section aria-labelledby="maintenance-request-details-title" aria-modal="true" className="reference-modal" onClick={(event) => event.stopPropagation()} role="dialog">
+            <div className="reference-modal__header">
+              <h2 id="maintenance-request-details-title">Chi tiết yêu cầu sửa chữa</h2>
+              <button aria-label="Đóng cửa sổ" className="reference-modal__close" onClick={closeTicketDetails} type="button"><X size={18} /></button>
+            </div>
+            {detailsLoading && <p className="api-table-state">Đang tải thông tin...</p>}
+            {detailsError && (
+              <div className="reference-modal__error" role="status">
+                <span>Không thể tải thông tin chi tiết.</span>
+                <button className="button button--secondary" onClick={() => {
+                  setDetailsLoading(true)
+                  setDetailsError(null)
+                  setDetailsReloadKey((key) => key + 1)
+                }} type="button">Thử lại</button>
+              </div>
+            )}
+            {detailsData && (
+              <dl className="reference-detail-list">
+                {[
+                  ['Mã yêu cầu', detailsData.id],
+                  ['Người gửi', employeeById[detailsData.creatorId]?.user?.fullname || employeeById[detailsData.creatorId]?.user?.username || detailsData.creatorId],
+                  ['Mã thiết bị', deviceById[detailsData.deviceId]?.code || detailsData.deviceId],
+                  ['Mức ưu tiên', getLocalizedPriority(detailsData.priority)],
+                  ['Mô tả', detailsData.description],
+                  ['Ảnh', detailsData.imgUrl ? <a href={detailsData.imgUrl} key="ticket-image" rel="noreferrer" target="_blank">Xem ảnh</a> : '—'],
+                  ['Xác nhận', detailsData.isConfirmed ? 'Đã xác nhận' : 'Chờ xác nhận'],
+                  ['Giải quyết', detailsData.isResolved ? 'Đã giải quyết' : 'Chưa giải quyết'],
+                  ['Ngày tạo', formatDate(detailsData.createdAt)],
+                ].map(([label, value]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{value === null || value === undefined || value === '' ? '—' : value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            <div className="reference-modal__footer">
+              <button className="button button--secondary" onClick={closeTicketDetails} type="button">Đóng</button>
+            </div>
+          </section>
+        </div>
+      )}
+
       <ApiTable
-        actions={canConfirm || canCreate ? (ticket) => {
+        actions={(ticket) => {
           const canEdit = canCreate && Number(ticket.creatorId) === employeeId && !ticket.isConfirmed
           const canDelete = canEdit
           return (
             <div className="row-actions">
+              <button className="button button--secondary" onClick={() => openTicketDetails(ticket.id)} type="button"><Eye size={14} /> Chi tiết</button>
               {canEdit && <button className="button button--secondary" disabled={pendingTicketId !== null} onClick={() => { setShowForm(false); setEditingTicket(ticket) }} type="button">Sửa</button>}
               {canDelete && <button className="button button--secondary" disabled={pendingTicketId !== null} onClick={() => handleTicketAction(ticket, 'delete')} type="button">Xóa</button>}
               {canConfirm && !ticket.isConfirmed && (
@@ -453,7 +525,7 @@ export default function MaintenanceRequestsPage({ role }) {
               )}
             </div>
           )
-        } : null}
+        }}
         columns={columns}
         error={error}
         loading={loading}

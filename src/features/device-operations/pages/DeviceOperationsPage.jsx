@@ -1,0 +1,826 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  ArrowLeft, ArrowRight, Check, ChevronDown, Eye, ImagePlus, Pencil, Plus, RefreshCw, RotateCcw, Trash2, Upload, X,
+} from 'lucide-react'
+import FieldTitle from '../../../components/forms/FieldTitle.jsx'
+import { getEmployees } from '../../../services/api/employees.js'
+import {
+  getDeviceCategories,
+  getEquipment,
+  getEquipmentById,
+} from '../../../services/api/equipment.js'
+import {
+  assignmentRequestsApi,
+  confirmDeviceImageUpload,
+  deleteDeviceImage,
+  deviceDisposalsApi,
+  deviceEmployeeAssignmentsApi,
+  handoverRequestsApi,
+  requestDeviceImageUpload,
+  retrievalRequestsApi,
+  uploadDeviceImage,
+} from '../../../services/api/deviceOperations.js'
+import { equipmentStates } from '../../equipment/equipment.constants.js'
+import './DeviceOperationsPage.css'
+
+const PAGE_LIMIT = 20
+const STATUS_OPTIONS = [
+  { value: 'pending', label: 'Đang chờ' },
+  { value: 'approved', label: 'Đã duyệt' },
+  { value: 'rejected', label: 'Từ chối' },
+]
+const HANDOVER_TYPES = [
+  { value: 'assign', label: 'Cấp phát' },
+  { value: 'maintenance', label: 'Bảo trì' },
+  { value: 'retrieve', label: 'Thu hồi' },
+]
+const yesNoOptions = [
+  { value: 'false', label: 'Chưa' },
+  { value: 'true', label: 'Rồi' },
+]
+const deviceStateOptions = Object.entries(equipmentStates).map(([value, label]) => ({ value, label }))
+
+const resourceDefinitions = {
+  assignments: {
+    title: 'Cấp phát nhân viên',
+    description: 'Theo dõi thiết bị đang được giao cho nhân viên và ghi nhận hoàn trả.',
+    api: deviceEmployeeAssignmentsApi,
+    columns: [
+      ['id', 'Mã'],
+      ['device.code', 'Thiết bị'],
+      ['employeeId', 'Mã nhân viên'],
+      ['assignedAt', 'Ngày cấp'],
+      ['isReturned', 'Đã trả'],
+    ],
+    filters: [{ key: 'isReturned', label: 'Tình trạng trả', options: yesNoOptions }],
+    canCreate: (role) => ['admin', 'manager'].includes(role),
+    canEdit: () => false,
+    canDelete: () => false,
+    fields: (options) => [
+      { name: 'deviceId', label: 'Thiết bị', type: 'select', required: true, options: options.devices },
+      { name: 'employeeId', label: 'Nhân viên', type: 'select', required: true, options: options.employees },
+      { name: 'assignedAt', label: 'Thời điểm cấp', type: 'datetime-local' },
+    ],
+  },
+  assignmentRequests: {
+    title: 'Yêu cầu cấp thiết bị',
+    description: 'Tạo, cập nhật, hủy và duyệt yêu cầu cấp thiết bị.',
+    api: assignmentRequestsApi,
+    columns: [
+      ['id', 'Mã'],
+      ['creatorId', 'Người yêu cầu'],
+      ['category.name', 'Danh mục'],
+      ['reason', 'Lý do'],
+      ['status', 'Trạng thái'],
+    ],
+    filters: [{ key: 'status', label: 'Trạng thái', options: STATUS_OPTIONS }],
+    canCreate: (role) => role === 'equipment-user',
+    canEdit: (role) => role === 'equipment-user',
+    canDelete: (role) => role === 'equipment-user',
+    confirm: (id, status, record) => assignmentRequestsApi.confirm(id, {
+      categoryId: Number(record.categoryId ?? record.category?.id),
+      status,
+    }),
+    fields: (options) => [
+      { name: 'categoryId', label: 'Danh mục thiết bị', type: 'select', required: true, options: options.categories },
+      { name: 'reason', label: 'Lý do yêu cầu', type: 'textarea', required: true },
+      { name: 'require', label: 'Yêu cầu / mô tả thiết bị', type: 'textarea', required: true },
+    ],
+    editFields: (options) => [
+      { name: 'categoryId', label: 'Danh mục thiết bị', type: 'select', required: false, options: options.categories },
+      { name: 'reason', label: 'Lý do yêu cầu', type: 'textarea' },
+      { name: 'require', label: 'Yêu cầu / mô tả thiết bị', type: 'textarea' },
+      { name: 'status', label: 'Trạng thái', type: 'select', options: STATUS_OPTIONS },
+    ],
+  },
+  retrievalRequests: {
+    title: 'Yêu cầu thu hồi',
+    description: 'Quản lý yêu cầu thu hồi thiết bị, thời gian cần thu hồi và xác nhận xử lý.',
+    api: retrievalRequestsApi,
+    columns: [
+      ['id', 'Mã'],
+      ['device.code', 'Thiết bị'],
+      ['creatorId', 'Người yêu cầu'],
+      ['requireTime', 'Thời gian cần thu hồi'],
+      ['isConfirmed', 'Đã xác nhận'],
+    ],
+    filters: [{ key: 'isConfirmed', label: 'Đã xác nhận', options: yesNoOptions }],
+    canCreate: () => true,
+    canEdit: () => true,
+    canDelete: () => true,
+    confirm: (id) => retrievalRequestsApi.confirm(id),
+    fields: (options) => [
+      { name: 'deviceId', label: 'Thiết bị', type: 'select', required: true, options: options.devices },
+      { name: 'requiredTime', label: 'Thời gian cần thu hồi', type: 'datetime-local', required: true },
+    ],
+    editFields: () => [
+      { name: 'requiredTime', label: 'Thời gian cần thu hồi', type: 'datetime-local' },
+      { name: 'handoverId', label: 'Mã biên bản bàn giao (tùy chọn)', type: 'number', min: 1, optional: true },
+    ],
+  },
+  handovers: {
+    title: 'Biên bản bàn giao',
+    description: 'Tạo, cập nhật, hủy và xác nhận biên bản bàn giao thiết bị.',
+    api: handoverRequestsApi,
+    columns: [
+      ['id', 'Mã'],
+      ['device.code', 'Thiết bị'],
+      ['deliverId', 'Người giao'],
+      ['receiverId', 'Người nhận'],
+      ['type', 'Loại'],
+      ['isHandoverd', 'Đã bàn giao'],
+    ],
+    filters: [
+      { key: 'isHandoverd', label: 'Đã bàn giao', options: yesNoOptions },
+      { key: 'type', label: 'Loại biên bản', options: HANDOVER_TYPES },
+    ],
+    canCreate: () => true,
+    canEdit: () => true,
+    canDelete: () => true,
+    confirm: (id) => handoverRequestsApi.confirm(id),
+    fields: (options) => [
+      { name: 'deviceId', label: 'Thiết bị', type: 'select', required: true, options: options.devices },
+      { name: 'deliverId', label: 'Mã nhân viên giao', type: 'select', required: true, options: options.employees },
+      { name: 'receiverId', label: 'Mã nhân viên nhận', type: 'select', required: true, options: options.employees },
+      { name: 'type', label: 'Loại biên bản', type: 'select', required: true, options: HANDOVER_TYPES },
+      { name: 'taskId', label: 'Mã task (tùy chọn)', type: 'number', min: 1, optional: true },
+    ],
+    editFields: (options) => [
+      { name: 'deliverId', label: 'Mã nhân viên giao', type: 'select', optional: true, options: options.employees },
+      { name: 'receiverId', label: 'Mã nhân viên nhận', type: 'select', optional: true, options: options.employees },
+      { name: 'type', label: 'Loại biên bản', type: 'select', optional: true, options: HANDOVER_TYPES },
+      { name: 'handoveredAt', label: 'Thời điểm bàn giao', type: 'datetime-local' },
+    ],
+  },
+  disposals: {
+    title: 'Hồ sơ thanh lý',
+    description: 'Tra cứu hồ sơ thanh lý và tạo hồ sơ mới cho thiết bị.',
+    api: deviceDisposalsApi,
+    columns: [
+      ['id', 'Mã'],
+      ['deviceCode', 'Thiết bị'],
+      ['disposalDate', 'Ngày thanh lý'],
+      ['disposalValue', 'Giá trị'],
+      ['reason', 'Lý do'],
+    ],
+    filters: [],
+    canCreate: (role) => ['admin', 'manager'].includes(role),
+    canEdit: () => false,
+    canDelete: () => false,
+    fields: (options) => [
+      { name: 'deviceId', label: 'Thiết bị', type: 'select', required: true, options: options.devices },
+      { name: 'disposalDate', label: 'Ngày thanh lý', type: 'date', required: true },
+      { name: 'disposalValue', label: 'Giá trị thanh lý', type: 'number', min: 0, step: '0.01', required: true, valueAsString: true },
+      { name: 'reason', label: 'Lý do', type: 'textarea' },
+    ],
+  },
+}
+
+function getInitialFieldValue(record, field) {
+  if (!record) return ''
+  if (field.name === 'categoryId') return record.categoryId ?? record.category?.id ?? ''
+  if (field.name === 'requiredTime') return record.requiredTime ?? record.requireTime ?? ''
+  return record[field.name] ?? ''
+}
+
+function getNestedValue(record, path) {
+  return path.split('.').reduce((value, key) => value?.[key], record)
+}
+
+function formatValue(value) {
+  if (value === undefined || value === null || value === '') return '—'
+  if (typeof value === 'boolean') return value ? 'Có' : 'Không'
+  if (typeof value === 'object') return JSON.stringify(value)
+  return String(value)
+}
+
+function inputDateTime(value) {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
+  return local.toISOString().slice(0, 16)
+}
+
+function buildQuery(page, filterKey, filterValue, showAllAssignments) {
+  const params = new URLSearchParams({ page: String(page), limit: String(PAGE_LIMIT) })
+  if (filterKey && filterValue !== '') params.set(filterKey, filterValue)
+  if (showAllAssignments) params.set('me', 'false')
+  return `?${params.toString()}`
+}
+
+function getRoleId(role) {
+  return typeof role === 'string' ? role : role?.id
+}
+
+async function fetchAllPages(fetchPage, label) {
+  const results = []
+  let page = 1
+  let total = 0
+  do {
+    const response = await fetchPage(`?page=${page}&limit=100`)
+    if (!Array.isArray(response?.items) || !Number.isFinite(Number(response.total))) {
+      throw new Error(`Dữ liệu ${label} trả về không đúng định dạng.`)
+    }
+    results.push(...response.items)
+    total = Number(response.total)
+    if (results.length >= total) break
+    if (!response.items.length) throw new Error(`Không thể tải đủ danh sách ${label}.`)
+    page += 1
+  } while (results.length < total)
+  return results
+}
+
+function buildOptions(referenceData) {
+  return {
+    devices: referenceData.devices.map((item) => ({ value: item.id, label: `${item.code ?? `#${item.id}`} — ${item.model ?? item.name ?? 'Thiết bị'}` })),
+    employees: referenceData.employees.map((item) => {
+      const user = item.user ?? item
+      return {
+        value: item.id ?? item.employeeId,
+        label: `${user.fullName ?? user.name ?? user.email ?? `Nhân viên #${item.id ?? item.employeeId}`}`,
+      }
+    }),
+    categories: referenceData.categories.map((item) => ({ value: item.id, label: `${item.name ?? item.code ?? `Danh mục #${item.id}`}` })),
+  }
+}
+
+function getFormFields(resource, options, mode) {
+  const createFields = resource.fields(options)
+  if (mode === 'edit' && resource.editFields) return resource.editFields(options)
+  return createFields.filter((field) => {
+    if (mode !== 'edit') return true
+    return !['deviceId', 'employeeId', 'taskId'].includes(field.name)
+  })
+}
+
+function buildPayload(formData, fields) {
+  const payload = {}
+  fields.forEach((field) => {
+    let value = formData.get(field.name)
+    if (value === '' || value === null) return
+    if (field.type === 'number' && !field.valueAsString) value = Number(value)
+    if (field.type === 'datetime-local') value = new Date(value).toISOString()
+    payload[field.name] = value
+  })
+  return payload
+}
+
+export default function DeviceOperationsPage({ role }) {
+  const roleId = getRoleId(role)
+  const isManager = ['admin', 'manager'].includes(roleId)
+  const visibleSections = useMemo(() => Object.entries(resourceDefinitions)
+    .filter(([key]) => key !== 'disposals' || isManager), [isManager])
+  const canManageImages = isManager
+  const availableSections = useMemo(() => [
+    ...visibleSections.map(([key]) => key),
+    ...(canManageImages ? ['images'] : []),
+  ], [canManageImages, visibleSections])
+  const [activeSection, setActiveSection] = useState('assignments')
+  const [page, setPage] = useState(1)
+  const [filterValues, setFilterValues] = useState({})
+  const [records, setRecords] = useState([])
+  const [total, setTotal] = useState(0)
+  const [loadedListQuery, setLoadedListQuery] = useState('')
+  const [listError, setListError] = useState(null)
+  const [reloadKey, setReloadKey] = useState(0)
+  const [referenceData, setReferenceData] = useState({ devices: [], employees: [], categories: [] })
+  const [referenceLoading, setReferenceLoading] = useState(true)
+  const [referenceErrors, setReferenceErrors] = useState([])
+  const [modal, setModal] = useState(null)
+  const [detailLoading, setDetailLoading] = useState(false)
+  const [detailError, setDetailError] = useState(null)
+  const [submitting, setSubmitting] = useState(false)
+  const [actionError, setActionError] = useState(null)
+  const [imageDeviceId, setImageDeviceId] = useState('')
+  const [imageDevice, setImageDevice] = useState(null)
+  const [imageLoading, setImageLoading] = useState(false)
+  const [imageError, setImageError] = useState(null)
+  const [imageBusy, setImageBusy] = useState(false)
+  const [imageMessage, setImageMessage] = useState(null)
+  const [pendingImage, setPendingImage] = useState(null)
+
+  const currentResource = resourceDefinitions[activeSection]
+  const options = useMemo(() => buildOptions(referenceData), [referenceData])
+  const activeFilters = filterValues[activeSection] ?? { key: '', value: '' }
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_LIMIT))
+  const listQuery = buildQuery(page, activeFilters.key, activeFilters.value, activeSection === 'assignments' && isManager)
+  const listRequestKey = `${activeSection}${listQuery}:${reloadKey}`
+  const listLoading = Boolean(currentResource) && loadedListQuery !== listRequestKey
+  const refresh = useCallback(() => setReloadKey((value) => value + 1), [])
+
+  useEffect(() => {
+    if (!availableSections.includes(activeSection)) {
+      setActiveSection(availableSections[0] ?? '')
+      setPage(1)
+      setModal(null)
+    }
+  }, [activeSection, availableSections])
+
+  useEffect(() => {
+    let active = true
+    Promise.allSettled([
+      fetchAllPages(getEquipment, 'thiết bị'),
+      fetchAllPages(getEmployees, 'nhân viên'),
+      fetchAllPages(getDeviceCategories, 'danh mục thiết bị'),
+    ]).then((results) => {
+      if (!active) return
+      const labels = ['thiết bị', 'nhân viên', 'danh mục']
+      const loaded = { devices: [], employees: [], categories: [] }
+      const errors = []
+      results.forEach((result, index) => {
+        const key = ['devices', 'employees', 'categories'][index]
+        if (result.status === 'fulfilled') loaded[key] = result.value
+        else errors.push(`${labels[index]}: ${result.reason?.message ?? 'Không thể tải dữ liệu.'}`)
+      })
+      setReferenceData(loaded)
+      setReferenceErrors(errors)
+    }).finally(() => active && setReferenceLoading(false))
+    return () => { active = false }
+  }, [])
+
+  useEffect(() => {
+    if (!currentResource) return undefined
+    let active = true
+    currentResource.api.list(listQuery)
+      .then((response) => {
+        if (!active) return
+        if (Array.isArray(response)) {
+          setRecords(response)
+          setTotal(response.length)
+          return
+        }
+        if (!Array.isArray(response?.items) || !Number.isFinite(Number(response.total))) {
+          throw new Error('Dữ liệu danh sách trả về không đúng định dạng (thiếu items hoặc total).')
+        }
+        setRecords(response.items)
+        setTotal(Number(response.total))
+      })
+      .catch((error) => active && setListError({ key: listRequestKey, error }))
+      .finally(() => active && setLoadedListQuery(listRequestKey))
+    return () => { active = false }
+  }, [currentResource, listQuery, listRequestKey, reloadKey])
+
+  function chooseSection(section) {
+    setActiveSection(section)
+    setPage(1)
+    setModal(null)
+    setActionError(null)
+  }
+
+  function updateFilter(key, value) {
+    setFilterValues((current) => ({ ...current, [activeSection]: { key, value } }))
+    setPage(1)
+  }
+
+  async function openDetail(record) {
+    setModal({ mode: 'detail', record })
+    setDetailError(null)
+    setDetailLoading(true)
+    try {
+      const detail = await currentResource.api.detail(record.id)
+      setModal({ mode: 'detail', record: detail })
+    } catch (error) {
+      setDetailError(error)
+    } finally {
+      setDetailLoading(false)
+    }
+  }
+
+  async function runAction(action, id, payload, successMessage) {
+    setActionError(null)
+    try {
+      await action(id, payload)
+      setModal(null)
+      refresh()
+    } catch (error) {
+      setActionError(error?.message ?? successMessage ?? 'Thao tác không thành công.')
+    }
+  }
+
+  async function handleFormSubmit(event) {
+    event.preventDefault()
+    const fields = getFormFields(currentResource, options, modal.mode)
+    const payload = buildPayload(new FormData(event.currentTarget), fields)
+    setSubmitting(true)
+    setActionError(null)
+    try {
+      if (modal.mode === 'edit') await currentResource.api.update(modal.record.id, payload)
+      else await currentResource.api.create(payload)
+      setModal(null)
+      refresh()
+    } catch (error) {
+      setActionError(error?.message ?? 'Không thể lưu dữ liệu.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function handleDelete(record) {
+    if (!window.confirm(`Bạn có chắc muốn hủy/xóa bản ghi #${record.id}?`)) return
+    await runAction(currentResource.api.remove, record.id, undefined, 'Đã xóa bản ghi.')
+  }
+
+  async function handleConfirm(record, status) {
+    const confirmAction = currentResource.confirm
+    if (!confirmAction) return
+    if (!window.confirm(`Xác nhận thao tác với bản ghi #${record.id}?`)) return
+    setActionError(null)
+    try {
+      await confirmAction(record.id, status, record)
+      setModal(null)
+      refresh()
+    } catch (error) {
+      setActionError(error?.message ?? 'Không thể xác nhận bản ghi.')
+    }
+  }
+
+  function openReturnForm(record) {
+    setActionError(null)
+    setModal({
+      mode: 'return',
+      record,
+      fields: [
+        { name: 'returnedAt', label: 'Thời điểm nhận trả', type: 'datetime-local', required: true },
+        { name: 'newState', label: 'Trạng thái thiết bị sau khi trả', type: 'select', options: [{ value: '', label: 'Không đổi trạng thái' }, ...deviceStateOptions] },
+      ],
+    })
+  }
+
+  async function handleReturnSubmit(event) {
+    event.preventDefault()
+    const formData = new FormData(event.currentTarget)
+    const payload = { returnedAt: new Date(formData.get('returnedAt')).toISOString() }
+    const newState = formData.get('newState')
+    if (newState) payload.newState = newState
+    setSubmitting(true)
+    setActionError(null)
+    try {
+      await deviceEmployeeAssignmentsApi.returnDevice(modal.record.id, payload)
+      setModal(null)
+      refresh()
+    } catch (error) {
+      setActionError(error?.message ?? 'Không thể ghi nhận hoàn trả.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function loadImageDevice() {
+    if (!imageDeviceId) {
+      setImageError('Vui lòng chọn thiết bị trước.')
+      return
+    }
+    setImageLoading(true)
+    setImageError(null)
+    try {
+      const result = await getEquipmentById(imageDeviceId)
+      setImageDevice(result)
+    } catch (error) {
+      setImageError(error?.message ?? 'Không thể tải thông tin thiết bị.')
+    } finally {
+      setImageLoading(false)
+    }
+  }
+
+  async function handleImageUpload(event) {
+    event.preventDefault()
+    const file = new FormData(event.currentTarget).get('imageFile')
+    if (!imageDeviceId || !(file instanceof File) || !file.size) {
+      setImageError('Hãy chọn thiết bị và một ảnh hợp lệ.')
+      return
+    }
+    if (!file.type.startsWith('image/')) {
+      setImageError('Chỉ chấp nhận tệp hình ảnh.')
+      return
+    }
+    setImageBusy(true)
+    setImageError(null)
+    setImageMessage(null)
+    try {
+      const ticket = await requestDeviceImageUpload(imageDeviceId, {
+        fileName: file.name,
+        mimeType: file.type,
+        sizeBytes: file.size,
+      })
+      if (!ticket?.imageId) {
+        throw new Error('API upload-url không trả imageId nên không thể gọi endpoint confirm. Không tải ảnh lên để tránh ảnh bị bỏ dở.')
+      }
+      if (ticket.maxBytes && file.size > Number(ticket.maxBytes)) {
+        throw new Error(`Ảnh vượt quá giới hạn ${Math.round(Number(ticket.maxBytes) / 1024 / 1024)} MB của URL tải lên.`)
+      }
+      await uploadDeviceImage(ticket, file)
+      setPendingImage({ deviceId: imageDeviceId, imageId: ticket.imageId })
+      await confirmDeviceImageUpload(imageDeviceId, ticket.imageId)
+      setPendingImage(null)
+      setImageMessage('Ảnh đã tải lên và được xác nhận.')
+      event.currentTarget.reset()
+      await loadImageDevice()
+    } catch (error) {
+      setImageError(error?.message ?? 'Không thể tải ảnh lên.')
+    } finally {
+      setImageBusy(false)
+    }
+  }
+
+  async function confirmPendingImage() {
+    if (!pendingImage) return
+    setImageBusy(true)
+    setImageError(null)
+    try {
+      await confirmDeviceImageUpload(pendingImage.deviceId, pendingImage.imageId)
+      setPendingImage(null)
+      setImageMessage('Ảnh đã được xác nhận.')
+      await loadImageDevice()
+    } catch (error) {
+      setImageError(error?.message ?? 'Không thể xác nhận ảnh.')
+    } finally {
+      setImageBusy(false)
+    }
+  }
+
+  async function removeImage(imageId) {
+    if (!window.confirm(`Gỡ ảnh #${imageId} khỏi thiết bị?`)) return
+    setImageBusy(true)
+    setImageError(null)
+    try {
+      await deleteDeviceImage(imageDeviceId, imageId)
+      setImageMessage('Đã gỡ ảnh khỏi thiết bị.')
+      await loadImageDevice()
+    } catch (error) {
+      setImageError(error?.message ?? 'Không thể gỡ ảnh.')
+    } finally {
+      setImageBusy(false)
+    }
+  }
+
+  const canCreate = currentResource?.canCreate(roleId) ?? false
+  const canUpdate = currentResource?.canEdit(roleId) ?? false
+  const canDelete = currentResource?.canDelete(roleId) ?? false
+  const visibleListError = listError?.key === listRequestKey ? listError.error : null
+  const activeFields = modal && ['create', 'edit'].includes(modal.mode)
+    ? getFormFields(currentResource, options, modal.mode)
+    : modal?.mode === 'return' ? modal.fields : []
+
+  return (
+    <section className="device-operations-page">
+      <header className="device-operations__heading">
+        <div>
+          <p className="eyebrow">{role?.label ?? 'Quản lý thiết bị'}</p>
+          <h1>Vận hành thiết bị</h1>
+          <p className="page-description">Quản lý cấp phát, thu hồi, bàn giao, thanh lý và hình ảnh thiết bị qua API.</p>
+        </div>
+        <button className="button button--secondary" type="button" onClick={refresh} disabled={listLoading}>
+          <RefreshCw size={15} /> Làm mới
+        </button>
+      </header>
+
+      <nav className="device-operations__tabs" aria-label="Nhóm thao tác thiết bị">
+        {visibleSections.map(([key, resource]) => (
+          <button
+            className={activeSection === key ? 'is-active' : ''}
+            key={key}
+            type="button"
+            onClick={() => chooseSection(key)}
+          >
+            {resource.title}
+          </button>
+        ))}
+        {canManageImages && (
+          <button className={activeSection === 'images' ? 'is-active' : ''} type="button" onClick={() => chooseSection('images')}>
+            Hình ảnh
+          </button>
+        )}
+      </nav>
+
+      {activeSection === 'images' ? (
+        <section className="device-operations__panel">
+          {canManageImages && (
+            <>
+              <div className="device-operations__panel-heading">
+                <div><h2>Ảnh thiết bị</h2><p>Xin URL tải lên, PUT trực tiếp lên kho lưu trữ, xác nhận hoặc gỡ ảnh.</p></div>
+              </div>
+              <div className="device-operations__image-toolbar">
+                <label className="device-operations__field">
+                    <FieldTitle required>Thiết bị</FieldTitle>
+                  <select value={imageDeviceId} onChange={(event) => {
+                    setImageDeviceId(event.target.value)
+                    setImageDevice(null)
+                    setImageError(null)
+                  }}>
+                    <option value="">Chọn thiết bị</option>
+                    {options.devices.map((device) => <option key={device.value} value={device.value}>{device.label}</option>)}
+                  </select>
+                </label>
+                <button className="button button--secondary" type="button" onClick={loadImageDevice} disabled={!imageDeviceId || imageLoading}>
+                  <Eye size={15} /> Tải danh sách ảnh
+                </button>
+              </div>
+              {referenceLoading && <p className="device-operations__hint">Đang tải danh sách thiết bị…</p>}
+              {referenceErrors.map((error) => <p className="device-operations__error" key={error}>{error}</p>)}
+              <form className="device-operations__upload" onSubmit={handleImageUpload}>
+                <label className="device-operations__field">
+                  <FieldTitle required>Chọn ảnh</FieldTitle>
+                  <input type="file" name="imageFile" accept="image/*" required disabled={!imageDeviceId || imageBusy} />
+                </label>
+                <button className="button button--primary" type="submit" disabled={!imageDeviceId || imageBusy}>
+                  <Upload size={15} /> {imageBusy ? 'Đang xử lý…' : 'Tải ảnh lên'}
+                </button>
+              </form>
+              {pendingImage && (
+                <div className="device-operations__notice">
+                  Tệp đã tải lên nhưng chưa xác nhận. Mã ảnh: {pendingImage.imageId}
+                  <button className="button button--secondary" type="button" onClick={confirmPendingImage} disabled={imageBusy}>Thử xác nhận lại</button>
+                </div>
+              )}
+              {imageError && <p className="device-operations__error" role="alert">{imageError}</p>}
+              {imageMessage && <p className="device-operations__success" role="status">{imageMessage}</p>}
+              {imageLoading && <p className="device-operations__hint">Đang tải ảnh…</p>}
+              {imageDevice && (
+                <div className="device-operations__image-grid">
+                  {(imageDevice.images ?? []).length ? imageDevice.images.map((image) => (
+                    <article className="device-operations__image-card" key={image.id}>
+                      {image.url ? <img src={image.url} alt={image.fileName ?? `Ảnh thiết bị ${image.id}`} /> : <span className="device-operations__image-placeholder"><ImagePlus size={22} /></span>}
+                      <div><strong>{image.fileName ?? `Ảnh #${image.id}`}</strong><small>{image.mimeType ?? 'Loại tệp không xác định'}</small></div>
+                      <button className="device-operations__icon-button is-danger" type="button" aria-label={`Gỡ ảnh ${image.id}`} onClick={() => removeImage(image.id)} disabled={imageBusy}>
+                        <Trash2 size={16} />
+                      </button>
+                    </article>
+                  )) : <p className="device-operations__empty">Thiết bị này chưa có ảnh.</p>}
+                </div>
+              )}
+            </>
+          )}
+        </section>
+      ) : (
+        <section className="device-operations__panel">
+          <div className="device-operations__panel-heading">
+            <div><h2>{currentResource.title}</h2><p>{currentResource.description}</p></div>
+            {canCreate && (
+              <button className="button button--primary" type="button" onClick={() => {
+                setActionError(null)
+                setModal({ mode: 'create' })
+              }}>
+                <Plus size={16} /> Tạo mới
+              </button>
+            )}
+          </div>
+
+          <div className="device-operations__toolbar">
+            {currentResource.filters.map((filter) => (
+              <label className="device-operations__field device-operations__filter" key={filter.key}>
+                <FieldTitle optional>{filter.label}</FieldTitle>
+                <span className="device-operations__select-wrap">
+                  <select
+                    value={activeFilters.key === filter.key ? activeFilters.value : ''}
+                    onChange={(event) => updateFilter(filter.key, event.target.value)}
+                  >
+                    <option value="">Tất cả</option>
+                    {filter.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                  </select>
+                  <ChevronDown size={14} />
+                </span>
+              </label>
+            ))}
+            {activeFilters.value && <button className="device-operations__clear-filter" type="button" onClick={() => updateFilter('', '')}>Xóa lọc</button>}
+          </div>
+
+          {visibleListError && <div className="device-operations__error-box" role="alert">
+            <span>{visibleListError.message ?? 'Không thể tải danh sách từ API.'}</span>
+            <button type="button" onClick={refresh}>Thử lại</button>
+          </div>}
+          {actionError && <div className="device-operations__error-box" role="alert">{actionError}</div>}
+          {referenceErrors.length > 0 && canCreate && <div className="device-operations__notice">
+            Một số danh sách chọn không tải được; các thao tác cần dữ liệu đó có thể chưa dùng được.
+            {referenceErrors.map((error) => <span key={error}>{error}</span>)}
+          </div>}
+
+          <div className="device-operations__table-wrap">
+            <table className="device-operations__table">
+              <thead><tr>
+                {currentResource.columns.map(([, label]) => <th key={label}>{label}</th>)}
+                <th className="device-operations__actions-heading">Thao tác</th>
+              </tr></thead>
+              <tbody>
+                {listLoading && <tr><td className="device-operations__empty" colSpan={currentResource.columns.length + 1}>Đang tải dữ liệu API…</td></tr>}
+                {!listLoading && !visibleListError && records.length === 0 && <tr><td className="device-operations__empty" colSpan={currentResource.columns.length + 1}>Không có bản ghi nào.</td></tr>}
+                {!listLoading && !visibleListError && records.map((record) => (
+                  <tr key={record.id}>
+                    {currentResource.columns.map(([path, label]) => <td key={label}>{formatValue(getNestedValue(record, path))}</td>)}
+                    <td className="device-operations__actions">
+                      <button type="button" title="Chi tiết" aria-label={`Chi tiết #${record.id}`} onClick={() => openDetail(record)}><Eye size={15} /></button>
+                      {activeSection === 'assignments' && isManager && !record.isReturned && (
+                        <button type="button" title="Ghi nhận trả" aria-label={`Ghi nhận trả #${record.id}`} onClick={() => openReturnForm(record)}><RotateCcw size={15} /></button>
+                      )}
+                      {canUpdate && <button type="button" title="Cập nhật" aria-label={`Cập nhật #${record.id}`} onClick={() => openDetail(record)}><Pencil size={15} /></button>}
+                      {currentResource.confirm && activeSection === 'assignmentRequests' && isManager && record.status === 'pending' && (
+                        <>
+                          <button type="button" title="Duyệt" aria-label={`Duyệt #${record.id}`} onClick={() => handleConfirm(record, 'approved')}><Check size={15} /></button>
+                          <button className="is-danger" type="button" title="Từ chối" aria-label={`Từ chối #${record.id}`} onClick={() => handleConfirm(record, 'rejected')}><X size={15} /></button>
+                        </>
+                      )}
+                      {currentResource.confirm && activeSection !== 'assignmentRequests' && !record.isConfirmed && !record.isHandoverd && (
+                        <button type="button" title="Xác nhận" aria-label={`Xác nhận #${record.id}`} onClick={() => handleConfirm(record)}><Check size={15} /></button>
+                      )}
+                      {canDelete && <button className="is-danger" type="button" title="Hủy" aria-label={`Hủy #${record.id}`} onClick={() => handleDelete(record)}><Trash2 size={15} /></button>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <footer className="device-operations__pagination">
+            <span>{total ? `Hiển thị ${(page - 1) * PAGE_LIMIT + 1}–${Math.min(page * PAGE_LIMIT, total)} trên ${total}` : '0 bản ghi'}</span>
+            <div>
+              <button className="button button--secondary" type="button" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page <= 1 || listLoading}><ArrowLeft size={14} /> Trước</button>
+              <span>Trang {page} / {pageCount}</span>
+              <button className="button button--secondary" type="button" onClick={() => setPage((value) => Math.min(pageCount, value + 1))} disabled={page >= pageCount || listLoading}>Sau <ArrowRight size={14} /></button>
+            </div>
+          </footer>
+        </section>
+      )}
+
+      {modal && (
+        <div className="device-operations__backdrop" role="presentation" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setModal(null)
+        }}>
+          <section className="device-operations__dialog" role="dialog" aria-modal="true" aria-labelledby="device-operation-dialog-title">
+            <header>
+              <div>
+                <p className="eyebrow">{modal.mode === 'detail' ? 'CHI TIẾT BẢN GHI' : modal.mode === 'edit' ? 'CẬP NHẬT' : modal.mode === 'return' ? 'HOÀN TRẢ THIẾT BỊ' : 'TẠO MỚI'}</p>
+                <h2 id="device-operation-dialog-title">{modal.mode === 'return' ? `Ghi nhận trả #${modal.record.id}` : modal.mode === 'detail' || modal.mode === 'edit' ? `${currentResource.title} #${modal.record.id}` : currentResource.title}</h2>
+              </div>
+              <button className="device-operations__icon-button" type="button" aria-label="Đóng" onClick={() => setModal(null)}><X size={18} /></button>
+            </header>
+            {detailLoading && <p className="device-operations__hint">Đang tải chi tiết…</p>}
+            {detailError && <p className="device-operations__error" role="alert">{detailError.message}</p>}
+            {modal.mode === 'detail' && !detailLoading && (
+              <>
+                <dl className="device-operations__details">
+                  {Object.entries(modal.record).map(([key, value]) => (
+                    <div key={key}><dt>{key}</dt><dd>{formatValue(value)}</dd></div>
+                  ))}
+                </dl>
+                <div className="device-operations__dialog-actions">
+                  {canUpdate && <button className="button button--secondary" type="button" onClick={() => {
+                    setActionError(null)
+                    setModal({ ...modal, mode: 'edit' })
+                  }}><Pencil size={15} /> Cập nhật</button>}
+                  {currentResource.confirm && activeSection !== 'assignmentRequests' && !modal.record.isConfirmed && !modal.record.isHandoverd && (
+                    <button className="button button--primary" type="button" onClick={() => handleConfirm(modal.record)}><Check size={15} /> Xác nhận</button>
+                  )}
+                  {currentResource.confirm && activeSection === 'assignmentRequests' && isManager && modal.record.status === 'pending' && (
+                    <>
+                      <button className="button button--primary" type="button" onClick={() => handleConfirm(modal.record, 'approved')}><Check size={15} /> Duyệt</button>
+                      <button className="button button--secondary" type="button" onClick={() => handleConfirm(modal.record, 'rejected')}>Từ chối</button>
+                    </>
+                  )}
+                </div>
+              </>
+            )}
+            {['create', 'edit', 'return'].includes(modal.mode) && (
+              <form className="device-operations__form" onSubmit={modal.mode === 'return' ? handleReturnSubmit : handleFormSubmit}>
+                <div className="device-operations__form-grid">
+                  {activeFields.map((field) => {
+                    const value = getInitialFieldValue(modal.record, field)
+                    const inputValue = field.type === 'datetime-local' ? inputDateTime(value) : value ?? ''
+                    return (
+                      <label className={`device-operations__field ${field.type === 'textarea' ? 'is-wide' : ''}`} key={field.name}>
+                        <FieldTitle required={field.required} optional={field.optional || !field.required}>{field.label}</FieldTitle>
+                        {field.type === 'select' ? (
+                          <select name={field.name} defaultValue={inputValue} required={field.required}>
+                            {!field.required && <option value="">Không chọn</option>}
+                            {(field.options ?? []).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                          </select>
+                        ) : field.type === 'textarea' ? (
+                          <textarea name={field.name} defaultValue={inputValue} required={field.required} rows={3} />
+                        ) : (
+                          <input
+                            name={field.name}
+                            type={field.type}
+                            defaultValue={inputValue}
+                            min={field.min}
+                            step={field.step}
+                            required={field.required}
+                          />
+                        )}
+                      </label>
+                    )
+                  })}
+                </div>
+                {actionError && <p className="device-operations__error" role="alert">{actionError}</p>}
+                <footer className="device-operations__dialog-actions">
+                  <button className="button button--secondary" type="button" onClick={() => setModal(null)}>Đóng</button>
+                  <button className="button button--primary" type="submit" disabled={submitting || (referenceLoading && modal.mode === 'create')}>
+                    {submitting ? 'Đang lưu…' : modal.mode === 'edit' ? 'Lưu thay đổi' : modal.mode === 'return' ? 'Ghi nhận trả' : 'Tạo bản ghi'}
+                  </button>
+                </footer>
+              </form>
+            )}
+            {actionError && modal.mode === 'detail' && <p className="device-operations__error" role="alert">{actionError}</p>}
+          </section>
+        </div>
+      )}
+    </section>
+  )
+}

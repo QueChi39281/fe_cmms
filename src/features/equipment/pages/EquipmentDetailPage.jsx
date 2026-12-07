@@ -14,15 +14,7 @@ import {
 } from '../../../services/api/equipment.js'
 import { notifyRequestError, notifyToast } from '../../../services/feedback/toast.js'
 import { equipmentStates, stateTransitions } from '../equipment.constants.js'
-
-function formatDate(value, includeTime = false) {
-  if (!value) return '—'
-  const parsed = new Date(value)
-  if (Number.isNaN(parsed.getTime())) return value
-  return new Intl.DateTimeFormat('vi-VN', includeTime
-    ? { dateStyle: 'medium', timeStyle: 'short' }
-    : { dateStyle: 'medium' }).format(parsed)
-}
+import { formatDate } from '../../../utils/formatters.js'
 
 function displayValue(value) {
   if (value === undefined || value === null || value === '') return '—'
@@ -337,15 +329,15 @@ export default function EquipmentDetailPage({ role }) {
           || currentEmployee?.user?.username
           || 'Chưa được giao'],
     ['Ngày cấp phát', currentEmployeeAssignment?.assignedAt
-      ? formatDate(currentEmployeeAssignment.assignedAt, true)
+      ? formatDate(currentEmployeeAssignment.assignedAt)
       : null],
     ['Ngày sản xuất', formatDate(device.manufactureDate)],
     ['Ngày mua', formatDate(device.purchaseDate)],
     ['Giá mua', device.purchasePrice ? `${new Intl.NumberFormat('vi-VN').format(Number(device.purchasePrice))} đ` : null],
     ['Nguyên giá', device.originalCost ? `${new Intl.NumberFormat('vi-VN').format(Number(device.originalCost))} đ` : null],
     ['Bảo trì gần nhất', formatDate(device.lastMaintenanceAt)],
-    ['Ngày tạo hồ sơ', formatDate(device.createdAt, true)],
-    ['Cập nhật lần cuối', formatDate(device.updatedAt, true)],
+    ['Ngày tạo hồ sơ', formatDate(device.createdAt)],
+    ['Cập nhật lần cuối', formatDate(device.updatedAt)],
   ]
   const historyRows = (history?.items ?? [])
     .slice()
@@ -375,7 +367,7 @@ export default function EquipmentDetailPage({ role }) {
       label: 'Thời điểm',
       sortable: true,
       sortValue: (entry) => new Date(entry.createdAt).getTime(),
-      render: (entry) => formatDate(entry.createdAt, true),
+      render: (entry) => formatDate(entry.createdAt),
     },
   ]
   const canAssignDevice = canManage

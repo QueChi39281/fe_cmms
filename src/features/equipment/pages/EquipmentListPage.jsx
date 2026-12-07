@@ -6,6 +6,7 @@ import { useApi } from '../../../hooks/useApi.js'
 import { changeEquipmentState, createDeviceCategory, createDeviceSource, createEquipment, deleteDeviceCategory, deleteDeviceSource, getDeviceCategories, getDeviceCategoryById, getDeviceEmployeeAssignments, getDeviceSourceById, getDeviceSources, getEquipment, getEquipmentById, updateDeviceCategory, updateDeviceSource } from '../../../services/api/equipment.js'
 import { notifyRequestError, notifyToast } from '../../../services/feedback/toast.js'
 import { equipmentStates, stateTransitions } from '../equipment.constants.js'
+import { formatDate } from '../../../utils/formatters.js'
 
 const initialFilters = {
   search: '',
@@ -17,12 +18,6 @@ const initialFilters = {
   below: '',
   from: '',
   to: '',
-}
-
-function formatDate(value) {
-  if (!value) return '—'
-  const parsed = new Date(value)
-  return Number.isNaN(parsed.getTime()) ? value : new Intl.DateTimeFormat('vi-VN').format(parsed)
 }
 
 async function getAllDeviceEmployeeAssignments(firstPage) {

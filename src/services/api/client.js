@@ -1,4 +1,5 @@
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api'
+export const getApiUrl = (path) => `${API_BASE_URL}${path}`
 
 function createApiError(message) {
   const error = new Error(message)
@@ -21,25 +22,83 @@ function getLocalizedError(status, message) {
   return 'Yêu cầu không thành công. Vui lòng thử lại.'
 }
 
-export async function apiRequest(path, options = {}) {
-  const token = localStorage.getItem('accessToken')
-  const headers = new Headers(options.headers)
-  headers.set('Accept', 'application/json')
-  if (options.body && !headers.has('Content-Type')) {
-    headers.set('Content-Type', 'application/json')
+let refreshPromise = null
+
+function clearAuthentication() {
+  localStorage.removeItem('accessToken')
+  localStorage.removeItem('refreshToken')
+  localStorage.removeItem('user')
+  window.dispatchEvent(new Event('cmms:unauthorized'))
+}
+
+async function refreshAccessToken() {
+  const refreshToken = localStorage.getItem('refreshToken')
+  if (!refreshToken) return null
+  if (!refreshPromise) {
+    refreshPromise = fetch(getApiUrl('/auth/refresh-token'), {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+    })
+      .then(async (response) => {
+        let result
+        try {
+          result = response.status === 204 ? null : await response.json()
+        } catch {
+          throw createApiError('Phản hồi làm mới phiên đăng nhập không đúng định dạng.')
+        }
+        if (!response.ok) {
+          throw createApiError(getLocalizedError(response.status, result?.data?.message ?? result?.message))
+        }
+        const data = result?.success === true && Object.hasOwn(result, 'data') ? result.data : result
+        if (typeof data?.accessToken !== 'string' || !data.accessToken) {
+          throw createApiError('Máy chủ không trả về access token mới.')
+        }
+        localStorage.setItem('accessToken', data.accessToken)
+        if (typeof data.refreshToken === 'string' && data.refreshToken) {
+          localStorage.setItem('refreshToken', data.refreshToken)
+        }
+        return data.accessToken
+      })
+      .catch((error) => {
+        if (error?.isApiError) throw error
+        throw createApiError('Không thể làm mới phiên đăng nhập. Vui lòng đăng nhập lại.')
+      })
+      .finally(() => {
+        refreshPromise = null
+      })
   }
-  if (token && !headers.has('Authorization')) {
-    headers.set('Authorization', `Bearer ${token}`)
+  return refreshPromise
+}
+
+export async function apiRequest(path, options = {}) {
+  async function sendRequest(token) {
+    const headers = new Headers(options.headers)
+    headers.set('Accept', 'application/json')
+    if (options.body && !headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json')
+    }
+    if (token) headers.set('Authorization', `Bearer ${token}`)
+
+    try {
+      return await fetch(getApiUrl(path), { ...options, headers })
+    } catch {
+      throw createApiError('Không thể kết nối đến máy chủ. Vui lòng kiểm tra kết nối và thử lại.')
+    }
   }
 
-  let response
-  try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
-      ...options,
-      headers,
-    })
-  } catch {
-    throw createApiError('Không thể kết nối đến máy chủ. Vui lòng kiểm tra kết nối và thử lại.')
+  const isAuthAction = ['/auth/login', '/auth/refresh-token', '/auth/change-password']
+    .includes(path.split('?')[0])
+  let token = localStorage.getItem('accessToken')
+  let response = await sendRequest(token)
+  if (response.status === 401 && token && !isAuthAction) {
+    try {
+      token = await refreshAccessToken()
+    } catch (refreshError) {
+      clearAuthentication()
+      throw refreshError
+    }
+    if (token) response = await sendRequest(token)
   }
 
   let result
@@ -50,14 +109,8 @@ export async function apiRequest(path, options = {}) {
   }
 
   if (!response.ok) {
-    if (response.status === 401) {
-      localStorage.removeItem('accessToken')
-      localStorage.removeItem('refreshToken')
-      localStorage.removeItem('user')
-      window.dispatchEvent(new Event('cmms:unauthorized'))
-    }
-
     const message = result?.data?.message ?? result?.message
+    if (response.status === 401 && !isAuthAction) clearAuthentication()
     throw createApiError(getLocalizedError(response.status, message))
   }
 

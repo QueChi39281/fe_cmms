@@ -4,8 +4,11 @@ import AppLayout from '../components/layout/AppLayout.jsx'
 import DashboardPage from '../features/dashboard/DashboardPage.jsx'
 import EquipmentListPage from '../features/equipment/pages/EquipmentListPage.jsx'
 import EquipmentDetailPage from '../features/equipment/pages/EquipmentDetailPage.jsx'
+import DeviceOperationsPage from '../features/device-operations/pages/DeviceOperationsPage.jsx'
 import InventoryPage from '../features/inventory/pages/InventoryPage.jsx'
 import MaintenanceRequestsPage from '../features/requests/pages/MaintenanceRequestsPage.jsx'
+import AiKnowledgePage from '../features/ai/pages/AiKnowledgePage.jsx'
+import WorkforcePage from '../features/workforce/pages/WorkforcePage.jsx'
 import WorkOrdersPage from '../features/work-orders/pages/WorkOrdersPage.jsx'
 import WorkOrderDetailPage from '../features/work-orders/pages/WorkOrderDetailPage.jsx'
 import UsersPage from '../features/users/pages/UsersPage.jsx'
@@ -24,9 +27,12 @@ const roleIdByCode = {
 
 const pageByPath = {
   equipment: EquipmentListPage,
+  'device-operations': DeviceOperationsPage,
   inventory: InventoryPage,
+  'ai-knowledge': AiKnowledgePage,
   requests: MaintenanceRequestsPage,
   'work-orders': WorkOrdersPage,
+  workforce: WorkforcePage,
   users: UsersPage,
   reports: ReportsPage,
   settings: SettingsPage,

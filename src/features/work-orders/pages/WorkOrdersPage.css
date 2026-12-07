@@ -1,4 +1,16 @@
 .task-filter-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.task-heading-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 9px; }
+.task-view-toggle { display: inline-flex; gap: 3px; padding: 3px; border: 1px solid #e3e8ef; border-radius: 9px; background: #fff; }
+.task-view-toggle .button { min-height: 31px; gap: 6px; padding: 0 9px; font-size: 10px; }
+.task-table__title { padding: 0; border: 0; color: #355fae; background: transparent; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.task-table__title:hover { color: #244b95; text-decoration: underline; }
+.task-table__stage--todo { color: #9a6b1f; background: #fff3dc; }
+.task-table__stage--in_progress { color: #9a6b1f; background: #fff3dc; }
+.task-table__stage--done { color: #327452; background: #e8f6ee; }
+.task-table__stage--pass { color: #536fc0; background: #eef2ff; }
+.task-table__stage--cancelled, .task-table__stage--fail { color: #a64e4e; background: #ffeded; }
+.task-table__actions { display: flex; flex-wrap: wrap; gap: 5px; min-width: 150px; }
+.task-table__actions .button { min-height: 28px; padding: 0 8px; font-size: 9px; }
 .task-create-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .task-required-mark { color: #d33b3b; font-size: 13px; line-height: 1; }
 .task-schedule-note { align-self: center; margin: 0; font-size: 9px; }
@@ -77,6 +89,7 @@
   .task-create-form h2, .task-create-form .api-form__wide, .task-create-form .api-form__actions { grid-column: auto; }
 }
 @media (max-width: 600px) {
+  .task-heading-actions { justify-content: flex-start; }
   .task-detail-backdrop { padding: 12px; }
   .task-detail-modal { padding: 16px; }
   .task-detail-grid { grid-template-columns: 1fr; }

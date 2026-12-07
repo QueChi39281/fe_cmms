@@ -36,7 +36,10 @@ export default function ApiTable({ columns, rows, loading, error, onRetry, actio
           <thead>
             <tr>
               {columns.map((column) => (
-                <th className={column.sticky ? 'api-table__sticky-column' : undefined} key={column.key}>
+                <th className={[
+                  column.sticky && 'api-table__sticky-column',
+                  column.compact && 'api-table__compact-column',
+                ].filter(Boolean).join(' ') || undefined} key={column.key}>
                   {column.sortable ? (
                     <button className="table-sort" onClick={() => toggleSort(column.key)} type="button">
                       {column.label}
@@ -65,7 +68,10 @@ export default function ApiTable({ columns, rows, loading, error, onRetry, actio
             ) : sortedRows.map((row, rowIndex) => (
               <tr key={row.id}>
                 {columns.map((column) => (
-                  <td className={column.sticky ? 'api-table__sticky-column' : undefined} key={column.key}>
+                  <td className={[
+                    column.sticky && 'api-table__sticky-column',
+                    column.compact && 'api-table__compact-column',
+                  ].filter(Boolean).join(' ') || undefined} key={column.key}>
                     {column.render ? column.render(row, rowIndex) : row[column.key] ?? '—'}
                   </td>
                 ))}

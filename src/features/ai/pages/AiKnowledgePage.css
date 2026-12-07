@@ -1,0 +1,81 @@
+.ai-knowledge-page { display: grid; gap: 16px; }
+.ai-knowledge-page .page-heading { align-items: flex-end; margin-bottom: 0; }
+.ai-knowledge-page .page-heading > .button { flex: 0 0 auto; }
+.ai-knowledge__upload-form { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; }
+.ai-knowledge__upload-form h2 { display: flex; align-items: center; gap: 8px; color: #354254; }
+.ai-knowledge__file-field { grid-column: span 2; }
+.ai-knowledge__file-field input { padding: 6px 8px; }
+.ai-knowledge__upload-note { align-self: center; margin: 0; color: #8390a0; font-size: 10px; line-height: 1.5; }
+.ai-knowledge__filters { grid-template-columns: minmax(150px, .7fr) minmax(180px, 1fr) auto; margin: 0; }
+.ai-knowledge__filters .filter-grid__actions { align-items: flex-end; }
+.ai-knowledge__notice { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 8px; font-size: 11px; }
+.ai-knowledge__notice--error { color: #a64343; background: #fff0ef; }
+.ai-knowledge__notice .button { margin-left: auto; }
+.ai-knowledge__documents { overflow: hidden; }
+.ai-knowledge__documents .panel__header, .ai-knowledge__detail .panel__header { padding-bottom: 12px; }
+.ai-knowledge__documents .panel__header h2, .ai-knowledge__detail .panel__header h2 { display: flex; align-items: center; gap: 7px; color: #354254; }
+.ai-knowledge__documents .panel__header p, .ai-knowledge__detail .panel__header p { margin-top: 4px; color: #8994a2; font-size: 10px; }
+.ai-knowledge__documents .api-table th, .ai-knowledge__documents .api-table td { min-width: 100px; padding: 11px 12px; }
+.ai-knowledge__documents .api-table th:first-child, .ai-knowledge__documents .api-table td:first-child { min-width: 145px; }
+.ai-knowledge__documents .api-table td strong { overflow-wrap: anywhere; }
+.ai-knowledge__row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.ai-knowledge__row-actions .button { min-height: 30px; gap: 5px; padding: 0 8px; font-size: 9px; }
+.ai-knowledge__icon-button { min-width: 32px; width: 32px; height: 32px; min-height: 32px; padding: 0; }
+.ai-knowledge__icon-button:disabled, .ai-knowledge__row-actions .button:disabled { cursor: wait; opacity: .55; }
+.ai-knowledge__danger-button { color: #a64343; }
+.ai-knowledge__danger-button:hover { border-color: #efc3c0; background: #fff5f4; }
+.ai-knowledge__table-state { height: 120px; color: #8994a2 !important; text-align: center; }
+.ai-knowledge__status { font-weight: 600; }
+.ai-knowledge__status--ready { color: #327452; background: #e8f6ee; }
+.ai-knowledge__status--processing, .ai-knowledge__status--uploading { color: #9a6b1f; background: #fff3dc; }
+.ai-knowledge__status--failed { color: #a64e4e; background: #ffeded; }
+.ai-knowledge__pagination { padding: 0 14px 14px; }
+.ai-knowledge__pagination .button { min-height: 30px; padding: 0 9px; }
+.ai-knowledge__detail { overflow: hidden; }
+.ai-knowledge__detail-actions { display: flex; align-items: center; gap: 6px; }
+.ai-knowledge__detail-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 4px 20px 20px; }
+.ai-knowledge__detail-field { min-width: 0; padding-bottom: 9px; border-bottom: 1px solid #f0f2f5; }
+.ai-knowledge__detail-field dt { margin-bottom: 5px; color: #8a94a2; font-size: 10px; }
+.ai-knowledge__detail-field dd { margin: 0; color: #394555; font-size: 11px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.ai-knowledge__detail-field--error dd, .ai-knowledge__detail-error { color: #a64343; }
+.ai-knowledge__detail-error { margin: 0 20px 14px; font-size: 11px; }
+.ai-knowledge__detail-state { margin: 0; padding: 16px 20px 20px; color: #8994a2; font-size: 11px; }
+.ai-knowledge__assistant-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(280px, .85fr); gap: 16px; align-items: start; }
+.ai-knowledge__assistant-grid .panel { min-width: 0; overflow: hidden; }
+.ai-knowledge__diagnose .panel__header h2 { display: flex; align-items: center; gap: 7px; color: #354254; }
+.ai-knowledge__diagnose .panel__header p { margin-top: 4px; color: #8994a2; font-size: 10px; }
+.ai-knowledge__diagnose-form { margin: 0 20px 16px; padding: 14px; border-color: #e9edf2; background: #fbfcfe; }
+.ai-knowledge__diagnose-form label { font-size: 10px; }
+.ai-knowledge__diagnose-form .api-form__wide, .ai-knowledge__diagnosis-error { grid-column: 1 / -1; }
+.ai-knowledge__diagnosis-error { margin: 0; color: #a64343; font-size: 10px; }
+.ai-knowledge__diagnosis-result { margin: 0 20px 20px; padding: 14px; border: 1px solid #e6ebf2; border-radius: 8px; background: #f9fbfe; }
+.ai-knowledge__diagnosis-result h3 { margin: 0 0 9px; color: #354254; font-size: 12px; }
+.ai-knowledge__answer { margin: 0; color: #394555; font-size: 11px; line-height: 1.65; white-space: pre-wrap; }
+.ai-knowledge__sources { margin-top: 14px; padding-top: 12px; border-top: 1px solid #e7ebf1; }
+.ai-knowledge__sources h4 { margin: 0 0 8px; color: #536071; font-size: 10px; }
+.ai-knowledge__sources ul { display: grid; gap: 9px; margin: 0; padding-left: 18px; color: #596679; font-size: 10px; }
+.ai-knowledge__sources li p { margin: 4px 0 0; color: #758092; line-height: 1.5; }
+.ai-knowledge__warnings { margin: 12px 0 0; color: #9a6b1f; font-size: 10px; line-height: 1.5; }
+.ai-knowledge__diagnosis-result pre { max-height: 300px; overflow: auto; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-knowledge__conversation-state { display: flex; min-height: 100px; align-items: center; justify-content: center; gap: 10px; margin: 0; padding: 16px; color: #8994a2; font-size: 11px; text-align: center; }
+.ai-knowledge__conversation-list { display: grid; gap: 0; max-height: 410px; overflow: auto; margin: 0; padding: 0 18px 12px; list-style: none; }
+.ai-knowledge__conversation-list li { display: grid; gap: 5px; padding: 12px 2px; border-bottom: 1px solid #f0f2f5; }
+.ai-knowledge__conversation-list li:last-child { border-bottom: 0; }
+.ai-knowledge__conversation-list strong { color: #394555; font-size: 11px; overflow-wrap: anywhere; }
+.ai-knowledge__conversation-list span, .ai-knowledge__conversation-list small { color: #8994a2; font-size: 9px; }
+.ai-knowledge__spinner { animation: ai-knowledge-spin .9s linear infinite; }
+@keyframes ai-knowledge-spin { to { transform: rotate(360deg); } }
+@media (max-width: 900px) {
+  .ai-knowledge__upload-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ai-knowledge__assistant-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .ai-knowledge-page .page-heading { align-items: flex-start; flex-direction: column; }
+  .ai-knowledge__upload-form, .ai-knowledge__filters { grid-template-columns: 1fr; }
+  .ai-knowledge__file-field { grid-column: auto; }
+  .ai-knowledge__upload-note { grid-column: 1; }
+  .ai-knowledge__detail-grid { grid-template-columns: 1fr 1fr; padding: 4px 14px 16px; }
+  .ai-knowledge__documents .panel__header, .ai-knowledge__detail .panel__header { padding-right: 14px; padding-left: 14px; }
+  .ai-knowledge__diagnose-form { margin-right: 12px; margin-left: 12px; }
+  .ai-knowledge__diagnosis-result { margin-right: 12px; margin-left: 12px; }
+}

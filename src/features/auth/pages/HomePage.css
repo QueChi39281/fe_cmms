@@ -3,8 +3,7 @@
 .welcome-story::before { position: absolute; inset: 0; background-image: linear-gradient(#ffffff08 1px, transparent 1px), linear-gradient(90deg, #ffffff08 1px, transparent 1px); background-size: 46px 46px; mask-image: linear-gradient(130deg, #000 0%, transparent 76%); content: ''; pointer-events: none; }
 .welcome-brand, .welcome-copy, .welcome-footer { position: relative; z-index: 1; }
 .welcome-brand { display: inline-flex; align-items: center; gap: 10px; width: fit-content; color: #fff; font: 800 20px 'Manrope', 'Segoe UI', sans-serif; letter-spacing: 0; }
-.welcome-brand > span:last-child > span { color: #f3b657; }
-.welcome-brand__mark { display: grid; width: 31px; height: 31px; place-items: center; border-radius: 9px; color: #182f39; background: #f3b657; font-size: 17px; }
+.welcome-brand__logo { width: 31px; height: 31px; flex: 0 0 31px; border-radius: 7px; background: #fff; object-fit: contain; }
 .welcome-copy { width: min(100%, 650px); margin: auto 0; padding: 45px 0 42px; animation: welcome-in .55s ease both; }
 .welcome-eyebrow { display: flex; align-items: center; gap: 9px; margin: 0 0 20px; color: #a9bdc2; font-size: 9px; font-weight: 700; letter-spacing: 1.25px; }
 .welcome-eyebrow span { width: 7px; height: 7px; border-radius: 50%; background: #f3b657; box-shadow: 0 0 0 4px #f3b65720; }

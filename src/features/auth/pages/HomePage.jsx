@@ -1,15 +1,22 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { CalendarCheck2, Clock3, Cpu, Eye, EyeOff, ShieldCheck } from 'lucide-react'
+import FieldTitle from '../../../components/forms/FieldTitle.jsx'
 import { useAuth } from '../../../hooks/useAuth.js'
 import { login } from '../../../services/api/auth.js'
 import { notifyRequestError } from '../../../services/feedback/toast.js'
+import logo from '../../../assets/logo.png'
 import './HomePage.css'
 
 const initialValues = { username: '', password: '' }
+const rememberedUsernameKey = 'cmms-remembered-username'
 
 export default function HomePage() {
-  const [values, setValues] = useState(initialValues)
+  const [values, setValues] = useState(() => ({
+    ...initialValues,
+    username: localStorage.getItem(rememberedUsernameKey) ?? '',
+  }))
+  const [rememberLogin, setRememberLogin] = useState(() => localStorage.getItem(rememberedUsernameKey) !== null)
   const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const navigate = useNavigate()
@@ -31,6 +38,8 @@ export default function HomePage() {
         TECHNICIAN: 'technician',
       }[result.user?.role?.code]
       if (!roleId) throw new Error('Tài khoản chưa được gán vai trò hợp lệ.')
+      if (rememberLogin) localStorage.setItem(rememberedUsernameKey, values.username.trim())
+      else localStorage.removeItem(rememberedUsernameKey)
       signIn(result)
       navigate(`/${roleId}/dashboard`)
     } catch (error) {
@@ -44,8 +53,8 @@ export default function HomePage() {
     <main className="welcome-page">
       <section className="welcome-story" aria-labelledby="welcome-title">
         <header className="welcome-brand">
-          <span className="welcome-brand__mark">F</span>
-          <span>fixflow<span>.</span></span>
+          <img alt="" className="welcome-brand__logo" src={logo} />
+          <span>CMMS Bảo Trì</span>
         </header>
 
         <div className="welcome-copy">
@@ -67,10 +76,10 @@ export default function HomePage() {
           </div>
         </div>
 
-        <footer className="welcome-footer"><span>FIXFLOW CMMS</span><span>QUẢN LÝ BẢO TRÌ, ĐƠN GIẢN HƠN</span></footer>
+        <footer className="welcome-footer"><span>CMMS BẢO TRÌ</span><span>QUẢN LÝ BẢO TRÌ, ĐƠN GIẢN HƠN</span></footer>
       </section>
 
-      <section className="auth-side" aria-label="Tài khoản FixFlow">
+      <section className="auth-side" aria-label="Tài khoản CMMS Bảo Trì">
         <div className="auth-card">
           <div className="auth-heading">
             <p className="auth-kicker">CHÀO MỪNG TRỞ LẠI</p>
@@ -80,11 +89,11 @@ export default function HomePage() {
 
           <form className="auth-form" onSubmit={handleSubmit}>
             <label className="form-field">
-              <span>Tên đăng nhập</span>
+              <FieldTitle required>Tên đăng nhập</FieldTitle>
               <input autoComplete="username" name="username" onChange={updateField} placeholder="ten.dang.nhap" required value={values.username} />
             </label>
             <label className="form-field">
-              <span>Mật khẩu</span>
+              <FieldTitle required>Mật khẩu</FieldTitle>
               <span className="password-input-wrap">
                 <input autoComplete="current-password" name="password" onChange={updateField} placeholder="Nhập mật khẩu" required type={showPassword ? 'text' : 'password'} value={values.password} />
                 <button
@@ -98,6 +107,19 @@ export default function HomePage() {
                 </button>
               </span>
             </label>
+            <div className="auth-options">
+              <label className="remember-option">
+                <input
+                  checked={rememberLogin}
+                  onChange={(event) => {
+                    setRememberLogin(event.target.checked)
+                    if (!event.target.checked) localStorage.removeItem(rememberedUsernameKey)
+                  }}
+                  type="checkbox"
+                />
+                Ghi nhớ tên đăng nhập
+              </label>
+            </div>
             <button className="auth-submit" disabled={submitting} type="submit">
               {submitting ? 'Đang xử lý...' : 'Đăng nhập'}
             </button>
@@ -105,7 +127,7 @@ export default function HomePage() {
 
           <div className="auth-secure"><ShieldCheck aria-hidden="true" size={15} /> Kết nối bảo mật cho không gian làm việc của bạn</div>
         </div>
-        <p className="auth-copyright">© 2026 FixFlow · Quản lý vận hành thiết bị</p>
+        <p className="auth-copyright">© 2026 CMMS Bảo Trì · Quản lý vận hành thiết bị</p>
       </section>
     </main>
   )
