@@ -1,0 +1,9 @@
+.report-page { display: flex; flex-direction: column; gap: 16px; }
+.report-page .panel { padding: 16px; }
+.report-filter { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; }
+.report-filter label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.report-filter p { width: 100%; margin: 0; color: var(--muted, #666); font-size: 14px; }
+.report-list { list-style: none; margin: 8px 0; padding: 0; }
+.report-list li { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-bottom: 1px solid var(--border, #eee); }
+.report-empty { color: var(--muted, #666); }
+.report-state { text-align: center; }
