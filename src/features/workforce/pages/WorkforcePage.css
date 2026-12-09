@@ -5,14 +5,23 @@
 .workforce-tabs button:hover { color: #3867e8; background: #f3f6fd; }
 .workforce-tabs button.workforce-tabs__active { color: #28559e; background: #deebff; }
 .workforce-stack { display: grid; gap: 14px; }
-.workforce-panel { min-width: 0; overflow: hidden; }
+.workforce-panel { min-width: 0; overflow: visible; }
 .workforce-panel__header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 17px 19px; border-bottom: 1px solid #eef1f5; }
 .workforce-panel__header h2 { margin: 0 0 5px; color: #354254; font-size: 14px; }
 .workforce-panel__header p { margin: 0; color: #8994a2; font-size: 10px; }
 .workforce-form { margin: 14px 18px; }
 .workforce-filters, .workforce-lookup { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 13px 18px; }
-.workforce-filters label, .workforce-lookup label { display: grid; min-width: 175px; gap: 5px; color: #677386; font-size: 10px; font-weight: 600; }
+.workforce-filters label, .workforce-lookup label, .workforce-lookup__autocomplete { display: grid; min-width: 175px; gap: 5px; color: #677386; font-size: 10px; font-weight: 600; }
+.workforce-lookup--employee { align-items: flex-start; }
+.workforce-lookup--employee .workforce-lookup__autocomplete { max-width: 420px; flex: 1 1 260px; }
+.workforce-lookup--employee > .button { margin-top: 20px; }
+.workforce-lookup__autocomplete { position: relative; }
 .workforce-filters input, .workforce-filters select, .workforce-lookup input, .workforce-end-tenure input { min-width: 0; height: 35px; padding: 0 8px; border: 1px solid #e1e6ed; border-radius: 6px; color: #344154; background: #fff; font: inherit; font-size: 10px; }
+.workforce-lookup__suggestions { position: static; max-height: 220px; overflow-y: auto; margin: 0; padding: 4px; border: 1px solid #dfe5ed; border-radius: 7px; background: #fff; box-shadow: 0 5px 16px rgb(34 49 73 / 14%); list-style: none; }
+.workforce-lookup__suggestions button { display: flex; width: 100%; min-height: 34px; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 9px; border: 0; border-radius: 4px; color: #465365; background: transparent; text-align: left; font: inherit; cursor: pointer; }
+.workforce-lookup__suggestions button:hover, .workforce-lookup__suggestion--active { background: #eef4ff !important; color: #28559e !important; }
+.workforce-lookup__suggestions strong { font-size: 10px; }
+.workforce-lookup__suggestions span { overflow: hidden; color: #788493; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .workforce-table-wrap { width: 100%; overflow-x: auto; }
 .workforce-table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: left; }
 .workforce-table th, .workforce-table td { min-width: 100px; padding: 12px 15px; border-bottom: 1px solid #f0f2f5; color: #647082; font-size: 11px; vertical-align: middle; }
@@ -38,7 +47,8 @@
 @media (max-width: 700px) {
   .workforce-panel__header { align-items: flex-start; flex-direction: column; }
   .workforce-filters, .workforce-lookup { align-items: stretch; flex-direction: column; }
-  .workforce-filters label, .workforce-lookup label { min-width: 0; }
+  .workforce-filters label, .workforce-lookup label, .workforce-lookup__autocomplete { min-width: 0; }
+  .workforce-lookup--employee > .button { margin-top: 0; }
   .workforce-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .workforce-pagination { align-items: stretch; flex-direction: column; }
   .workforce-pagination > div { justify-content: space-between; }

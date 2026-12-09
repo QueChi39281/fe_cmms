@@ -3,6 +3,7 @@ import { Download, Eye, Plus, Save, Trash2, Upload, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import ImageThumbnail from '../../../components/common/ImageThumbnail.jsx'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
+import SearchableSelect from '../../../components/forms/SearchableSelect.jsx'
 import { useApi } from '../../../hooks/useApi.js'
 import { getDeviceSourceById, getDeviceSources } from '../../../services/api/equipment.js'
 import {
@@ -423,16 +424,10 @@ export default function InventoryPage({ role }) {
           <label><FieldTitle required>Mã vật tư</FieldTitle><input name="code" required /></label>
           <label><FieldTitle required>Tên vật tư</FieldTitle><input name="name" required /></label>
           <label><FieldTitle required>Nhà sản xuất</FieldTitle>
-            <select disabled={referencesLoading || Boolean(referencesError) || !referenceData.manufacturers.length} name="manufacturerId" required>
-              <option value="">{referencesLoading ? 'Đang tải...' : 'Chọn nhà sản xuất'}</option>
-              {referenceData.manufacturers.map((source) => <option key={source.id} value={source.id}>{[source.code, source.name].filter(Boolean).join(' — ')}</option>)}
-            </select>
+            <SearchableSelect disabled={referencesLoading || Boolean(referencesError) || !referenceData.manufacturers.length} name="manufacturerId" options={referenceData.manufacturers.map((source) => ({ value: String(source.id), label: [source.code, source.name].filter(Boolean).join(' — ') || 'Chưa có tên', searchText: `${source.code ?? ''} ${source.name ?? ''}` }))} placeholder={referencesLoading ? 'Đang tải...' : 'Chọn nhà sản xuất'} required />
           </label>
           <label><FieldTitle required>Nhà cung cấp</FieldTitle>
-            <select disabled={referencesLoading || Boolean(referencesError) || !referenceData.suppliers.length} name="supplierId" required>
-              <option value="">{referencesLoading ? 'Đang tải...' : 'Chọn nhà cung cấp'}</option>
-              {referenceData.suppliers.map((source) => <option key={source.id} value={source.id}>{[source.code, source.name].filter(Boolean).join(' — ')}</option>)}
-            </select>
+            <SearchableSelect disabled={referencesLoading || Boolean(referencesError) || !referenceData.suppliers.length} name="supplierId" options={referenceData.suppliers.map((source) => ({ value: String(source.id), label: [source.code, source.name].filter(Boolean).join(' — ') || 'Chưa có tên', searchText: `${source.code ?? ''} ${source.name ?? ''}` }))} placeholder={referencesLoading ? 'Đang tải...' : 'Chọn nhà cung cấp'} required />
           </label>
           {referencesError && <p className="api-feedback api-feedback--error api-form__wide" role="alert">Không tải được nhà sản xuất và nhà cung cấp. Hãy tải lại trang rồi thử lại.</p>}
           <label><FieldTitle required>Đơn vị tính</FieldTitle><input name="unit" placeholder="cái, hộp..." required /></label>

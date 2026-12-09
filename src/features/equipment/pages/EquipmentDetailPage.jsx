@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { List, Save, UserPlus } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import ImageThumbnail from '../../../components/common/ImageThumbnail.jsx'
+import SearchableSelect from '../../../components/forms/SearchableSelect.jsx'
 import { useApi } from '../../../hooks/useApi.js'
 import { getEmployeeById, getEmployees } from '../../../services/api/employees.js'
 import {
@@ -43,6 +44,14 @@ function dateForInput(value) {
   const month = String(parsed.getMonth() + 1).padStart(2, '0')
   const day = String(parsed.getDate()).padStart(2, '0')
   return `${year}-${month}-${day}`
+}
+
+function makeReferenceOptions(items) {
+  return items.map((item) => ({
+    value: String(item.id),
+    label: [item.code, item.name].filter(Boolean).join(' — ') || 'Chưa có tên',
+    searchText: `${item.code ?? ''} ${item.name ?? ''}`,
+  }))
 }
 
 async function fetchAllEmployees() {
@@ -498,9 +507,9 @@ export default function EquipmentDetailPage({ role }) {
         <form className="api-form" onSubmit={handleUpdate}>
           <h2>Cập nhật thông tin thiết bị</h2>
           <label><span className="form-label-title">Mã thiết bị<span aria-hidden="true" className="required-mark">*</span></span><input defaultValue={device.code} name="code" pattern="\S.*" required title="Mã thiết bị không được để trống hoặc bắt đầu bằng khoảng trắng." /></label>
-          <label><span className="form-label-title">Danh mục<span aria-hidden="true" className="required-mark">*</span></span><select defaultValue={String(device.category?.id ?? '')} name="categoryId" required>{references.categories.map((category) => <option key={category.id} value={category.id}>{[category.code, category.name].filter(Boolean).join(' — ')}</option>)}</select></label>
-          <label><span className="form-label-title">Nhà sản xuất<span aria-hidden="true" className="required-mark">*</span></span><select defaultValue={String(device.manufacturer?.id ?? '')} name="manufacturerId" required>{references.manufacturers.map((source) => <option key={source.id} value={source.id}>{[source.code, source.name].filter(Boolean).join(' — ')}</option>)}</select></label>
-          <label><span className="form-label-title">Nhà cung cấp<span aria-hidden="true" className="required-mark">*</span></span><select defaultValue={String(device.supplier?.id ?? '')} name="supplierId" required>{references.suppliers.map((source) => <option key={source.id} value={source.id}>{[source.code, source.name].filter(Boolean).join(' — ')}</option>)}</select></label>
+          <label><span className="form-label-title">Danh mục<span aria-hidden="true" className="required-mark">*</span></span><SearchableSelect defaultValue={String(device.category?.id ?? '')} name="categoryId" options={makeReferenceOptions(references.categories)} placeholder="Chọn danh mục" required /></label>
+          <label><span className="form-label-title">Nhà sản xuất<span aria-hidden="true" className="required-mark">*</span></span><SearchableSelect defaultValue={String(device.manufacturer?.id ?? '')} name="manufacturerId" options={makeReferenceOptions(references.manufacturers)} placeholder="Chọn nhà sản xuất" required /></label>
+          <label><span className="form-label-title">Nhà cung cấp<span aria-hidden="true" className="required-mark">*</span></span><SearchableSelect defaultValue={String(device.supplier?.id ?? '')} name="supplierId" options={makeReferenceOptions(references.suppliers)} placeholder="Chọn nhà cung cấp" required /></label>
           <label>Model<input defaultValue={device.model ?? ''} name="model" /></label>
           <label>Số serial<input defaultValue={device.serialNumber ?? ''} name="serialNumber" /></label>
           <label>Ngày sản xuất<input defaultValue={dateForInput(device.manufactureDate)} name="manufactureDate" type="date" /></label>
@@ -547,17 +556,17 @@ export default function EquipmentDetailPage({ role }) {
             )}
             <label>
               Nhân viên
-              <select defaultValue="" disabled={employeeOptionsLoading || Boolean(employeeOptionsError)} name="employeeId" required>
-                <option disabled value="">
-                  {employeeOptionsLoading ? 'Đang tải nhân viên...' : 'Chọn nhân viên'}
-                </option>
-                {employeeOptions.map((employee) => (
-                  <option key={employee.employee.id} value={employee.employee.id}>
-                    {employee.user.fullname || employee.user.username}
-                    {employee.employee.position ? ` · ${employee.employee.position}` : ''}
-                  </option>
-                ))}
-              </select>
+              <SearchableSelect
+                disabled={employeeOptionsLoading || Boolean(employeeOptionsError)}
+                name="employeeId"
+                options={employeeOptions.map((employee) => ({
+                  value: String(employee.employee.id),
+                  label: [employee.user.username, employee.user.fullname].filter(Boolean).join(' — '),
+                  searchText: employee.employee.position ?? '',
+                }))}
+                placeholder={employeeOptionsLoading ? 'Đang tải nhân viên...' : 'Chọn nhân viên'}
+                required
+              />
               {!employeeOptionsLoading && !employeeOptionsError && employeeOptions.length === 0 && (
                 <small className="equipment-assignment-form__empty">Không có nhân viên đang hoạt động.</small>
               )}

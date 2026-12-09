@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Download, Plus, Upload, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
+import SearchableSelect from '../../../components/forms/SearchableSelect.jsx'
 import { useApi } from '../../../hooks/useApi.js'
 import { getEmployeeById } from '../../../services/api/employees.js'
 import { changeEquipmentState, createDeviceCategory, createDeviceSource, createEquipment, deleteDeviceCategory, deleteDeviceSource, getDeviceCategories, getDeviceCategoryById, getDeviceEmployeeAssignments, getDeviceSourceById, getDeviceSources, getEquipment, getEquipmentById, updateDeviceCategory, updateDeviceSource } from '../../../services/api/equipment.js'
@@ -38,6 +39,17 @@ async function getAllDeviceEmployeeAssignments(firstPage) {
     page += 1
   }
   return assignments
+}
+
+function makeReferenceOptions(items, allLabel) {
+  return [
+    ...(allLabel ? [{ value: '', label: allLabel }] : []),
+    ...items.map((item) => ({
+      value: String(item.id),
+      label: [item.code, item.name].filter(Boolean).join(' — ') || 'Chưa có tên',
+      searchText: `${item.code ?? ''} ${item.name ?? ''}`,
+    })),
+  ]
 }
 
 function filterEmployeeDevices(devices, filters) {
@@ -110,6 +122,9 @@ export default function EquipmentListPage({ role }) {
     return `/devices?${params}`
   }, [appliedFilters, isEquipmentUser, page])
   const { data: responseData, loading: responseLoading, error: responseError, reload: reloadResponse } = useApi(listUrl)
+  const categoryOptions = makeReferenceOptions(referenceData.categories)
+  const manufacturerOptions = makeReferenceOptions(referenceData.manufacturers)
+  const supplierOptions = makeReferenceOptions(referenceData.suppliers)
 
   useEffect(() => {
     if (!isEquipmentUser || responseLoading || responseError || !responseData) return undefined
@@ -674,19 +689,19 @@ export default function EquipmentListPage({ role }) {
           <label><span className="form-label-title">Mã thiết bị<span aria-hidden="true" className="required-mark">*</span></span><input name="code" pattern="\S.*" required title="Mã thiết bị không được để trống hoặc bắt đầu bằng khoảng trắng." /></label>
           <label><span className="form-label-title">Danh mục<span aria-hidden="true" className="required-mark">*</span></span>
             <div className="api-form__field-control">
-              <select defaultValue="" name="categoryId" required><option disabled value="">Chọn danh mục</option>{referenceData.categories.map((category) => <option key={category.id} value={category.id}>{[category.code, category.name].filter(Boolean).join(' — ')}</option>)}</select>
+              <SearchableSelect name="categoryId" options={categoryOptions} placeholder="Chọn danh mục" required />
               <button aria-label="Thêm danh mục" className="button button--secondary api-form__add-button" onClick={() => openReferenceDialog('category')} title="Thêm danh mục" type="button"><Plus size={16} /></button>
             </div>
           </label>
           <label><span className="form-label-title">Nhà sản xuất<span aria-hidden="true" className="required-mark">*</span></span>
             <div className="api-form__field-control">
-              <select defaultValue="" name="manufacturerId" required><option disabled value="">{referenceData.manufacturers.length ? 'Chọn nhà sản xuất' : referencesLoading ? 'Đang tải...' : 'Chưa có nhà sản xuất'}</option>{referenceData.manufacturers.map((source) => <option key={source.id} value={source.id}>{[source.code, source.name].filter(Boolean).join(' — ')}</option>)}</select>
+              <SearchableSelect disabled={referencesLoading || Boolean(referenceErrors.manufacturers) || !referenceData.manufacturers.length} name="manufacturerId" options={manufacturerOptions} placeholder={referencesLoading ? 'Đang tải...' : referenceData.manufacturers.length ? 'Chọn nhà sản xuất' : 'Chưa có nhà sản xuất'} required />
               <button aria-label="Thêm nhà sản xuất" className="button button--secondary api-form__add-button" onClick={() => openReferenceDialog('manufacturer')} title="Thêm nhà sản xuất" type="button"><Plus size={16} /></button>
             </div>
           </label>
           <label><span className="form-label-title">Nhà cung cấp<span aria-hidden="true" className="required-mark">*</span></span>
             <div className="api-form__field-control">
-              <select defaultValue="" name="supplierId" required><option disabled value="">{referenceData.suppliers.length ? 'Chọn nhà cung cấp' : referencesLoading ? 'Đang tải...' : 'Chưa có nhà cung cấp'}</option>{referenceData.suppliers.map((source) => <option key={source.id} value={source.id}>{[source.code, source.name].filter(Boolean).join(' — ')}</option>)}</select>
+              <SearchableSelect disabled={referencesLoading || Boolean(referenceErrors.suppliers) || !referenceData.suppliers.length} name="supplierId" options={supplierOptions} placeholder={referencesLoading ? 'Đang tải...' : referenceData.suppliers.length ? 'Chọn nhà cung cấp' : 'Chưa có nhà cung cấp'} required />
               <button aria-label="Thêm nhà cung cấp" className="button button--secondary api-form__add-button" onClick={() => openReferenceDialog('supplier')} title="Thêm nhà cung cấp" type="button"><Plus size={16} /></button>
             </div>
           </label>
@@ -843,9 +858,9 @@ export default function EquipmentListPage({ role }) {
       )}
       <form className="filter-grid" onSubmit={applyFilters}>
         <label>Từ khóa (mã/model/serial/vị trí)<input onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))} value={filters.search} /></label>
-        <label>Danh mục<select onChange={(event) => setFilters((current) => ({ ...current, categoryId: event.target.value }))} value={filters.categoryId}><option value="">Tất cả danh mục</option>{referenceData.categories.map((category) => <option key={category.id} value={category.id}>{[category.code, category.name].filter(Boolean).join(' — ')}</option>)}</select></label>
-        <label>Nhà sản xuất<select onChange={(event) => setFilters((current) => ({ ...current, manufacturerId: event.target.value }))} value={filters.manufacturerId}><option value="">Tất cả nhà sản xuất</option>{referenceData.manufacturers.map((source) => <option key={source.id} value={source.id}>{[source.code, source.name].filter(Boolean).join(' — ')}</option>)}</select></label>
-        <label>Nhà cung cấp<select onChange={(event) => setFilters((current) => ({ ...current, supplierId: event.target.value }))} value={filters.supplierId}><option value="">Tất cả nhà cung cấp</option>{referenceData.suppliers.map((source) => <option key={source.id} value={source.id}>{[source.code, source.name].filter(Boolean).join(' — ')}</option>)}</select></label>
+        <label>Danh mục<SearchableSelect onChange={(categoryId) => setFilters((current) => ({ ...current, categoryId }))} options={makeReferenceOptions(referenceData.categories, 'Tất cả danh mục')} value={filters.categoryId} /></label>
+        <label>Nhà sản xuất<SearchableSelect onChange={(manufacturerId) => setFilters((current) => ({ ...current, manufacturerId }))} options={makeReferenceOptions(referenceData.manufacturers, 'Tất cả nhà sản xuất')} value={filters.manufacturerId} /></label>
+        <label>Nhà cung cấp<SearchableSelect onChange={(supplierId) => setFilters((current) => ({ ...current, supplierId }))} options={makeReferenceOptions(referenceData.suppliers, 'Tất cả nhà cung cấp')} value={filters.supplierId} /></label>
         <label>Trạng thái<select onChange={(event) => setFilters((current) => ({ ...current, state: event.target.value }))} value={filters.state}><option value="">Tất cả trạng thái</option>{Object.entries(equipmentStates).map(([state, label]) => <option key={state} value={state}>{label}</option>)}</select></label>
         <label>Giá mua từ<input min="0" onChange={(event) => setFilters((current) => ({ ...current, above: event.target.value }))} step="0.01" type="number" value={filters.above} /></label>
         <label>Giá mua đến<input min="0" onChange={(event) => setFilters((current) => ({ ...current, below: event.target.value }))} step="0.01" type="number" value={filters.below} /></label>

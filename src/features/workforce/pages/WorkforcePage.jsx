@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
+import SearchableSelect from '../../../components/forms/SearchableSelect.jsx'
 import { useApi } from '../../../hooks/useApi.js'
 import { useAuth } from '../../../hooks/useAuth.js'
 import { getUsers } from '../../../services/api/users.js'
@@ -263,16 +264,10 @@ function EmployeesPanel({ canManage }) {
             <h2>Tạo hồ sơ nhân viên</h2>
             {referenceError && <p className="api-form__wide workforce-error" role="alert">{referenceError.message}</p>}
             <label><FieldTitle required>Nhân viên</FieldTitle>
-              <select defaultValue="" name="userId" required>
-                <option disabled value="">{referenceLoading ? 'Đang tải danh sách...' : 'Chọn nhân viên'}</option>
-                {userOptions.map((option) => <option key={option.id} value={option.id}>{[option.username, option.fullname].filter(Boolean).join(' — ')}</option>)}
-              </select>
+              <SearchableSelect name="userId" options={userOptions.map((option) => ({ value: String(option.id), label: [option.username, option.fullname].filter(Boolean).join(' — '), searchText: `${option.username ?? ''} ${option.fullname ?? ''}` }))} placeholder={referenceLoading ? 'Đang tải danh sách...' : 'Chọn nhân viên'} required />
             </label>
             <label><FieldTitle required>Phòng ban</FieldTitle>
-              <select defaultValue="" name="departmentId" required>
-                <option disabled value="">{referenceLoading ? 'Đang tải danh sách...' : 'Chọn phòng ban'}</option>
-                {departmentOptions.map((option) => <option key={option.id} value={option.id}>{[option.code, option.name].filter(Boolean).join(' — ')}</option>)}
-              </select>
+              <SearchableSelect name="departmentId" options={departmentOptions.map((option) => ({ value: String(option.id), label: [option.code, option.name].filter(Boolean).join(' — '), searchText: `${option.code ?? ''} ${option.name ?? ''}` }))} placeholder={referenceLoading ? 'Đang tải danh sách...' : 'Chọn phòng ban'} required />
             </label>
             <label><FieldTitle required>Chức vụ</FieldTitle><input maxLength="100" name="position" required /></label>
             <label><FieldTitle required>Ngày bắt đầu</FieldTitle><input name="startDate" required type="date" /></label>
@@ -314,45 +309,138 @@ function EmployeesPanel({ canManage }) {
   )
 }
 
+function findEmployeeSuggestion(matches, query, activeIndex = -1) {
+  if (!matches.length) return { error: 'Mã nhân viên hoặc tên nhân viên không tồn tại.' }
+  const normalizedQuery = query.trim().toLocaleLowerCase('vi')
+  const exactMatch = matches.find((user) => (
+    [user.username, user.fullname]
+      .some((value) => String(value ?? '').trim().toLocaleLowerCase('vi') === normalizedQuery)
+  ))
+  const user = matches[activeIndex] ?? exactMatch ?? (matches.length === 1 ? matches[0] : null)
+  return user ? { user } : { error: 'Hãy chọn nhân viên trong danh sách gợi ý.' }
+}
+
 function EmployeeLookupPanel() {
   const [search, setSearch] = useState('')
   const [users, setUsers] = useState([])
   const [selectedUserId, setSelectedUserId] = useState('')
+  const [activeSuggestion, setActiveSuggestion] = useState(-1)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
+  const lookupAfterSearch = useRef(false)
 
-  async function searchUsers(event) {
+  function selectUser(user) {
+    setSelectedUserId(String(user.id))
+    setError(null)
+  }
+
+  useEffect(() => {
+    const query = search.trim()
+    if (!query) return undefined
+
+    let active = true
+    const timer = window.setTimeout(async () => {
+      setLoading(true)
+      setError(null)
+      try {
+        const result = await getUsers(`?search=${encodeURIComponent(query)}&page=1&limit=100`)
+        if (!active) return
+        const matches = itemsFrom(result)
+        if (!matches) throw new Error('Danh sách gợi ý không đúng định dạng.')
+        setUsers(matches)
+        setActiveSuggestion(-1)
+        setLoading(false)
+        if (!matches.length) setError(new Error('Mã nhân viên hoặc tên nhân viên không tồn tại.'))
+        if (lookupAfterSearch.current) {
+          lookupAfterSearch.current = false
+          const resolution = findEmployeeSuggestion(matches, query)
+          if (resolution.user) setSelectedUserId(String(resolution.user.id))
+          else setError(new Error(resolution.error))
+        }
+      } catch (requestError) {
+        if (!active) return
+        setUsers([])
+        setActiveSuggestion(-1)
+        setLoading(false)
+        setError(requestError)
+        lookupAfterSearch.current = false
+      }
+    }, 250)
+
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
+  }, [search])
+
+  function searchUsers(event) {
     event.preventDefault()
     if (!search.trim()) return
-    setLoading(true)
-    setError(null)
-    setUsers([])
-    setSelectedUserId('')
-    try {
-      const result = await getUsers(`?search=${encodeURIComponent(search.trim())}&page=1&limit=100`)
-      const matches = itemsFrom(result) ?? []
-      setUsers(matches)
-      if (!matches.length) setError(new Error('Không tìm thấy người dùng phù hợp.'))
-    } catch (requestError) {
-      setError(requestError)
-    } finally {
-      setLoading(false)
+    if (loading) {
+      lookupAfterSearch.current = true
+      return
+    }
+    const resolution = findEmployeeSuggestion(users, search, activeSuggestion)
+    if (resolution.user) selectUser(resolution.user)
+    else setError(new Error(resolution.error))
+  }
+
+  function handleSearchKeyDown(event) {
+    if (event.key === 'ArrowDown' && users.length) {
+      event.preventDefault()
+      setActiveSuggestion((current) => Math.min(current + 1, users.length - 1))
+    } else if (event.key === 'ArrowUp' && users.length) {
+      event.preventDefault()
+      setActiveSuggestion((current) => Math.max(current - 1, 0))
     }
   }
 
   return (
-    <Panel title="Tra cứu hồ sơ nhân viên" description="Tìm theo mã người dùng hoặc họ tên.">
-      <form className="workforce-lookup" onSubmit={searchUsers}>
-        <label><FieldTitle required>Mã người dùng hoặc họ tên</FieldTitle><input onChange={(event) => setSearch(event.target.value)} required value={search} /></label>
+    <Panel title="Tra cứu hồ sơ nhân viên" description="Tìm theo mã nhân viên hoặc họ tên.">
+      <form className="workforce-lookup workforce-lookup--employee" onSubmit={searchUsers}>
+        <div className="workforce-lookup__autocomplete">
+          <label htmlFor="employee-lookup-search"><FieldTitle required>Mã nhân viên hoặc họ tên</FieldTitle></label>
+          <input
+            aria-autocomplete="list"
+            aria-controls="employee-lookup-suggestions"
+            aria-expanded={users.length > 0 && !selectedUserId}
+            autoComplete="off"
+            id="employee-lookup-search"
+            onChange={(event) => {
+              setSearch(event.target.value)
+              setLoading(Boolean(event.target.value.trim()))
+              setUsers([])
+              setSelectedUserId('')
+              setActiveSuggestion(-1)
+              setError(null)
+              lookupAfterSearch.current = false
+            }}
+            onKeyDown={handleSearchKeyDown}
+            required
+            role="combobox"
+            value={search}
+          />
+          {users.length > 0 && !selectedUserId && (
+            <ul className="workforce-lookup__suggestions" id="employee-lookup-suggestions" role="listbox">
+              {users.map((item, index) => (
+                <li key={item.id} role="presentation">
+                  <button
+                    aria-selected={activeSuggestion === index}
+                    className={activeSuggestion === index ? 'workforce-lookup__suggestion--active' : ''}
+                    onClick={() => selectUser(item)}
+                    onMouseEnter={() => setActiveSuggestion(index)}
+                    role="option"
+                    type="button"
+                  >
+                    <strong>{item.username || 'Chưa có mã'}</strong>
+                    <span>{item.fullname || 'Chưa có họ tên'}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
         <button className="button button--secondary" disabled={loading} type="submit">{loading ? 'Đang tìm...' : 'Tra cứu'}</button>
-        {users.length > 0 && (
-          <label><FieldTitle required>Chọn người dùng</FieldTitle>
-            <select onChange={(event) => setSelectedUserId(event.target.value)} value={selectedUserId}>
-              <option value="">Chọn người dùng</option>
-              {users.map((item) => <option key={item.id} value={item.id}>{[item.username, item.fullname].filter(Boolean).join(' — ')}</option>)}
-            </select>
-          </label>
-        )}
       </form>
       {error && <p className="workforce-error" role="alert">{error.message}</p>}
       {selectedUserId && <CurrentEmployeeLookup userId={selectedUserId} />}
@@ -396,11 +484,18 @@ function CurrentEmployeeLookup({ userId }) {
   const { data, loading, error, reload } = useApi(path)
   return (
     <div className="workforce-lookup-result">
-      <RequestState error={error} loading={loading} reload={reload} />
-      {data && !error && (
+      {loading && <p className="workforce-request-state">Đang tải hồ sơ nhân viên...</p>}
+      {error && (error.message === 'Không tìm thấy dữ liệu được yêu cầu.'
+        ? <p className="workforce-error" role="alert">Mã nhân viên hoặc tên nhân viên không tồn tại.</p>
+        : <div className="workforce-error" role="alert">
+          <span>{error.message}</span>
+          <button className="button button--secondary" onClick={reload} type="button">Thử lại</button>
+        </div>)}
+      {data && !error && !data.employee && <p className="workforce-error" role="alert">Mã nhân viên hoặc tên nhân viên không tồn tại.</p>}
+      {data && !error && data.employee && (
         <dl className="workforce-details">
           <div><dt>Họ tên</dt><dd>{data.user?.fullname ?? data.user?.username ?? '—'}</dd></div>
-          <div><dt>Mã người dùng</dt><dd>{data.user?.username ?? '—'}</dd></div>
+          <div><dt>Mã nhân viên</dt><dd>{data.user?.username ?? '—'}</dd></div>
           <div><dt>Email</dt><dd>{data.user?.email ?? '—'}</dd></div>
           <div><dt>Phòng ban</dt><dd>{[data.employee?.department?.code, data.employee?.department?.name].filter(Boolean).join(' — ') || '—'}</dd></div>
           <div><dt>Chức vụ</dt><dd>{data.employee?.position ?? '—'}</dd></div>
@@ -696,16 +791,10 @@ function ExpertisesPanel({ canCreate, canAssign }) {
             <h2>Gán chuyên môn (TECHNICIAN)</h2>
             {optionsError && <p className="api-form__wide workforce-error" role="alert">{optionsError.message}</p>}
             <label><FieldTitle required>Người dùng</FieldTitle>
-              <select defaultValue="" name="userId" required>
-                <option disabled value="">{optionsLoading ? 'Đang tải danh sách...' : 'Chọn người dùng'}</option>
-                {userOptions.map((item) => <option key={item.id} value={item.id}>{[item.username, item.fullname].filter(Boolean).join(' — ')}</option>)}
-              </select>
+              <SearchableSelect name="userId" options={userOptions.map((item) => ({ value: String(item.id), label: [item.username, item.fullname].filter(Boolean).join(' — '), searchText: `${item.username ?? ''} ${item.fullname ?? ''}` }))} placeholder={optionsLoading ? 'Đang tải danh sách...' : 'Chọn người dùng'} required />
             </label>
             <label><FieldTitle required>Chuyên môn</FieldTitle>
-              <select defaultValue="" name="expertiseId" required>
-                <option disabled value="">{optionsLoading ? 'Đang tải danh sách...' : 'Chọn chuyên môn'}</option>
-                {expertiseOptions.map((item) => <option key={item.id} value={item.id}>{[item.code, item.name].filter(Boolean).join(' — ')}</option>)}
-              </select>
+              <SearchableSelect name="expertiseId" options={expertiseOptions.map((item) => ({ value: String(item.id), label: [item.code, item.name].filter(Boolean).join(' — '), searchText: `${item.code ?? ''} ${item.name ?? ''}` }))} placeholder={optionsLoading ? 'Đang tải danh sách...' : 'Chọn chuyên môn'} required />
             </label>
             <div className="api-form__actions">
               <button className="button button--primary" disabled={submitting} type="submit">{submitting ? 'Đang gán...' : 'Gán chuyên môn'}</button>
@@ -736,7 +825,9 @@ function ExpertisesPanel({ canCreate, canAssign }) {
       </Panel>
       <Panel title="Tìm chuyên môn" description="Tìm theo mã hoặc tên chuyên môn.">
         <form className="workforce-lookup" onSubmit={lookupExpertise}>
-          <label><FieldTitle required>Mã hoặc tên chuyên môn</FieldTitle><input onChange={(event) => setExpertiseSearch(event.target.value)} required value={expertiseSearch} /></label>
+          <label><FieldTitle required>Mã hoặc tên chuyên môn</FieldTitle><input list="workforce-expertise-options" onChange={(event) => setExpertiseSearch(event.target.value)} required value={expertiseSearch} />
+            <datalist id="workforce-expertise-options">{rows.flatMap((item) => [<option key={`${item.id}-code`} value={item.code} />, <option key={`${item.id}-name`} value={item.name} />])}</datalist>
+          </label>
           <button className="button button--secondary" type="submit">Tra cứu</button>
         </form>
         {expertiseId && <ExpertiseLookup search={expertiseId} />}
@@ -751,10 +842,7 @@ function ExpertisesPanel({ canCreate, canAssign }) {
           <button className="button button--secondary" disabled={userSearchLoading} type="submit">{userSearchLoading ? 'Đang tìm...' : 'Tra cứu'}</button>
           {matchedUsers.length > 0 && (
             <label><FieldTitle required>Chọn người dùng</FieldTitle>
-              <select onChange={(event) => setAssignedUserId(event.target.value)} value={assignedUserId}>
-                <option value="">Chọn người dùng</option>
-                {matchedUsers.map((item) => <option key={item.id} value={item.id}>{[item.username, item.fullname].filter(Boolean).join(' — ')}</option>)}
-              </select>
+              <SearchableSelect onChange={setAssignedUserId} options={matchedUsers.map((item) => ({ value: String(item.id), label: [item.username, item.fullname].filter(Boolean).join(' — '), searchText: `${item.username ?? ''} ${item.fullname ?? ''}` }))} placeholder="Chọn người dùng" value={assignedUserId} />
             </label>
           )}
         </form>

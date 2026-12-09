@@ -4,6 +4,7 @@ import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, Check, ChevronDown, Eye, ImagePlus, Pencil, Plus, RefreshCw, RotateCcw, Trash2, Upload, X,
 } from 'lucide-react'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
+import SearchableSelect from '../../../components/forms/SearchableSelect.jsx'
 import ImageThumbnail from '../../../components/common/ImageThumbnail.jsx'
 import { getEmployees } from '../../../services/api/employees.js'
 import {
@@ -908,7 +909,18 @@ export default function DeviceOperationsPage({ role }) {
                     return (
                       <label className={`device-operations__field ${field.type === 'textarea' ? 'is-wide' : ''}`} key={field.name}>
                         <FieldTitle required={field.required} optional={field.optional || !field.required}>{field.label}</FieldTitle>
-                        {field.type === 'select' ? (
+                        {field.type === 'select' && field.name === 'categoryId' ? (
+                          <SearchableSelect
+                            defaultValue={String(inputValue)}
+                            name={field.name}
+                            options={[
+                              ...(!field.required ? [{ value: '', label: 'Không chọn' }] : []),
+                              ...(field.options ?? []),
+                            ]}
+                            placeholder={field.required ? 'Chọn danh mục thiết bị' : 'Không chọn'}
+                            required={field.required}
+                          />
+                        ) : field.type === 'select' ? (
                           <select name={field.name} defaultValue={inputValue} required={field.required}>
                             {!field.required && <option value="">Không chọn</option>}
                             {(field.options ?? []).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}

@@ -13,6 +13,7 @@
 .device-operations__field { display: grid; min-width: 0; gap: 6px; color: #657184; font-size: 11px; font-weight: 600; }
 .device-operations__field > span:first-child { color: #556174; }
 .device-operations__field input, .device-operations__field select, .device-operations__field textarea { width: 100%; min-height: 39px; padding: 9px 11px; border: 1px solid #e1e6ed; border-radius: 7px; outline: 0; color: #263345; background: #fff; font: 400 12px 'DM Sans', 'Segoe UI', sans-serif; }
+.device-operations__field .searchable-select__input { height: 39px; padding: 9px 11px; font: 400 12px 'DM Sans', 'Segoe UI', sans-serif; }
 .device-operations__field textarea { min-height: 78px; resize: vertical; }
 .device-operations__field input:focus, .device-operations__field select:focus, .device-operations__field textarea:focus { border-color: #7d9af0; box-shadow: 0 0 0 3px #3867e814; }
 .device-operations__filter { width: min(230px, 100%); }
