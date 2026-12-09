@@ -70,6 +70,13 @@
 .task-detail-grid__content { grid-column: 1 / -1; }
 .task-detail-grid__content dd { font-size: 12px; white-space: pre-wrap; }
 .task-detail-modal__footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.task-detail-tools { display: grid; gap: 12px; margin-top: 16px; }
+.task-transition-backdrop { position: fixed; inset: 0; z-index: 1100; display: grid; place-items: center; padding: 20px; background: rgb(22 31 45 / 48%); }
+.task-transition-dialog { width: min(440px, 100%); padding: 18px; border: 1px solid #e9edf2; border-radius: 12px; background: #fff; box-shadow: 0 20px 60px rgb(20 30 45 / 24%); }
+.task-transition-dialog > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.task-transition-dialog h2 { margin: 0; color: #354254; font-size: 15px; }
+.task-transition-dialog p { margin: 14px 0; color: #536071; font-size: 12px; line-height: 1.6; }
+.task-transition-dialog > footer { display: flex; justify-content: flex-end; gap: 8px; }
 .task-detail-edit-form { margin: 0; }
 .task-detail-edit-form h2 { grid-column: 1 / -1; margin: 0; font-size: 14px; }
 .task-proposals { display: grid; gap: 10px; margin-top: 18px; padding-top: 14px; border-top: 1px solid #e8ecf1; }

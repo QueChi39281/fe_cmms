@@ -10,6 +10,19 @@ export const updateInventoryItem = (id, payload) => apiRequest(`/items/${encodeU
   method: 'PATCH',
   body: JSON.stringify(payload),
 })
+export const createInventoryBatch = (payload) => apiRequest('/batches', {
+  method: 'POST',
+  body: JSON.stringify(payload),
+})
+export const getInventoryUsageLists = (params = '') => apiRequest(`/usage${params}`)
+export const createInventoryUsageList = (payload) => apiRequest('/usage', {
+  method: 'POST',
+  body: JSON.stringify(payload),
+})
+export const updateInventoryUsageList = (id, payload) => apiRequest(`/usage/${encodeURIComponent(id)}`, {
+  method: 'PATCH',
+  body: JSON.stringify(payload),
+})
 
 export async function uploadInventoryImage(itemId, file) {
   const upload = await apiRequest(`/items/${encodeURIComponent(itemId)}/images/upload-url`, {

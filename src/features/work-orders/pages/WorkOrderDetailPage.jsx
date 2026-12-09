@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, Bot, CheckCircle2, RefreshCw, Send, Trash2 } from 'lucide-react'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
+import { TaskInventoryUsagePanel, TaskRetrieveHandoverPanel } from '../components/WorkOrderTaskActions.jsx'
 import { askAiAssistant, getAiConversationById } from '../../../services/api/ai.js'
 import { getEmployeeById } from '../../../services/api/employees.js'
 import { getEquipmentById } from '../../../services/api/equipment.js'
@@ -753,6 +754,12 @@ export default function WorkOrderDetailPage({ role }) {
             <div className="work-order-detail__content"><dt>Nội dung</dt><dd>{task.content || '—'}</dd></div>
           </dl>
         </details>
+        {role.id === 'technician' && isAssigned && (
+          <div className="work-order-detail__task-tools">
+            <TaskRetrieveHandoverPanel key={task.id} task={task} />
+            <TaskInventoryUsagePanel enabled={task.stage === 'in_progress'} key={task.id} task={task} />
+          </div>
+        )}
         {role.id !== 'technician' && (
           <section aria-label="Báo cáo hư hỏng" className="work-order-detail__damage-reports">
             <header className="work-order-detail__report-heading">

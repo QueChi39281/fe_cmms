@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Download, Eye, Plus, Save, Trash2, Upload, X } from 'lucide-react'
+import { Download, Eye, Pencil, Plus, Save, Trash2, Upload, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import ImageThumbnail from '../../../components/common/ImageThumbnail.jsx'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
@@ -8,6 +8,7 @@ import { useApi } from '../../../hooks/useApi.js'
 import { getDeviceSourceById, getDeviceSources } from '../../../services/api/equipment.js'
 import {
   createInventoryItem,
+  createInventoryBatch,
   deleteInventoryImage,
   getInventoryItemById,
   getInventoryItems,
@@ -19,11 +20,35 @@ import { formatDate } from '../../../utils/formatters.js'
 
 const initialFilters = { search: '', unit: '' }
 
+async function fetchAllInventoryItems() {
+  const items = []
+  let page = 1
+  let total = 0
+  do {
+    const result = await getInventoryItems(`?page=${page}&limit=100`)
+    if (!Array.isArray(result?.items) || !Number.isFinite(Number(result.total))) {
+      throw new Error('Dữ liệu danh sách vật tư không đúng định dạng.')
+    }
+    items.push(...result.items)
+    total = Number(result.total)
+    if (items.length >= total) break
+    if (!result.items.length) throw new Error('Không thể tải đủ danh sách vật tư.')
+    page += 1
+  } while (items.length < total)
+  return items
+}
+
 export default function InventoryPage({ role }) {
   const [filters, setFilters] = useState(initialFilters)
   const [appliedFilters, setAppliedFilters] = useState(initialFilters)
   const [page, setPage] = useState(1)
   const [showForm, setShowForm] = useState(false)
+  const [showBatchForm, setShowBatchForm] = useState(false)
+  const [batchItems, setBatchItems] = useState([])
+  const [batchItemsLoading, setBatchItemsLoading] = useState(false)
+  const [batchItemsError, setBatchItemsError] = useState(null)
+  const [batchItemsReload, setBatchItemsReload] = useState(0)
+  const [batchSubmitting, setBatchSubmitting] = useState(false)
   const [editingItem, setEditingItem] = useState(null)
   const [detailsId, setDetailsId] = useState(null)
   const [detailsData, setDetailsData] = useState(null)
@@ -59,6 +84,20 @@ export default function InventoryPage({ role }) {
   }, [appliedFilters, page])
   const { data, loading, error, reload } = useApi(listUrl)
   const rows = data?.items ?? []
+
+  useEffect(() => {
+    if (!showBatchForm || !canManage) return undefined
+    let active = true
+    fetchAllInventoryItems()
+      .then((items) => {
+        if (active) setBatchItems(items)
+      })
+      .catch((requestError) => {
+        if (active) setBatchItemsError(requestError)
+      })
+      .finally(() => active && setBatchItemsLoading(false))
+    return () => { active = false }
+  }, [batchItemsReload, canManage, showBatchForm])
 
   useEffect(() => {
     let active = true
@@ -142,6 +181,38 @@ export default function InventoryPage({ role }) {
     } finally {
       setSubmitting(false)
     }
+  }
+
+  async function handleBatchCreate(event) {
+    event.preventDefault()
+    const formData = new FormData(event.currentTarget)
+    setBatchSubmitting(true)
+    try {
+      await createInventoryBatch({
+        itemId: Number(formData.get('itemId')),
+        quantity: Number(formData.get('quantity')),
+        unitPrice: String(formData.get('unitPrice') ?? '').trim(),
+        importDate: String(formData.get('importDate') ?? ''),
+      })
+      setShowBatchForm(false)
+      notifyToast('success', 'Đã nhập linh kiện vào kho.')
+      setPage(1)
+      reload()
+    } catch (requestError) {
+      notifyRequestError(requestError)
+    } finally {
+      setBatchSubmitting(false)
+    }
+  }
+
+  function toggleBatchForm() {
+    setShowForm(false)
+    setEditingItem(null)
+    if (!showBatchForm) {
+      setBatchItemsLoading(true)
+      setBatchItemsError(null)
+    }
+    setShowBatchForm((visible) => !visible)
   }
 
   async function handleUpdate(event) {
@@ -383,7 +454,8 @@ export default function InventoryPage({ role }) {
           {canManage && (
             <>
               <button className="button button--secondary" disabled={importing} onClick={() => setShowImportDialog(true)} type="button"><Upload size={15} />Nhập Excel</button>
-              <button className="button button--primary" disabled={importing} onClick={() => { setShowForm((visible) => !visible); setEditingItem(null) }} type="button"><Plus size={16} /> Thêm vật tư</button>
+              <button className="button button--primary" disabled={importing} onClick={() => { setShowBatchForm(false); setShowForm((visible) => !visible); setEditingItem(null) }} type="button"><Plus size={16} /> Thêm</button>
+              <button className="button button--primary" disabled={importing || batchSubmitting} onClick={toggleBatchForm} type="button"><Plus size={16} /> Nhập</button>
             </>
           )}
         </div>
@@ -436,6 +508,42 @@ export default function InventoryPage({ role }) {
           <div className="api-form__actions">
             <button className="button button--primary" disabled={submitting} type="submit">{submitting ? 'Đang lưu...' : 'Thêm vật tư'}</button>
             <button className="button button--secondary" onClick={() => setShowForm(false)} type="button">Hủy</button>
+          </div>
+        </form>
+      )}
+      {showBatchForm && canManage && (
+        <form className="api-form" onSubmit={handleBatchCreate}>
+          <h2>Nhập linh kiện</h2>
+          <label><FieldTitle required>Linh kiện</FieldTitle>
+            <SearchableSelect
+              disabled={batchItemsLoading || Boolean(batchItemsError) || !batchItems.length}
+              name="itemId"
+              options={batchItems.map((item) => ({
+                value: String(item.id),
+                label: [item.code, item.name].filter(Boolean).join(' — ') || 'Chưa có tên',
+                searchText: `${item.code ?? ''} ${item.name ?? ''}`,
+              }))}
+              placeholder={batchItemsLoading ? 'Đang tải linh kiện...' : batchItems.length ? 'Chọn linh kiện' : 'Chưa có linh kiện'}
+              required
+            />
+          </label>
+          <label><FieldTitle required>Số lượng nhập</FieldTitle><input min="1" name="quantity" required step="1" type="number" /></label>
+          <label><FieldTitle required>Đơn giá</FieldTitle><input min="0" name="unitPrice" required step="0.01" type="number" /></label>
+          <label><FieldTitle required>Ngày nhập</FieldTitle><input name="importDate" required type="date" /></label>
+          {batchItemsError && (
+            <div className="api-feedback api-feedback--error api-form__wide" role="alert">
+              <span>Không tải được danh sách linh kiện.</span>
+              <button className="button button--secondary" onClick={() => {
+                setBatchItemsLoading(true)
+                setBatchItemsError(null)
+                setBatchItemsReload((key) => key + 1)
+              }} type="button">Thử lại</button>
+            </div>
+          )}
+          {!batchItemsLoading && !batchItemsError && !batchItems.length && <p className="api-feedback api-feedback--error api-form__wide" role="alert">Chưa có vật tư trong kho để nhập linh kiện.</p>}
+          <div className="api-form__actions">
+            <button className="button button--primary" disabled={batchSubmitting || batchItemsLoading || Boolean(batchItemsError) || !batchItems.length} type="submit">{batchSubmitting ? 'Đang nhập...' : 'Nhập linh kiện'}</button>
+            <button className="button button--secondary" disabled={batchSubmitting} onClick={() => setShowBatchForm(false)} type="button">Hủy</button>
           </div>
         </form>
       )}
@@ -603,7 +711,13 @@ export default function InventoryPage({ role }) {
               title="Chi tiết"
               type="button"
             ><Eye aria-hidden="true" size={14} /></button>
-            <button className="button button--secondary" onClick={() => { setShowForm(false); setEditingItem(item) }} type="button">Chỉnh sửa</button>
+            <button
+              aria-label={`Chỉnh sửa vật tư ${item.code}`}
+              className="button button--secondary"
+              onClick={() => { setShowForm(false); setShowBatchForm(false); setEditingItem(item) }}
+              title={`Chỉnh sửa thông tin vật tư ${item.code}`}
+              type="button"
+            ><Pencil aria-hidden="true" size={14} /></button>
           </div>
         ) : (item) => (
           <button

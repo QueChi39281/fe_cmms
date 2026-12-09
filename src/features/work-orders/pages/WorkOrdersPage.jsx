@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ExternalLink, Eye, LayoutGrid, Plus, RefreshCw, Table, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
+import { TaskInventoryUsagePanel, TaskRetrieveHandoverPanel } from '../components/WorkOrderTaskActions.jsx'
 import { getEmployeeById, getEmployees } from '../../../services/api/employees.js'
 import { getEquipment, getEquipmentById } from '../../../services/api/equipment.js'
 import { getMaintenanceRequestById, getMaintenanceRequests } from '../../../services/api/requests.js'
@@ -200,6 +201,7 @@ export default function WorkOrdersPage({ role }) {
   const [assigneeSubmittingId, setAssigneeSubmittingId] = useState(null)
   const [submitting, setSubmitting] = useState(false)
   const [pendingTaskId, setPendingTaskId] = useState(null)
+  const [pendingTransition, setPendingTransition] = useState(null)
   const [draggedTaskId, setDraggedTaskId] = useState(null)
   const [dragOverStage, setDragOverStage] = useState(null)
   const employeeId = useMemo(() => getEmployeeIdFromToken(), [])
@@ -747,13 +749,14 @@ export default function WorkOrdersPage({ role }) {
 
   function handleDrop(event, stage) {
     event.preventDefault()
+    if (pendingTaskId !== null || pendingTransition) return
     const id = Number(event.dataTransfer.getData('text/plain') || draggedTaskId)
     const task = tasks.find((item) => Number(item.id) === id)
     const transition = task && getTransitions(task, role.id, employeeId, assignedTaskIds)
       .find((item) => item.stage === stage)
     setDraggedTaskId(null)
     setDragOverStage(null)
-    if (task && transition) handleTransition(task, transition)
+    if (task && transition) setPendingTransition({ task, transition })
   }
 
   const tableColumns = [
@@ -1023,6 +1026,16 @@ export default function WorkOrdersPage({ role }) {
                 <div className="task-detail-grid__content"><dt>Nội dung</dt><dd>{detailTask.content || '—'}</dd></div>
               </dl>
             )}
+            {detailTask
+              && role.id === 'technician'
+              && assignedTaskIds.has(Number(detailTask.id))
+              && editingTask?.id !== detailTask.id
+              && (
+                <div className="task-detail-tools">
+                  <TaskRetrieveHandoverPanel employeeId={employeeId} key={detailTask.id} task={detailTask} />
+                  <TaskInventoryUsagePanel enabled={detailTask.stage === 'in_progress'} key={detailTask.id} task={detailTask} />
+                </div>
+              )}
             {detailTask && canCreate && (
               <section aria-label="Phân công Task" className="task-proposals">
                 <div className="task-proposals__header">
@@ -1179,6 +1192,46 @@ export default function WorkOrdersPage({ role }) {
                   >{proposalFormOpen ? 'Ẩn biểu mẫu' : 'Đề xuất chỉnh sửa'}</button>
                 )}
               <button className="button button--secondary" disabled={submitting || proposalSubmitting} onClick={closeTaskDetails} type="button">Đóng</button>
+            </footer>
+          </section>
+        </div>
+      )}
+
+      {pendingTransition && (
+        <div
+          className="task-transition-backdrop"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && pendingTaskId === null) setPendingTransition(null)
+          }}
+          role="presentation"
+        >
+          <section aria-labelledby="task-transition-title" aria-modal="true" className="task-transition-dialog" role="dialog">
+            <header>
+              <h2 id="task-transition-title">Xác nhận chuyển trạng thái</h2>
+              <button
+                aria-label="Đóng xác nhận"
+                className="task-detail-modal__close"
+                disabled={pendingTaskId !== null}
+                onClick={() => setPendingTransition(null)}
+                type="button"
+              ><X size={18} /></button>
+            </header>
+            <p>
+              Bạn có chắc muốn chuyển Task “{pendingTransition.task.title || 'không có tiêu đề'}” sang trạng thái
+              “{stages.find((stage) => stage.id === pendingTransition.transition.stage)?.label || pendingTransition.transition.stage}” không?
+            </p>
+            <footer>
+              <button className="button button--secondary" disabled={pendingTaskId !== null} onClick={() => setPendingTransition(null)} type="button">Hủy</button>
+              <button
+                className="button button--primary"
+                disabled={pendingTaskId !== null}
+                onClick={() => {
+                  const { task, transition } = pendingTransition
+                  setPendingTransition(null)
+                  handleTransition(task, transition)
+                }}
+                type="button"
+              >Xác nhận</button>
             </footer>
           </section>
         </div>

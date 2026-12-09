@@ -19,6 +19,7 @@
 .work-order-detail__content dd { white-space: pre-wrap; }
 .work-order-detail__notice { margin: 10px 0 0; color: #758092; font-size: 11px; line-height: 1.5; }
 .work-order-detail__top-actions { display: grid; gap: 12px; margin-bottom: 16px; padding: 14px; border: 1px solid #dfe7f3; border-radius: 10px; background: #f8faff; }
+.work-order-detail__task-tools { display: grid; gap: 12px; margin-top: 16px; }
 .work-order-detail__technician { display: grid; gap: 16px; margin-top: 20px; padding-top: 18px; border-top: 1px solid #e8ecf1; }
 .work-order-detail__section-heading h2 { margin: 0; color: #394555; font-size: 17px; }
 .work-order-detail__section-heading p { margin: 4px 0 0; color: #758092; font-size: 11px; line-height: 1.5; }
