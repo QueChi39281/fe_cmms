@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  ArrowLeft, ArrowRight, Check, ChevronDown, Eye, ImagePlus, Pencil, Plus, RefreshCw, RotateCcw, Trash2, Upload, X,
+  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, Check, ChevronDown, Eye, ImagePlus, Pencil, Plus, RefreshCw, RotateCcw, Trash2, Upload, X,
 } from 'lucide-react'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
+import ImageThumbnail from '../../../components/common/ImageThumbnail.jsx'
 import { getEmployees } from '../../../services/api/employees.js'
 import {
   getDeviceCategories,
@@ -40,6 +41,29 @@ const yesNoOptions = [
   { value: 'true', label: 'Rồi' },
 ]
 const deviceStateOptions = Object.entries(equipmentStates).map(([value, label]) => ({ value, label }))
+const detailLabels = {
+  device: 'Thiết bị',
+  category: 'Danh mục',
+  employee: 'Nhân viên',
+  creator: 'Người yêu cầu',
+  deliver: 'Người giao',
+  receiver: 'Người nhận',
+  isReturned: 'Đã trả',
+  isConfirmed: 'Đã xác nhận',
+  isHandoverd: 'Đã bàn giao',
+  assignedAt: 'Ngày cấp',
+  returnedAt: 'Ngày trả',
+  requireTime: 'Thời gian cần thu hồi',
+  requiredTime: 'Thời gian cần thu hồi',
+  disposalDate: 'Ngày thanh lý',
+  disposalValue: 'Giá trị thanh lý',
+  reason: 'Lý do',
+  require: 'Yêu cầu',
+  status: 'Trạng thái',
+  type: 'Loại biên bản',
+  createdAt: 'Ngày tạo',
+  updatedAt: 'Cập nhật lần cuối',
+}
 
 const resourceDefinitions = {
   assignments: {
@@ -47,9 +71,8 @@ const resourceDefinitions = {
     description: 'Theo dõi thiết bị đang được giao cho nhân viên và ghi nhận hoàn trả.',
     api: deviceEmployeeAssignmentsApi,
     columns: [
-      ['id', 'Mã'],
-      ['device.code', 'Thiết bị'],
-      ['employeeId', 'Mã nhân viên'],
+      ['device', 'Thiết bị'],
+      ['employeeId', 'Nhân viên'],
       ['assignedAt', 'Ngày cấp'],
       ['isReturned', 'Đã trả'],
     ],
@@ -68,9 +91,8 @@ const resourceDefinitions = {
     description: 'Tạo, cập nhật, hủy và duyệt yêu cầu cấp thiết bị.',
     api: assignmentRequestsApi,
     columns: [
-      ['id', 'Mã'],
       ['creatorId', 'Người yêu cầu'],
-      ['category.name', 'Danh mục'],
+      ['category', 'Danh mục'],
       ['reason', 'Lý do'],
       ['status', 'Trạng thái'],
     ],
@@ -99,8 +121,7 @@ const resourceDefinitions = {
     description: 'Quản lý yêu cầu thu hồi thiết bị, thời gian cần thu hồi và xác nhận xử lý.',
     api: retrievalRequestsApi,
     columns: [
-      ['id', 'Mã'],
-      ['device.code', 'Thiết bị'],
+      ['device', 'Thiết bị'],
       ['creatorId', 'Người yêu cầu'],
       ['requireTime', 'Thời gian cần thu hồi'],
       ['isConfirmed', 'Đã xác nhận'],
@@ -124,8 +145,7 @@ const resourceDefinitions = {
     description: 'Tạo, cập nhật, hủy và xác nhận biên bản bàn giao thiết bị.',
     api: handoverRequestsApi,
     columns: [
-      ['id', 'Mã'],
-      ['device.code', 'Thiết bị'],
+      ['device', 'Thiết bị'],
       ['deliverId', 'Người giao'],
       ['receiverId', 'Người nhận'],
       ['type', 'Loại'],
@@ -158,7 +178,6 @@ const resourceDefinitions = {
     description: 'Tra cứu hồ sơ thanh lý và tạo hồ sơ mới cho thiết bị.',
     api: deviceDisposalsApi,
     columns: [
-      ['id', 'Mã'],
       ['deviceCode', 'Thiết bị'],
       ['disposalDate', 'Ngày thanh lý'],
       ['disposalValue', 'Giá trị'],
@@ -191,8 +210,51 @@ function getNestedValue(record, path) {
 function formatValue(value) {
   if (value === undefined || value === null || value === '') return '—'
   if (typeof value === 'boolean') return value ? 'Có' : 'Không'
-  if (typeof value === 'object') return JSON.stringify(value)
+  if (typeof value === 'object') {
+    return [value.code, value.name ?? value.fullname ?? value.username ?? value.title]
+      .filter(Boolean)
+      .join(' — ') || '—'
+  }
   return String(value)
+}
+
+function getEmployeeLabel(employee) {
+  const user = employee?.user ?? employee
+  const username = user?.username
+  const name = user?.fullname ?? user?.fullName ?? user?.name
+  return [username, name].filter(Boolean).join(' — ') || '—'
+}
+
+function getColumnValue(record, path, referenceData) {
+  const value = getNestedValue(record, path)
+  if (path === 'employeeId' || path === 'creatorId' || path === 'deliverId' || path === 'receiverId') {
+    const employee = referenceData.employees.find((item) => (
+      Number(item.employee?.id ?? item.employeeId ?? item.id) === Number(value)
+      || Number(item.user?.id) === Number(value)
+    ))
+    return employee ? getEmployeeLabel(employee) : record[path.replace('Id', '')]?.fullname ?? '—'
+  }
+  if (path === 'category') {
+    const category = value ?? referenceData.categories.find((item) => Number(item.id) === Number(record.categoryId))
+    return category ? [category.code, category.name].filter(Boolean).join(' — ') : '—'
+  }
+  if (path === 'device') {
+    const device = value ?? referenceData.devices.find((item) => Number(item.id) === Number(record.deviceId))
+    return device ? [device.code, device.model ?? device.name].filter(Boolean).join(' — ') : '—'
+  }
+  return value
+}
+
+function getRecordSummary(record, section, referenceData) {
+  if (section === 'assignmentRequests') return getColumnValue(record, 'category', referenceData)
+  if (section === 'assignments') {
+    return [getColumnValue(record, 'device', referenceData), getColumnValue(record, 'employeeId', referenceData)]
+      .filter((value) => value !== '—')
+      .join(' · ')
+  }
+  if (section === 'retrievalRequests' || section === 'handovers') return getColumnValue(record, 'device', referenceData)
+  if (section === 'disposals') return record.deviceCode || record.reason || ''
+  return record.code || record.name || record.reason || ''
 }
 
 function inputDateTime(value) {
@@ -234,17 +296,17 @@ async function fetchAllPages(fetchPage, label) {
 
 function buildOptions(referenceData, roleId) {
   return {
-    devices: referenceData.devices.map((item) => ({ value: item.id, label: `${item.code ?? `#${item.id}`} — ${item.model ?? item.name ?? 'Thiết bị'}` })),
-    returnDevices: referenceData.returnDevices.map((item) => ({ value: item.id, label: `${item.code ?? `#${item.id}`} — ${item.model ?? item.name ?? 'Thiết bị'}` })),
+    devices: referenceData.devices.map((item) => ({ value: item.id, label: [item.code, item.model ?? item.name].filter(Boolean).join(' — ') || 'Thiết bị' })),
+    returnDevices: referenceData.returnDevices.map((item) => ({ value: item.id, label: [item.code, item.model ?? item.name].filter(Boolean).join(' — ') || 'Thiết bị' })),
     employees: referenceData.employees.map((item) => {
       const user = item.user ?? item
       const employeeId = item.employee?.id ?? item.employeeId ?? item.id
       return {
         value: employeeId,
-        label: `${user.fullname ?? user.fullName ?? user.name ?? user.email ?? `Nhân viên #${employeeId}`}`,
+        label: [user.username, user.fullname ?? user.fullName ?? user.name ?? user.email].filter(Boolean).join(' — ') || 'Nhân viên',
       }
     }),
-    categories: referenceData.categories.map((item) => ({ value: item.id, label: `${item.name ?? item.code ?? `Danh mục #${item.id}`}` })),
+    categories: referenceData.categories.map((item) => ({ value: item.id, label: [item.code, item.name].filter(Boolean).join(' — ') || 'Danh mục' })),
     handoverTypes: roleId === 'equipment-user'
       ? HANDOVER_TYPES.filter((type) => type.value !== 'retrieve')
       : HANDOVER_TYPES,
@@ -314,6 +376,7 @@ export default function DeviceOperationsPage({ role }) {
   const [imageBusy, setImageBusy] = useState(false)
   const [imageMessage, setImageMessage] = useState(null)
   const [pendingImage, setPendingImage] = useState(null)
+  const [sort, setSort] = useState({ path: null, direction: 'asc' })
 
   const currentResource = resourceDefinitions[activeSection]
   const isReturnRequestForEmployee = roleId === 'equipment-user' && activeSection === 'retrievalRequests'
@@ -324,6 +387,20 @@ export default function DeviceOperationsPage({ role }) {
   const currentColumns = isReturnRequestForEmployee
     ? currentResource.columns.map(([path, label]) => [path, path === 'requireTime' ? 'Thời gian cần trả' : label])
     : currentResource?.columns ?? []
+  const sortedRecords = useMemo(() => {
+    if (!sort.path) return records
+    return [...records].sort((leftRecord, rightRecord) => {
+      const left = getColumnValue(leftRecord, sort.path, referenceData)
+      const right = getColumnValue(rightRecord, sort.path, referenceData)
+      if (left == null && right == null) return 0
+      if (left == null) return 1
+      if (right == null) return -1
+      const comparison = typeof left === 'number' && typeof right === 'number'
+        ? left - right
+        : String(formatValue(left)).localeCompare(String(formatValue(right)), 'vi', { numeric: true, sensitivity: 'base' })
+      return sort.direction === 'asc' ? comparison : -comparison
+    })
+  }, [records, referenceData, sort])
   const options = useMemo(() => buildOptions(referenceData, roleId), [referenceData, roleId])
   const activeFilters = filterValues[activeSection] ?? { key: '', value: '' }
   const pageCount = Math.max(1, Math.ceil(total / PAGE_LIMIT))
@@ -444,14 +521,14 @@ export default function DeviceOperationsPage({ role }) {
   }
 
   async function handleDelete(record) {
-    if (!window.confirm(`Bạn có chắc muốn hủy/xóa bản ghi #${record.id}?`)) return
+    if (!window.confirm(`Bạn có chắc muốn hủy hoặc xóa ${currentTitle.toLocaleLowerCase('vi')} này?`)) return
     await runAction(currentResource.api.remove, record.id, undefined, 'Đã xóa bản ghi.')
   }
 
   async function handleConfirm(record, status) {
     const confirmAction = currentResource.confirm
     if (!confirmAction) return
-    if (!window.confirm(`Xác nhận thao tác với bản ghi #${record.id}?`)) return
+    if (!window.confirm(`Xác nhận thao tác với ${currentTitle.toLocaleLowerCase('vi')} này?`)) return
     setActionError(null)
     try {
       await confirmAction(record.id, status, record)
@@ -531,7 +608,7 @@ export default function DeviceOperationsPage({ role }) {
         sizeBytes: file.size,
       })
       if (!ticket?.imageId) {
-        throw new Error('Không nhận được mã ảnh để xác nhận. Ảnh chưa được tải lên; vui lòng thử lại.')
+        throw new Error('Không thể xác nhận ảnh đã tải lên. Vui lòng thử lại.')
       }
       if (ticket.maxBytes && file.size > Number(ticket.maxBytes)) {
         throw new Error(`Ảnh vượt quá giới hạn ${Math.round(Number(ticket.maxBytes) / 1024 / 1024)} MB.`)
@@ -566,12 +643,12 @@ export default function DeviceOperationsPage({ role }) {
     }
   }
 
-  async function removeImage(imageId) {
-    if (!window.confirm(`Gỡ ảnh #${imageId} khỏi thiết bị?`)) return
+  async function removeImage(image) {
+    if (!window.confirm(`Gỡ ảnh "${image.fileName || 'thiết bị'}" khỏi thiết bị?`)) return
     setImageBusy(true)
     setImageError(null)
     try {
-      await deleteDeviceImage(imageDeviceId, imageId)
+      await deleteDeviceImage(imageDeviceId, image.id)
       setImageMessage('Đã gỡ ảnh khỏi thiết bị.')
       await loadImageDevice()
     } catch (error) {
@@ -597,7 +674,6 @@ export default function DeviceOperationsPage({ role }) {
     <section className="device-operations-page">
       <header className="device-operations__heading">
         <div>
-          <p className="eyebrow">{role?.label ?? 'Quản lý thiết bị'}</p>
           <h1>Vận hành thiết bị</h1>
           {roleId === 'technician' ? (
             <p className="page-description">Tạo biên bản bàn giao tại đây; gửi yêu cầu thanh lý trong Task đang được giao. <Link to="/technician/work-orders">Mở danh sách Task</Link></p>
@@ -664,7 +740,7 @@ export default function DeviceOperationsPage({ role }) {
               </form>
               {pendingImage && (
                 <div className="device-operations__notice">
-                  Tệp đã tải lên nhưng chưa xác nhận. Mã ảnh: {pendingImage.imageId}
+                  Ảnh đã tải lên nhưng chưa được xác nhận.
                   <button className="button button--secondary" type="button" onClick={confirmPendingImage} disabled={imageBusy}>Thử xác nhận lại</button>
                 </div>
               )}
@@ -675,9 +751,9 @@ export default function DeviceOperationsPage({ role }) {
                 <div className="device-operations__image-grid">
                   {(imageDevice.images ?? []).length ? imageDevice.images.map((image) => (
                     <article className="device-operations__image-card" key={image.id}>
-                      {image.url ? <img src={image.url} alt={image.fileName ?? `Ảnh thiết bị ${image.id}`} /> : <span className="device-operations__image-placeholder"><ImagePlus size={22} /></span>}
-                      <div><strong>{image.fileName ?? `Ảnh #${image.id}`}</strong><small>{image.mimeType ?? 'Loại tệp không xác định'}</small></div>
-                      <button className="device-operations__icon-button is-danger" type="button" aria-label={`Gỡ ảnh ${image.id}`} onClick={() => removeImage(image.id)} disabled={imageBusy}>
+                      {image.url ? <ImageThumbnail alt={image.fileName ?? 'Ảnh thiết bị'} src={image.url} /> : <span className="device-operations__image-placeholder"><ImagePlus size={22} /></span>}
+                      <div><strong>{image.fileName ?? 'Ảnh thiết bị'}</strong><small>{image.mimeType ?? 'Loại tệp không xác định'}</small></div>
+                      <button className="device-operations__icon-button is-danger" type="button" aria-label={`Gỡ ảnh ${image.fileName ?? 'thiết bị'}`} onClick={() => removeImage(image)} disabled={imageBusy}>
                         <Trash2 size={16} />
                       </button>
                     </article>
@@ -733,31 +809,41 @@ export default function DeviceOperationsPage({ role }) {
           <div className="device-operations__table-wrap">
             <table className="device-operations__table">
               <thead><tr>
-                {currentColumns.map(([, label]) => <th key={label}>{label}</th>)}
+                {currentColumns.map(([path, label]) => (
+                  <th key={label}>
+                    <button className="device-operations__sort" onClick={() => setSort((current) => ({
+                      path,
+                      direction: current.path === path && current.direction === 'asc' ? 'desc' : 'asc',
+                    }))} type="button">
+                      {label}
+                      {sort.path !== path ? <ArrowUpDown size={12} /> : sort.direction === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />}
+                    </button>
+                  </th>
+                ))}
                 <th className="device-operations__actions-heading">Thao tác</th>
               </tr></thead>
               <tbody>
                 {listLoading && <tr><td className="device-operations__empty" colSpan={currentColumns.length + 1}>Đang tải dữ liệu…</td></tr>}
                 {!listLoading && !visibleListError && records.length === 0 && <tr><td className="device-operations__empty" colSpan={currentColumns.length + 1}>Không có bản ghi nào.</td></tr>}
-                {!listLoading && !visibleListError && records.map((record) => (
+                {!listLoading && !visibleListError && sortedRecords.map((record) => (
                   <tr key={record.id}>
-                    {currentColumns.map(([path, label]) => <td key={label}>{formatValue(getNestedValue(record, path))}</td>)}
+                    {currentColumns.map(([path, label]) => <td key={label}>{formatValue(getColumnValue(record, path, referenceData))}</td>)}
                     <td className="device-operations__actions">
-                      <button type="button" title="Chi tiết" aria-label={`Chi tiết #${record.id}`} onClick={() => openDetail(record)}><Eye size={15} /></button>
+                      <button type="button" title="Chi tiết" aria-label="Chi tiết bản ghi" onClick={() => openDetail(record)}><Eye size={15} /></button>
                       {activeSection === 'assignments' && isManager && !record.isReturned && (
-                        <button type="button" title="Ghi nhận trả" aria-label={`Ghi nhận trả #${record.id}`} onClick={() => openReturnForm(record)}><RotateCcw size={15} /></button>
+                        <button type="button" title="Ghi nhận trả" aria-label="Ghi nhận trả thiết bị" onClick={() => openReturnForm(record)}><RotateCcw size={15} /></button>
                       )}
-                      {canUpdate && <button type="button" title="Cập nhật" aria-label={`Cập nhật #${record.id}`} onClick={() => openDetail(record)}><Pencil size={15} /></button>}
+                      {canUpdate && <button type="button" title="Cập nhật" aria-label="Cập nhật bản ghi" onClick={() => openDetail(record)}><Pencil size={15} /></button>}
                       {currentResource.confirm && activeSection === 'assignmentRequests' && isManager && record.status === 'pending' && (
                         <>
-                          <button type="button" title="Duyệt" aria-label={`Duyệt #${record.id}`} onClick={() => handleConfirm(record, 'approved')}><Check size={15} /></button>
-                          <button className="is-danger" type="button" title="Từ chối" aria-label={`Từ chối #${record.id}`} onClick={() => handleConfirm(record, 'rejected')}><X size={15} /></button>
+                          <button type="button" title="Duyệt" aria-label="Duyệt yêu cầu" onClick={() => handleConfirm(record, 'approved')}><Check size={15} /></button>
+                          <button className="is-danger" type="button" title="Từ chối" aria-label="Từ chối yêu cầu" onClick={() => handleConfirm(record, 'rejected')}><X size={15} /></button>
                         </>
                       )}
                       {currentResource.confirm && activeSection !== 'assignmentRequests' && !record.isConfirmed && !record.isHandoverd && (
-                        <button type="button" title="Xác nhận" aria-label={`Xác nhận #${record.id}`} onClick={() => handleConfirm(record)}><Check size={15} /></button>
+                        <button type="button" title="Xác nhận" aria-label="Xác nhận bản ghi" onClick={() => handleConfirm(record)}><Check size={15} /></button>
                       )}
-                      {canDelete && <button className="is-danger" type="button" title="Hủy" aria-label={`Hủy #${record.id}`} onClick={() => handleDelete(record)}><Trash2 size={15} /></button>}
+                      {canDelete && <button className="is-danger" type="button" title="Hủy" aria-label="Hủy bản ghi" onClick={() => handleDelete(record)}><Trash2 size={15} /></button>}
                     </td>
                   </tr>
                 ))}
@@ -783,7 +869,7 @@ export default function DeviceOperationsPage({ role }) {
             <header>
               <div>
                 <p className="eyebrow">{modal.mode === 'detail' ? 'CHI TIẾT BẢN GHI' : modal.mode === 'edit' ? 'CẬP NHẬT' : modal.mode === 'return' ? 'HOÀN TRẢ THIẾT BỊ' : 'TẠO MỚI'}</p>
-                <h2 id="device-operation-dialog-title">{modal.mode === 'return' ? `Ghi nhận trả #${modal.record.id}` : modal.mode === 'detail' || modal.mode === 'edit' ? `${currentTitle} #${modal.record.id}` : currentTitle}</h2>
+                <h2 id="device-operation-dialog-title">{modal.mode === 'return' ? 'Ghi nhận trả thiết bị' : modal.mode === 'detail' || modal.mode === 'edit' ? [currentTitle, getRecordSummary(modal.record, activeSection, referenceData)].filter((value) => value && value !== '—').join(' · ') : currentTitle}</h2>
               </div>
               <button className="device-operations__icon-button" type="button" aria-label="Đóng" onClick={() => setModal(null)}><X size={18} /></button>
             </header>
@@ -792,8 +878,8 @@ export default function DeviceOperationsPage({ role }) {
             {modal.mode === 'detail' && !detailLoading && (
               <>
                 <dl className="device-operations__details">
-                  {Object.entries(modal.record).map(([key, value]) => (
-                    <div key={key}><dt>{key}</dt><dd>{formatValue(value)}</dd></div>
+                  {Object.entries(modal.record).filter(([key]) => !/(^id$|Id$|_id$)/i.test(key)).map(([key, value]) => (
+                    <div key={key}><dt>{detailLabels[key] ?? key}</dt><dd>{formatValue(value)}</dd></div>
                   ))}
                 </dl>
                 <div className="device-operations__dialog-actions">

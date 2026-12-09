@@ -6,7 +6,11 @@ const importHeaderAliases = {
   code: ['ma_vat_tu', 'code'],
   name: ['ten_vat_tu', 'name'],
   manufacturerId: ['id_nha_san_xuat', 'manufacturer_id', 'manufacturerid'],
+  manufacturerCode: ['ma_nha_san_xuat', 'manufacturer_code', 'manufacturercode'],
+  manufacturerName: ['ten_nha_san_xuat', 'nha_san_xuat', 'manufacturer_name', 'manufacturername'],
   supplierId: ['id_nha_cung_cap', 'supplier_id', 'supplierid'],
+  supplierCode: ['ma_nha_cung_cap', 'supplier_code', 'suppliercode'],
+  supplierName: ['ten_nha_cung_cap', 'nha_cung_cap', 'supplier_name', 'suppliername'],
   unit: ['don_vi_tinh', 'unit'],
   minimum: ['ton_toi_thieu', 'minimum', 'minimum_stock'],
   description: ['mo_ta', 'description'],
@@ -53,8 +57,10 @@ export async function downloadInventoryTemplate() {
   sheet.columns = [
     { header: 'Mã vật tư', key: 'code', width: 20 },
     { header: 'Tên vật tư', key: 'name', width: 30 },
-    { header: 'ID nhà sản xuất', key: 'manufacturerId', width: 20 },
-    { header: 'ID nhà cung cấp', key: 'supplierId', width: 20 },
+    { header: 'Mã nhà sản xuất', key: 'manufacturerCode', width: 20 },
+    { header: 'Nhà sản xuất', key: 'manufacturerName', width: 28 },
+    { header: 'Mã nhà cung cấp', key: 'supplierCode', width: 20 },
+    { header: 'Nhà cung cấp', key: 'supplierName', width: 28 },
     { header: 'Đơn vị tính', key: 'unit', width: 18 },
     { header: 'Tồn tối thiểu', key: 'minimum', width: 18 },
     { header: 'Mô tả', key: 'description', width: 36 },
@@ -66,8 +72,8 @@ export async function downloadInventoryTemplate() {
   instructions.addRows([
     ['Hướng dẫn nhập vật tư'],
     ['Nhập dữ liệu ở sheet VatTu, bắt đầu từ dòng 2. Không sửa tên các cột.'],
-    ['Các trường bắt buộc: Mã vật tư, Tên vật tư, ID nhà sản xuất, ID nhà cung cấp, Đơn vị tính, Tồn tối thiểu.'],
-    ['ID nhà sản xuất và ID nhà cung cấp phải là ID nguồn đã có trong kho.'],
+    ['Các trường bắt buộc: Mã vật tư, Tên vật tư, Tên nhà sản xuất, Tên nhà cung cấp, Đơn vị tính, Tồn tối thiểu.'],
+    ['Có thể điền thêm mã nhà sản xuất và mã nhà cung cấp để chọn đúng thông tin.'],
     ['Tồn kho không nhập từ file; số lượng tồn được cập nhật theo các phiếu nhập/xuất hiện có.'],
   ])
   instructions.getColumn(1).width = 110
@@ -82,9 +88,9 @@ export async function downloadInventoryExport(items) {
   sheet.columns = [
     { header: 'Mã vật tư', key: 'code', width: 20 },
     { header: 'Tên vật tư', key: 'name', width: 30 },
-    { header: 'ID nhà sản xuất', key: 'manufacturerId', width: 20 },
+    { header: 'Mã nhà sản xuất', key: 'manufacturerCode', width: 20 },
     { header: 'Nhà sản xuất', key: 'manufacturer', width: 28 },
-    { header: 'ID nhà cung cấp', key: 'supplierId', width: 20 },
+    { header: 'Mã nhà cung cấp', key: 'supplierCode', width: 20 },
     { header: 'Nhà cung cấp', key: 'supplier', width: 28 },
     { header: 'Đơn vị tính', key: 'unit', width: 18 },
     { header: 'Tồn kho', key: 'stock', width: 14 },
@@ -97,9 +103,9 @@ export async function downloadInventoryExport(items) {
   items.forEach((item) => sheet.addRow({
     code: item.code,
     name: item.name ?? '',
-    manufacturerId: item.manufacturer?.id ?? '',
+    manufacturerCode: item.manufacturer?.code ?? '',
     manufacturer: item.manufacturer?.name ?? '',
-    supplierId: item.supplier?.id ?? '',
+    supplierCode: item.supplier?.code ?? '',
     supplier: item.supplier?.name ?? '',
     unit: item.unit ?? '',
     stock: item.stock ?? 0,
@@ -111,7 +117,20 @@ export async function downloadInventoryExport(items) {
   await saveWorkbook(workbook, 'danh-sach-vat-tu.xlsx')
 }
 
-export async function readInventoryImport(file) {
+function resolveSourceId(sources, code, name, legacyId) {
+  const parsedLegacyId = Number(legacyId)
+  if (Number.isInteger(parsedLegacyId) && parsedLegacyId > 0) return parsedLegacyId
+  const normalizedCode = String(code ?? '').trim().toLocaleLowerCase('vi')
+  const normalizedName = String(name ?? '').trim().toLocaleLowerCase('vi')
+  if (!normalizedCode && !normalizedName) return null
+  const matches = sources.filter((source) => (
+    (!normalizedCode || String(source.code ?? '').trim().toLocaleLowerCase('vi') === normalizedCode)
+    && (!normalizedName || String(source.name ?? '').trim().toLocaleLowerCase('vi') === normalizedName)
+  ))
+  return matches.length === 1 ? Number(matches[0].id) : null
+}
+
+export async function readInventoryImport(file, sourceData = {}) {
   const workbook = new ExcelJS.Workbook()
   await workbook.xlsx.load(await file.arrayBuffer())
   const sheet = workbook.getWorksheet('VatTu') ?? workbook.worksheets[0]
@@ -125,9 +144,10 @@ export async function readInventoryImport(file) {
     })
   })
 
-  const requiredFields = ['code', 'name', 'manufacturerId', 'supplierId', 'unit', 'minimum']
-  const missingFields = requiredFields.filter((field) => !columnIndexes[field])
-  if (missingFields.length) {
+  const hasManufacturerColumn = ['manufacturerId', 'manufacturerCode', 'manufacturerName'].some((field) => columnIndexes[field])
+  const hasSupplierColumn = ['supplierId', 'supplierCode', 'supplierName'].some((field) => columnIndexes[field])
+  const requiredFields = ['code', 'name', 'unit', 'minimum']
+  if (requiredFields.some((field) => !columnIndexes[field]) || !hasManufacturerColumn || !hasSupplierColumn) {
     throw new Error('File thiếu cột bắt buộc. Hãy tải và sử dụng file mẫu nhập vật tư.')
   }
 
@@ -139,14 +159,14 @@ export async function readInventoryImport(file) {
     )
     if (Object.values(values).every((value) => !value)) return
 
-    const manufacturerId = Number(values.manufacturerId)
-    const supplierId = Number(values.supplierId)
+    const manufacturerId = resolveSourceId(sourceData.manufacturers ?? [], values.manufacturerCode, values.manufacturerName, values.manufacturerId)
+    const supplierId = resolveSourceId(sourceData.suppliers ?? [], values.supplierCode, values.supplierName, values.supplierId)
     const minimum = Number(values.minimum)
     const errors = []
     if (!values.code) errors.push('thiếu mã vật tư')
     if (!values.name) errors.push('thiếu tên vật tư')
-    if (!Number.isInteger(manufacturerId) || manufacturerId < 1) errors.push('ID nhà sản xuất phải là số nguyên dương')
-    if (!Number.isInteger(supplierId) || supplierId < 1) errors.push('ID nhà cung cấp phải là số nguyên dương')
+    if (!manufacturerId) errors.push('không tìm thấy nhà sản xuất phù hợp')
+    if (!supplierId) errors.push('không tìm thấy nhà cung cấp phù hợp')
     if (!values.unit) errors.push('thiếu đơn vị tính')
     if (!Number.isInteger(minimum) || minimum < 1) errors.push('tồn tối thiểu phải là số nguyên dương')
 

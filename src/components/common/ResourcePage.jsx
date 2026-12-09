@@ -18,7 +18,7 @@ const copyByPath = {
   settings: ['Cài đặt hệ thống', 'Cấu hình thông tin và tùy chọn không gian làm việc.'],
 }
 
-export default function ResourcePage({ title, role }) {
+export default function ResourcePage({ title }) {
   const path = useLocation().pathname.split('/').at(-1)
   const [heading, description] = copyByPath[path] ?? [title, 'Quản lý thông tin trong không gian bảo trì.']
   const EmptyIcon = iconByPath[path] ?? ClipboardList
@@ -26,7 +26,7 @@ export default function ResourcePage({ title, role }) {
   return (
     <section className="resource-page">
       <div className="page-heading">
-        <div><p className="eyebrow">{role.label}</p><h1>{heading}</h1><p className="page-description">{description}</p></div>
+        <div><h1>{heading}</h1><p className="page-description">{description}</p></div>
         <button className="button button--primary" type="button"><Plus size={16} /> Tạo mới</button>
       </div>
       <div className="empty-panel">

@@ -9,6 +9,13 @@ export const equipmentStates = {
   disposed: 'Đã thanh lý',
 }
 
+export const equipmentStateOrder = Object.keys(equipmentStates)
+
+export function equipmentStateSortValue(state) {
+  const index = equipmentStateOrder.indexOf(state)
+  return index < 0 ? equipmentStateOrder.length : index
+}
+
 export const stateTransitions = {
   available: ['in_use', 'broken', 'under_maintenance', 'awaiting_disposed', 'disposed'],
   in_use: ['available', 'broken', 'under_maintenance', 'awaiting_disposed'],

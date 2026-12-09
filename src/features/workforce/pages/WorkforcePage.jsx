@@ -1,8 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
 import { useApi } from '../../../hooks/useApi.js'
 import { useAuth } from '../../../hooks/useAuth.js'
-import { assignExpertise, createDepartment, createEmployee, createExpertise, endEmployeeTenure, unassignExpertise } from '../../../services/api/workforce.js'
+import { getUsers } from '../../../services/api/users.js'
+import { assignExpertise, createDepartment, createEmployee, createExpertise, endEmployeeTenure, getDepartments, getExpertises, unassignExpertise } from '../../../services/api/workforce.js'
 import { notifyRequestError, notifyToast } from '../../../services/feedback/toast.js'
 import './WorkforcePage.css'
 
@@ -24,17 +26,32 @@ function itemsFrom(data) {
   return null
 }
 
+async function fetchAllPages(fetchPage, label) {
+  const items = []
+  let page = 1
+  let total = 0
+  do {
+    const result = await fetchPage(page, pageSize * 5)
+    const currentItems = itemsFrom(result)
+    if (!currentItems) throw new Error(`Danh sách ${label} không đúng định dạng.`)
+    items.push(...currentItems)
+    total = Number(result?.total)
+    if (!Number.isFinite(total) || items.length >= total || !currentItems.length) break
+    page += 1
+  } while (items.length < total)
+  return items
+}
+
 function paginatedPath(path, page, me) {
   const params = new URLSearchParams({ page: String(page), limit: String(pageSize) })
   if (me) params.set('me', me)
   return `${path}?${params}`
 }
 
-function PageHeading({ role }) {
+function PageHeading() {
   return (
     <div className="page-heading workforce-heading">
       <div>
-        <p className="eyebrow">{role?.label ?? 'Quản trị CMMS'}</p>
         <h1>Nhân sự &amp; tổ chức</h1>
         <p className="page-description">Quản lý hồ sơ nhân viên, phòng ban và chuyên môn.</p>
       </div>
@@ -59,12 +76,48 @@ function InvalidResponse({ data }) {
 }
 
 function DataTable({ columns, rows, rowKey }) {
+  const [sort, setSort] = useState({ key: null, direction: 'asc' })
+  const sortedRows = useMemo(() => {
+    if (!sort.key) return rows
+    const column = columns.find((item) => item.key === sort.key)
+    if (!column) return rows
+    return [...rows].sort((leftRow, rightRow) => {
+      const left = column.sortValue ? column.sortValue(leftRow) : leftRow[column.key]
+      const right = column.sortValue ? column.sortValue(rightRow) : rightRow[column.key]
+      const leftMissing = left == null || left === ''
+      const rightMissing = right == null || right === ''
+      if (leftMissing && rightMissing) return 0
+      if (leftMissing) return 1
+      if (rightMissing) return -1
+      const comparison = typeof left === 'number' && typeof right === 'number'
+        ? left - right
+        : String(left).localeCompare(String(right), 'vi', { numeric: true, sensitivity: 'base' })
+      return sort.direction === 'asc' ? comparison : -comparison
+    })
+  }, [columns, rows, sort])
+
+  function toggleSort(key) {
+    setSort((current) => ({
+      key,
+      direction: current.key === key && current.direction === 'asc' ? 'desc' : 'asc',
+    }))
+  }
+
   return (
     <div className="workforce-table-wrap">
       <table className="workforce-table">
-        <thead><tr>{columns.map((column) => <th key={column.key}>{column.label}</th>)}</tr></thead>
+        <thead><tr>{columns.map((column) => (
+          <th key={column.key}>
+            {column.sortable === false ? column.label : (
+              <button className="workforce-table__sort" onClick={() => toggleSort(column.key)} type="button">
+                {column.label}
+                {sort.key !== column.key ? <ArrowUpDown size={12} /> : sort.direction === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />}
+              </button>
+            )}
+          </th>
+        ))}</tr></thead>
         <tbody>
-          {rows.length ? rows.map((row, index) => (
+          {sortedRows.length ? sortedRows.map((row, index) => (
             <tr key={rowKey(row, index)}>
               {columns.map((column) => <td key={column.key}>{column.render ? column.render(row, index) : row[column.key] ?? '—'}</td>)}
             </tr>
@@ -105,14 +158,15 @@ function Panel({ title, description, actions, children }) {
 }
 
 function EmployeesPanel({ canManage }) {
-  const { user } = useAuth()
   const [page, setPage] = useState(1)
   const [filters, setFilters] = useState({ me: '', department: '' })
   const [appliedFilters, setAppliedFilters] = useState(filters)
   const [showCreate, setShowCreate] = useState(false)
   const [submitting, setSubmitting] = useState(false)
-  const [lookupValue, setLookupValue] = useState(String(user?.id ?? ''))
-  const [lookupId, setLookupId] = useState('')
+  const [userOptions, setUserOptions] = useState([])
+  const [departmentOptions, setDepartmentOptions] = useState([])
+  const [referenceLoading, setReferenceLoading] = useState(true)
+  const [referenceError, setReferenceError] = useState(null)
   const params = useMemo(() => {
     const query = new URLSearchParams({ page: String(page), limit: String(pageSize) })
     if (appliedFilters.me) query.set('me', appliedFilters.me)
@@ -121,6 +175,27 @@ function EmployeesPanel({ canManage }) {
   }, [appliedFilters, page])
   const { data, loading, error, reload } = useApi(`/employees?${params}`)
   const rows = itemsFrom(data) ?? []
+
+  useEffect(() => {
+    let active = true
+    Promise.all([
+      fetchAllPages((currentPage, limit) => getDepartments({ page: currentPage, limit }), 'phòng ban'),
+      canManage
+        ? fetchAllPages((currentPage, limit) => getUsers(`?page=${currentPage}&limit=${limit}`), 'người dùng')
+        : Promise.resolve([]),
+    ])
+      .then(([departments, users]) => {
+        if (!active) return
+        setDepartmentOptions(departments)
+        setUserOptions(users)
+        setReferenceError(null)
+      })
+      .catch((requestError) => {
+        if (active) setReferenceError(requestError)
+      })
+      .finally(() => active && setReferenceLoading(false))
+    return () => { active = false }
+  }, [canManage])
 
   async function handleCreate(event) {
     event.preventDefault()
@@ -152,23 +227,26 @@ function EmployeesPanel({ canManage }) {
   function applyFilters(event) {
     event.preventDefault()
     setPage(1)
-    setAppliedFilters({ ...filters })
-  }
-
-  function lookupEmployee(event) {
-    event.preventDefault()
-    setLookupId(lookupValue.trim())
+    const search = filters.department.trim().toLocaleLowerCase('vi')
+    const department = departmentOptions.find((item) => (
+      item.code?.toLocaleLowerCase('vi') === search
+      || item.name?.toLocaleLowerCase('vi') === search
+    ))
+    setAppliedFilters({
+      ...filters,
+      department: department?.name ?? filters.department,
+    })
   }
 
   const columns = [
-    { key: 'name', label: 'Nhân viên', render: (row) => row.user?.fullname ?? row.user?.username ?? '—' },
-    { key: 'username', label: 'Tài khoản', render: (row) => row.user?.username ?? '—' },
-    { key: 'department', label: 'Phòng ban', render: (row) => row.employee?.department?.name ?? '—' },
+    { key: 'username', label: 'Mã nhân viên', sortValue: (row) => row.user?.username ?? '', render: (row) => row.user?.username ?? '—' },
+    { key: 'name', label: 'Họ và tên', sortValue: (row) => row.user?.fullname ?? row.user?.username ?? '', render: (row) => row.user?.fullname ?? row.user?.username ?? '—' },
+    { key: 'department', label: 'Phòng ban', sortValue: (row) => row.employee?.department?.code ?? row.employee?.department?.name ?? '', render: (row) => [row.employee?.department?.code, row.employee?.department?.name].filter(Boolean).join(' — ') || '—' },
     { key: 'position', label: 'Chức vụ', render: (row) => row.employee?.position ?? '—' },
-    { key: 'userId', label: 'User ID', render: (row) => row.user?.id ?? row.employee?.userId ?? '—' },
     ...(canManage ? [{
       key: 'endDate',
       label: 'Kết thúc công tác',
+      sortable: false,
       render: (row) => <EndTenureAction employee={row.employee} reload={reload} />,
     }] : []),
   ]
@@ -183,8 +261,19 @@ function EmployeesPanel({ canManage }) {
         {showCreate && canManage && (
           <form className="api-form workforce-form" onSubmit={handleCreate}>
             <h2>Tạo hồ sơ nhân viên</h2>
-            <label><FieldTitle required>User ID</FieldTitle><input min="1" name="userId" required type="number" /></label>
-            <label><FieldTitle required>Department ID</FieldTitle><input min="1" name="departmentId" required type="number" /></label>
+            {referenceError && <p className="api-form__wide workforce-error" role="alert">{referenceError.message}</p>}
+            <label><FieldTitle required>Nhân viên</FieldTitle>
+              <select defaultValue="" name="userId" required>
+                <option disabled value="">{referenceLoading ? 'Đang tải danh sách...' : 'Chọn nhân viên'}</option>
+                {userOptions.map((option) => <option key={option.id} value={option.id}>{[option.username, option.fullname].filter(Boolean).join(' — ')}</option>)}
+              </select>
+            </label>
+            <label><FieldTitle required>Phòng ban</FieldTitle>
+              <select defaultValue="" name="departmentId" required>
+                <option disabled value="">{referenceLoading ? 'Đang tải danh sách...' : 'Chọn phòng ban'}</option>
+                {departmentOptions.map((option) => <option key={option.id} value={option.id}>{[option.code, option.name].filter(Boolean).join(' — ')}</option>)}
+              </select>
+            </label>
             <label><FieldTitle required>Chức vụ</FieldTitle><input maxLength="100" name="position" required /></label>
             <label><FieldTitle required>Ngày bắt đầu</FieldTitle><input name="startDate" required type="date" /></label>
             <label><FieldTitle optional>Ngày kết thúc</FieldTitle><input name="endDate" type="date" /></label>
@@ -195,10 +284,18 @@ function EmployeesPanel({ canManage }) {
           </form>
         )}
         <form className="workforce-filters" onSubmit={applyFilters}>
-          <label><FieldTitle optional>Phòng ban</FieldTitle><input onChange={(event) => setFilters((value) => ({ ...value, department: event.target.value }))} value={filters.department} /></label>
+          <label><FieldTitle optional>Mã hoặc tên phòng ban</FieldTitle>
+            <input list="workforce-departments" onChange={(event) => setFilters((value) => ({ ...value, department: event.target.value }))} value={filters.department} />
+            <datalist id="workforce-departments">
+              {departmentOptions.flatMap((department) => [
+                <option key={`${department.id}-code`} value={department.code} />,
+                <option key={`${department.id}-name`} value={department.name} />,
+              ])}
+            </datalist>
+          </label>
           <label><FieldTitle optional>Phạm vi</FieldTitle>
             <select onChange={(event) => setFilters((value) => ({ ...value, me: event.target.value }))} value={filters.me}>
-              <option value="">Tất cả</option><option value="true">Của tôi (me=true)</option><option value="false">Toàn bộ (me=false)</option>
+              <option value="">Tất cả</option><option value="true">Của tôi</option><option value="false">Toàn bộ</option>
             </select>
           </label>
           <button className="button button--secondary" type="submit">Áp dụng lọc</button>
@@ -212,14 +309,54 @@ function EmployeesPanel({ canManage }) {
           </>
         )}
       </Panel>
-      <Panel title="Tra cứu hồ sơ theo user ID" description="Tra cứu hồ sơ nhân viên theo mã người dùng.">
-        <form className="workforce-lookup" onSubmit={lookupEmployee}>
-          <label><FieldTitle required>User ID</FieldTitle><input min="1" onChange={(event) => setLookupValue(event.target.value)} required type="number" value={lookupValue} /></label>
-          <button className="button button--secondary" type="submit">Tra cứu</button>
-        </form>
-        {lookupId && <CurrentEmployeeLookup userId={lookupId} />}
-      </Panel>
+      <EmployeeLookupPanel />
     </div>
+  )
+}
+
+function EmployeeLookupPanel() {
+  const [search, setSearch] = useState('')
+  const [users, setUsers] = useState([])
+  const [selectedUserId, setSelectedUserId] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState(null)
+
+  async function searchUsers(event) {
+    event.preventDefault()
+    if (!search.trim()) return
+    setLoading(true)
+    setError(null)
+    setUsers([])
+    setSelectedUserId('')
+    try {
+      const result = await getUsers(`?search=${encodeURIComponent(search.trim())}&page=1&limit=100`)
+      const matches = itemsFrom(result) ?? []
+      setUsers(matches)
+      if (!matches.length) setError(new Error('Không tìm thấy người dùng phù hợp.'))
+    } catch (requestError) {
+      setError(requestError)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <Panel title="Tra cứu hồ sơ nhân viên" description="Tìm theo mã người dùng hoặc họ tên.">
+      <form className="workforce-lookup" onSubmit={searchUsers}>
+        <label><FieldTitle required>Mã người dùng hoặc họ tên</FieldTitle><input onChange={(event) => setSearch(event.target.value)} required value={search} /></label>
+        <button className="button button--secondary" disabled={loading} type="submit">{loading ? 'Đang tìm...' : 'Tra cứu'}</button>
+        {users.length > 0 && (
+          <label><FieldTitle required>Chọn người dùng</FieldTitle>
+            <select onChange={(event) => setSelectedUserId(event.target.value)} value={selectedUserId}>
+              <option value="">Chọn người dùng</option>
+              {users.map((item) => <option key={item.id} value={item.id}>{[item.username, item.fullname].filter(Boolean).join(' — ')}</option>)}
+            </select>
+          </label>
+        )}
+      </form>
+      {error && <p className="workforce-error" role="alert">{error.message}</p>}
+      {selectedUserId && <CurrentEmployeeLookup userId={selectedUserId} />}
+    </Panel>
   )
 }
 
@@ -263,9 +400,9 @@ function CurrentEmployeeLookup({ userId }) {
       {data && !error && (
         <dl className="workforce-details">
           <div><dt>Họ tên</dt><dd>{data.user?.fullname ?? data.user?.username ?? '—'}</dd></div>
-          <div><dt>User ID</dt><dd>{data.user?.id ?? data.employee?.userId ?? userId}</dd></div>
+          <div><dt>Mã người dùng</dt><dd>{data.user?.username ?? '—'}</dd></div>
           <div><dt>Email</dt><dd>{data.user?.email ?? '—'}</dd></div>
-          <div><dt>Phòng ban</dt><dd>{data.employee?.department?.name ?? '—'}</dd></div>
+          <div><dt>Phòng ban</dt><dd>{[data.employee?.department?.code, data.employee?.department?.name].filter(Boolean).join(' — ') || '—'}</dd></div>
           <div><dt>Chức vụ</dt><dd>{data.employee?.position ?? '—'}</dd></div>
         </dl>
       )}
@@ -331,7 +468,7 @@ function DepartmentsPanel({ canManage }) {
       <form className="workforce-filters" onSubmit={applyFilter}>
         <label><FieldTitle optional>Phạm vi</FieldTitle>
           <select onChange={(event) => setMe(event.target.value)} value={me}>
-            <option value="">Tất cả</option><option value="true">Của tôi (me=true)</option>
+            <option value="">Tất cả</option><option value="true">Của tôi</option>
           </select>
         </label>
         <button className="button button--secondary" type="submit">Áp dụng lọc</button>
@@ -343,7 +480,6 @@ function DepartmentsPanel({ canManage }) {
           <DataTable columns={[
             { key: 'code', label: 'Mã phòng ban' },
             { key: 'name', label: 'Tên phòng ban' },
-            { key: 'id', label: 'ID' },
           ]} rowKey={(row, index) => row.id ?? index} rows={rows} />
           <Pagination data={data} loading={loading} page={page} setPage={setPage} />
         </>
@@ -352,12 +488,19 @@ function DepartmentsPanel({ canManage }) {
   )
 }
 
-function ExpertiseLookup({ expertiseId }) {
-  const { data, loading, error, reload } = useApi(`/expertises/${encodeURIComponent(expertiseId)}`)
+function ExpertiseLookup({ search }) {
+  const query = new URLSearchParams({ search, page: '1', limit: String(pageSize * 5) })
+  const { data, loading, error, reload } = useApi(`/expertises?${query}`)
+  const rows = itemsFrom(data) ?? []
   return (
     <div className="workforce-lookup-result">
       <RequestState error={error} loading={loading} reload={reload} />
-      {data && !error && <ExpertiseDetails expertise={data} />}
+      <InvalidResponse data={data} />
+      {data && !error && !loading && <DataTable columns={[
+        { key: 'code', label: 'Mã chuyên môn' },
+        { key: 'name', label: 'Tên chuyên môn' },
+        { key: 'description', label: 'Mô tả' },
+      ]} rowKey={(row, index) => row.id ?? index} rows={rows} />}
     </div>
   )
 }
@@ -377,22 +520,12 @@ function AssignedExpertises({ userId, canAssign, onUnassign }) {
           ...(canAssign ? [{
             key: 'actions',
             label: 'Thao tác',
+            sortable: false,
             render: (row) => <button className="button button--secondary" onClick={() => onUnassign(userId, row.id, reload)} type="button">Gỡ gán</button>,
           }] : []),
         ]} rowKey={(row, index) => row.id ?? index} rows={rows} />
       )}
     </div>
-  )
-}
-
-function ExpertiseDetails({ expertise }) {
-  return (
-    <dl className="workforce-details">
-      <div><dt>ID</dt><dd>{expertise.id ?? '—'}</dd></div>
-      <div><dt>Mã chuyên môn</dt><dd>{expertise.code ?? '—'}</dd></div>
-      <div><dt>Tên chuyên môn</dt><dd>{expertise.name ?? '—'}</dd></div>
-      <div><dt>Mô tả</dt><dd>{expertise.description ?? '—'}</dd></div>
-    </dl>
   )
 }
 
@@ -407,9 +540,36 @@ function ExpertisesPanel({ canCreate, canAssign }) {
   const [expertiseId, setExpertiseId] = useState('')
   const [userSearch, setUserSearch] = useState('')
   const [assignedUserId, setAssignedUserId] = useState('')
+  const [userOptions, setUserOptions] = useState([])
+  const [expertiseOptions, setExpertiseOptions] = useState([])
+  const [matchedUsers, setMatchedUsers] = useState([])
+  const [userSearchLoading, setUserSearchLoading] = useState(false)
+  const [userSearchError, setUserSearchError] = useState(null)
+  const [optionsLoading, setOptionsLoading] = useState(false)
+  const [optionsError, setOptionsError] = useState(null)
   const path = paginatedPath('/expertises', page, appliedMe)
   const { data, loading, error, reload } = useApi(path)
   const rows = itemsFrom(data) ?? []
+
+  useEffect(() => {
+    if (!showAssign) return undefined
+    let active = true
+    Promise.all([
+      fetchAllPages((currentPage, limit) => getUsers(`?page=${currentPage}&limit=${limit}`), 'người dùng'),
+      fetchAllPages((currentPage, limit) => getExpertises({ page: currentPage, limit }), 'chuyên môn'),
+    ])
+      .then(([users, expertises]) => {
+        if (!active) return
+        setUserOptions(users)
+        setExpertiseOptions(expertises)
+        setOptionsError(null)
+      })
+      .catch((requestError) => {
+        if (active) setOptionsError(requestError)
+      })
+      .finally(() => active && setOptionsLoading(false))
+    return () => { active = false }
+  }, [showAssign])
 
   async function handleCreate(event) {
     event.preventDefault()
@@ -448,7 +608,9 @@ function ExpertisesPanel({ canCreate, canAssign }) {
       })
       const assignedId = String(values.get('userId'))
       setAssignedUserId(assignedId)
-      setUserSearch(assignedId)
+      const selectedUser = userOptions.find((item) => String(item.id) === assignedId)
+      setUserSearch(selectedUser?.username ?? '')
+      setMatchedUsers([])
       setShowAssign(false)
       form.reset()
       notifyToast('success', 'Đã gán chuyên môn cho người dùng.')
@@ -474,9 +636,23 @@ function ExpertisesPanel({ canCreate, canAssign }) {
     setExpertiseId(expertiseSearch.trim())
   }
 
-  function lookupAssigned(event) {
+  async function lookupAssigned(event) {
     event.preventDefault()
-    setAssignedUserId(userSearch.trim())
+    if (!userSearch.trim()) return
+    setUserSearchLoading(true)
+    setUserSearchError(null)
+    setMatchedUsers([])
+    setAssignedUserId('')
+    try {
+      const result = await getUsers(`?search=${encodeURIComponent(userSearch.trim())}&page=1&limit=100`)
+      const matches = itemsFrom(result) ?? []
+      setMatchedUsers(matches)
+      if (!matches.length) setUserSearchError(new Error('Không tìm thấy người dùng phù hợp.'))
+    } catch (requestError) {
+      setUserSearchError(requestError)
+    } finally {
+      setUserSearchLoading(false)
+    }
   }
 
   function applyFilter(event) {
@@ -492,7 +668,13 @@ function ExpertisesPanel({ canCreate, canAssign }) {
         description="Danh sách chuyên môn và thông tin chi tiết."
         actions={
           <div className="row-actions">
-            {canAssign && <button className="button button--secondary" onClick={() => setShowAssign((value) => !value)} type="button">{showAssign ? 'Đóng gán chuyên môn' : 'Gán chuyên môn'}</button>}
+            {canAssign && <button className="button button--secondary" onClick={() => {
+              if (!showAssign) {
+                setOptionsLoading(true)
+                setOptionsError(null)
+              }
+              setShowAssign((value) => !value)
+            }} type="button">{showAssign ? 'Đóng gán chuyên môn' : 'Gán chuyên môn'}</button>}
             {canCreate && <button className="button button--primary" onClick={() => setShowCreate((value) => !value)} type="button">{showCreate ? 'Đóng biểu mẫu' : 'Tạo chuyên môn'}</button>}
           </div>
         }
@@ -512,8 +694,19 @@ function ExpertisesPanel({ canCreate, canAssign }) {
         {showAssign && canAssign && (
           <form className="api-form workforce-form" onSubmit={handleAssign}>
             <h2>Gán chuyên môn (TECHNICIAN)</h2>
-            <label><FieldTitle required>User ID</FieldTitle><input min="1" name="userId" required type="number" /></label>
-            <label><FieldTitle required>Expertise ID</FieldTitle><input min="1" name="expertiseId" required type="number" /></label>
+            {optionsError && <p className="api-form__wide workforce-error" role="alert">{optionsError.message}</p>}
+            <label><FieldTitle required>Người dùng</FieldTitle>
+              <select defaultValue="" name="userId" required>
+                <option disabled value="">{optionsLoading ? 'Đang tải danh sách...' : 'Chọn người dùng'}</option>
+                {userOptions.map((item) => <option key={item.id} value={item.id}>{[item.username, item.fullname].filter(Boolean).join(' — ')}</option>)}
+              </select>
+            </label>
+            <label><FieldTitle required>Chuyên môn</FieldTitle>
+              <select defaultValue="" name="expertiseId" required>
+                <option disabled value="">{optionsLoading ? 'Đang tải danh sách...' : 'Chọn chuyên môn'}</option>
+                {expertiseOptions.map((item) => <option key={item.id} value={item.id}>{[item.code, item.name].filter(Boolean).join(' — ')}</option>)}
+              </select>
+            </label>
             <div className="api-form__actions">
               <button className="button button--primary" disabled={submitting} type="submit">{submitting ? 'Đang gán...' : 'Gán chuyên môn'}</button>
               <button className="button button--secondary" onClick={() => setShowAssign(false)} type="button">Hủy</button>
@@ -523,7 +716,7 @@ function ExpertisesPanel({ canCreate, canAssign }) {
         <form className="workforce-filters" onSubmit={applyFilter}>
           <label><FieldTitle optional>Phạm vi</FieldTitle>
             <select onChange={(event) => setMe(event.target.value)} value={me}>
-              <option value="">Tất cả</option><option value="true">Của tôi (me=true)</option>
+              <option value="">Tất cả</option><option value="true">Của tôi</option>
             </select>
           </label>
           <button className="button button--secondary" type="submit">Áp dụng lọc</button>
@@ -536,24 +729,36 @@ function ExpertisesPanel({ canCreate, canAssign }) {
               { key: 'code', label: 'Mã chuyên môn' },
               { key: 'name', label: 'Tên chuyên môn' },
               { key: 'description', label: 'Mô tả' },
-              { key: 'id', label: 'ID' },
             ]} rowKey={(row, index) => row.id ?? index} rows={rows} />
             <Pagination data={data} loading={loading} page={page} setPage={setPage} />
           </>
         )}
       </Panel>
-      <Panel title="Tra cứu theo ID" description="Nhập mã chuyên môn để xem thông tin chi tiết.">
+      <Panel title="Tìm chuyên môn" description="Tìm theo mã hoặc tên chuyên môn.">
         <form className="workforce-lookup" onSubmit={lookupExpertise}>
-          <label><FieldTitle required>Expertise ID</FieldTitle><input min="1" onChange={(event) => setExpertiseSearch(event.target.value)} required type="number" value={expertiseSearch} /></label>
+          <label><FieldTitle required>Mã hoặc tên chuyên môn</FieldTitle><input onChange={(event) => setExpertiseSearch(event.target.value)} required value={expertiseSearch} /></label>
           <button className="button button--secondary" type="submit">Tra cứu</button>
         </form>
-        {expertiseId && <ExpertiseLookup expertiseId={expertiseId} />}
+        {expertiseId && <ExpertiseLookup search={expertiseId} />}
       </Panel>
-      <Panel title="Chuyên môn đã gán" description="Tra cứu các chuyên môn đã gán theo ID người dùng.">
+      <Panel title="Chuyên môn đã gán" description="Tìm người dùng theo mã hoặc họ tên để xem chuyên môn đã gán.">
         <form className="workforce-lookup" onSubmit={lookupAssigned}>
-          <label><FieldTitle required>User ID</FieldTitle><input min="1" onChange={(event) => setUserSearch(event.target.value)} required type="number" value={userSearch} /></label>
-          <button className="button button--secondary" type="submit">Tra cứu</button>
+          <label><FieldTitle required>Mã người dùng hoặc họ tên</FieldTitle><input onChange={(event) => {
+            setUserSearch(event.target.value)
+            setMatchedUsers([])
+            setAssignedUserId('')
+          }} required value={userSearch} /></label>
+          <button className="button button--secondary" disabled={userSearchLoading} type="submit">{userSearchLoading ? 'Đang tìm...' : 'Tra cứu'}</button>
+          {matchedUsers.length > 0 && (
+            <label><FieldTitle required>Chọn người dùng</FieldTitle>
+              <select onChange={(event) => setAssignedUserId(event.target.value)} value={assignedUserId}>
+                <option value="">Chọn người dùng</option>
+                {matchedUsers.map((item) => <option key={item.id} value={item.id}>{[item.username, item.fullname].filter(Boolean).join(' — ')}</option>)}
+              </select>
+            </label>
+          )}
         </form>
+        {userSearchError && <p className="workforce-error" role="alert">{userSearchError.message}</p>}
         {assignedUserId && (
           <AssignedExpertises canAssign={canAssign} onUnassign={handleUnassign} userId={assignedUserId} />
         )}
@@ -562,7 +767,8 @@ function ExpertisesPanel({ canCreate, canAssign }) {
   )
 }
 
-function HistoryResults({ userId, page, setPage }) {
+function HistoryResults({ user, page, setPage }) {
+  const userId = user?.id
   const params = new URLSearchParams({ userId: String(userId) })
   if (page > 1) params.set('page', String(page))
   const { data, loading, error, reload } = useApi(`/employees/history?${params}`)
@@ -575,8 +781,9 @@ function HistoryResults({ userId, page, setPage }) {
       {data && !error && !loading && itemsFrom(data) && (
         <>
           <DataTable columns={[
-            { key: 'userId', label: 'User ID' },
-            { key: 'department', label: 'Phòng ban', render: (row) => row.department?.name ?? '—' },
+            { key: 'username', label: 'Mã người dùng', sortValue: () => user?.username ?? '', render: () => user?.username ?? '—' },
+            { key: 'fullname', label: 'Họ và tên', sortValue: () => user?.fullname ?? '', render: () => user?.fullname ?? '—' },
+            { key: 'department', label: 'Phòng ban', sortValue: (row) => row.department?.code ?? row.department?.name ?? '', render: (row) => [row.department?.code, row.department?.name].filter(Boolean).join(' — ') || '—' },
             { key: 'position', label: 'Chức vụ' },
             { key: 'startDate', label: 'Ngày bắt đầu' },
             { key: 'endDate', label: 'Ngày kết thúc' },
@@ -591,12 +798,10 @@ function HistoryResults({ userId, page, setPage }) {
 function HistoryPanel() {
   const { user } = useAuth()
   const [page, setPage] = useState(1)
-  const userId = user?.id
-
   return (
     <Panel title="Lịch sử công tác" description="Lịch sử công tác của tài khoản hiện tại.">
-      {userId != null
-        ? <HistoryResults page={page} setPage={setPage} userId={userId} />
+      {user?.id != null
+        ? <HistoryResults page={page} setPage={setPage} user={user} />
         : <p className="workforce-request-state">Không thể xác định tài khoản hiện tại.</p>}
     </Panel>
   )
@@ -613,7 +818,7 @@ export default function WorkforcePage({ role }) {
 
   return (
     <section className="resource-page workforce-page">
-      <PageHeading role={role} />
+      <PageHeading />
       <nav aria-label="Quản lý nhân sự" className="workforce-tabs">
         {availableTabs.map((tab) => (
           <button

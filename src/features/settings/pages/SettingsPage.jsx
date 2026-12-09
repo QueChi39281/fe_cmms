@@ -121,7 +121,7 @@ export default function SettingsPage({ role }) {
   return (
     <section className="resource-page">
       <div className="page-heading">
-        <div><p className="eyebrow">{role.label}</p><h1>Cài đặt cá nhân</h1><p className="page-description">Cập nhật hồ sơ và thông tin bảo mật của tài khoản CMMS.</p></div>
+        <div><h1>Cài đặt cá nhân</h1><p className="page-description">Cập nhật hồ sơ và thông tin bảo mật của tài khoản CMMS.</p></div>
       </div>
       {loading && <p className="api-table-state">Đang tải hồ sơ tài khoản...</p>}
       {error && (

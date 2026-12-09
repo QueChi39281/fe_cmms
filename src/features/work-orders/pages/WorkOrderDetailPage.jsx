@@ -5,6 +5,7 @@ import FieldTitle from '../../../components/forms/FieldTitle.jsx'
 import { askAiAssistant, getAiConversationById } from '../../../services/api/ai.js'
 import { getEmployeeById } from '../../../services/api/employees.js'
 import { getEquipmentById } from '../../../services/api/equipment.js'
+import { getMaintenanceRequestById } from '../../../services/api/requests.js'
 import {
   createWorkOrderDamageReport,
   createWorkOrderDisposeProposal,
@@ -19,9 +20,11 @@ import {
   updateWorkOrderAcceptance,
   updateWorkOrderDisposeProposal,
   endWorkOrder,
+  getWorkOrderAcceptances,
   getWorkOrderAssignees,
   getWorkOrderById,
   getWorkOrderDamageReports,
+  getWorkOrderDisposeProposals,
   startWorkOrder,
   updateWorkOrderDamageReport,
 } from '../../../services/api/workOrders.js'
@@ -178,6 +181,7 @@ export default function WorkOrderDetailPage({ role }) {
   const [assignmentResult, setAssignmentResult] = useState({ id: null, assigned: false, error: null })
   const [creatorResult, setCreatorResult] = useState({ id: null, name: null, error: null })
   const [deviceResult, setDeviceResult] = useState({ id: null, code: null, error: null })
+  const [ticketResult, setTicketResult] = useState({ id: null, label: null, error: null })
   const [damageReportResult, setDamageReportResult] = useState({ taskId: null, reports: [], error: null })
   const [selectedAction, setSelectedAction] = useState('')
   const [editingDamageReport, setEditingDamageReport] = useState(null)
@@ -189,6 +193,13 @@ export default function WorkOrderDetailPage({ role }) {
   const [actionSubmitting, setActionSubmitting] = useState(false)
   const [reportSubmittingId, setReportSubmittingId] = useState(null)
   const [recordConfirmationSubmitting, setRecordConfirmationSubmitting] = useState(false)
+  const [recordType, setRecordType] = useState('acceptance')
+  const [recordOptionsResult, setRecordOptionsResult] = useState({
+    taskId: null,
+    acceptances: [],
+    disposeProposals: [],
+    error: null,
+  })
   const [transitionSubmitting, setTransitionSubmitting] = useState(false)
   const [submittedActions, setSubmittedActions] = useState([])
   const [reloadKey, setReloadKey] = useState(0)
@@ -203,6 +214,7 @@ export default function WorkOrderDetailPage({ role }) {
   const canLoadDamageReports = role.id !== 'technician' || isAssigned
   const damageReportsLoading = canLoadDamageReports && damageReportResult.taskId !== taskId
   const damageReportsError = damageReportResult.taskId === taskId ? damageReportResult.error : null
+  const recordOptions = recordOptionsResult.taskId === taskId ? recordOptionsResult : null
   const aiStorageKey = `cmms-task-ai-conversation-${taskId}`
   const storedAiConversationId = Number(sessionStorage.getItem(aiStorageKey))
   const hasStoredAiConversation = Number.isInteger(storedAiConversationId) && storedAiConversationId > 0
@@ -215,13 +227,14 @@ export default function WorkOrderDetailPage({ role }) {
     && hasStoredAiConversation
   const detailCreatorId = task?.creatorId
   const detailDeviceId = task?.deviceId
+  const detailTicketId = task?.ticketId
 
   useEffect(() => {
     if (!validTaskId) return undefined
     let active = true
     getWorkOrderById(taskId)
       .then((loadedTask) => {
-        if (!loadedTask?.id) throw new Error('Không nhận được mã Task.')
+        if (!loadedTask?.id) throw new Error('Không nhận được thông tin công việc.')
         if (active) setTaskResult({ id: taskId, task: loadedTask, error: null, loading: false })
       })
       .catch((error) => {
@@ -268,17 +281,39 @@ export default function WorkOrderDetailPage({ role }) {
     return () => { active = false }
   }, [isAssigned, reloadKey, role.id, taskId, validTaskId])
 
+  useEffect(() => {
+    if (!validTaskId || role.id === 'technician') return undefined
+    let active = true
+    const query = { taskId: String(taskId) }
+    const requests = [
+      fetchAllPages(getWorkOrderAcceptances, 'biên bản nghiệm thu', query),
+      ['admin', 'manager'].includes(role.id)
+        ? fetchAllPages(getWorkOrderDisposeProposals, 'đề xuất thanh lý', query)
+        : Promise.resolve([]),
+    ]
+    Promise.all(requests)
+      .then(([acceptances, disposeProposals]) => {
+        if (active) setRecordOptionsResult({ taskId, acceptances, disposeProposals, error: null })
+      })
+      .catch((error) => {
+        if (!active) return
+        setRecordOptionsResult({ taskId, acceptances: [], disposeProposals: [], error })
+        notifyRequestError(error)
+      })
+    return () => { active = false }
+  }, [role.id, taskId, validTaskId])
+
   async function handleConfirmDamageReport(report) {
     setReportSubmittingId(report.id)
     try {
       const confirmed = await confirmWorkOrderDamageReport(report.id)
-      if (!confirmed?.id) throw new Error('Không nhận được mã báo cáo hư hỏng đã xác nhận.')
+      if (!confirmed?.id) throw new Error('Không nhận được thông tin báo cáo hư hỏng đã xác nhận.')
       setDamageReportResult((current) => ({
         taskId,
         reports: current.reports.map((item) => Number(item.id) === Number(confirmed.id) ? confirmed : item),
         error: null,
       }))
-      notifyToast('success', `Đã xác nhận báo cáo hư hỏng #${report.id}.`)
+      notifyToast('success', 'Đã xác nhận báo cáo hư hỏng.')
     } catch (error) {
       notifyRequestError(error)
     } finally {
@@ -287,7 +322,7 @@ export default function WorkOrderDetailPage({ role }) {
   }
 
   async function handleDeleteDamageReport(report) {
-    if (!window.confirm(`Bạn có chắc chắn muốn xóa báo cáo hư hỏng #${report.id} không?`)) return
+    if (!window.confirm('Bạn có chắc chắn muốn xóa báo cáo hư hỏng này không?')) return
     setReportSubmittingId(report.id)
     try {
       await deleteWorkOrderDamageReport(report.id)
@@ -296,7 +331,7 @@ export default function WorkOrderDetailPage({ role }) {
         reports: current.reports.filter((item) => Number(item.id) !== Number(report.id)),
         error: null,
       }))
-      notifyToast('success', `Đã xóa báo cáo hư hỏng #${report.id}.`)
+      notifyToast('success', 'Đã xóa báo cáo hư hỏng.')
     } catch (error) {
       notifyRequestError(error)
     } finally {
@@ -309,23 +344,25 @@ export default function WorkOrderDetailPage({ role }) {
     const form = event.currentTarget
     const formData = new FormData(form)
     const recordId = positiveIdOrNull(formData.get('recordId'))
-    const recordType = String(formData.get('recordType') ?? '')
-    const canConfirmType = recordType === 'acceptance'
+    const selectedRecordType = String(formData.get('recordType') ?? '')
+    const canConfirmType = selectedRecordType === 'acceptance'
       ? ['admin', 'manager', 'equipment-user'].includes(role.id)
-      : recordType === 'disposeProposal' && ['admin', 'manager'].includes(role.id)
+      : selectedRecordType === 'disposeProposal' && ['admin', 'manager'].includes(role.id)
     if (!recordId || !canConfirmType) {
-      notifyToast('error', 'Nhập mã hồ sơ hợp lệ để xác nhận.')
+      notifyToast('error', 'Hãy chọn hồ sơ hợp lệ để xác nhận.')
       return
     }
 
     setRecordConfirmationSubmitting(true)
     try {
-      const result = recordType === 'acceptance'
+      const result = selectedRecordType === 'acceptance'
         ? await confirmWorkOrderAcceptance(recordId)
         : await confirmWorkOrderDisposeProposal(recordId)
-      if (!result?.id) throw new Error('Không nhận được mã hồ sơ đã xác nhận.')
-      notifyToast('success', `Đã gửi xác nhận hồ sơ #${result.id}.`)
+      if (!result?.id) throw new Error('Không nhận được thông tin hồ sơ đã xác nhận.')
+      notifyToast('success', 'Đã gửi xác nhận hồ sơ.')
       form.reset()
+      setRecordType('acceptance')
+      setReloadKey((key) => key + 1)
     } catch (error) {
       notifyRequestError(error)
     } finally {
@@ -390,6 +427,23 @@ export default function WorkOrderDetailPage({ role }) {
     return () => { active = false }
   }, [detailCreatorId, detailDeviceId])
 
+  useEffect(() => {
+    if (!detailTicketId) return undefined
+    let active = true
+    getMaintenanceRequestById(detailTicketId)
+      .then((ticket) => {
+        if (!active) return
+        const label = [ticket.device?.code, ticket.description].filter(Boolean).join(' — ')
+        setTicketResult({ id: Number(detailTicketId), label: label || 'Yêu cầu sửa chữa', error: null })
+      })
+      .catch((error) => {
+        if (!active) return
+        setTicketResult({ id: Number(detailTicketId), label: null, error })
+        notifyRequestError(error)
+      })
+    return () => { active = false }
+  }, [detailTicketId])
+
   async function handleTransition(action) {
     if (!task || !isAssigned || transitionSubmitting) return
     setTransitionSubmitting(true)
@@ -397,7 +451,7 @@ export default function WorkOrderDetailPage({ role }) {
       const updatedTask = action === 'start'
         ? await startWorkOrder(task.id)
         : await endWorkOrder(task.id)
-      if (!updatedTask?.id) throw new Error('Không nhận được mã Task.')
+      if (!updatedTask?.id) throw new Error('Không nhận được thông tin công việc.')
       setTaskResult({ id: taskId, task: updatedTask, error: null, loading: false })
       notifyToast('success', action === 'start' ? 'Đã bắt đầu Task.' : 'Đã hoàn thành Task.')
     } catch (error) {
@@ -441,7 +495,7 @@ export default function WorkOrderDetailPage({ role }) {
         : editingSubmission
           ? await updateAction(editingSubmission.id, payload)
           : await createAction({ taskId: Number(task.id), ...payload })
-      if (!saved?.id) throw new Error('Không nhận được mã bản ghi.')
+      if (!saved?.id) throw new Error('Không nhận được thông tin hồ sơ.')
       if (selectedAction === 'damageReport') {
         setDamageReportResult((current) => {
           const reports = current.taskId === taskId ? current.reports : []
@@ -478,10 +532,10 @@ export default function WorkOrderDetailPage({ role }) {
       setEditingSubmission(null)
       form.reset()
       notifyToast('success', updatingDamageReport
-        ? `Đã cập nhật báo cáo hư hỏng #${saved.id}.`
+        ? 'Đã cập nhật báo cáo hư hỏng.'
         : editingSubmission
-          ? `Đã cập nhật ${actionLabels[selectedAction].toLocaleLowerCase('vi')} #${saved.id}.`
-          : `Đã tạo ${actionLabels[selectedAction].toLocaleLowerCase('vi')} #${saved.id}.`)
+          ? `Đã cập nhật ${actionLabels[selectedAction].toLocaleLowerCase('vi')}.`
+          : `Đã tạo ${actionLabels[selectedAction].toLocaleLowerCase('vi')}.`)
     } catch (error) {
       notifyRequestError(error)
     } finally {
@@ -491,7 +545,7 @@ export default function WorkOrderDetailPage({ role }) {
   }
 
   async function handleDeleteSubmission(submission) {
-    if (!window.confirm(`Bạn có chắc chắn muốn xóa ${actionLabels[submission.type].toLocaleLowerCase('vi')} #${submission.id} không?`)) return
+    if (!window.confirm(`Bạn có chắc chắn muốn xóa ${actionLabels[submission.type].toLocaleLowerCase('vi')} này không?`)) return
     const deleteAction = submission.type === 'acceptance' ? deleteWorkOrderAcceptance : deleteWorkOrderDisposeProposal
     setActionSubmitting(true)
     try {
@@ -501,7 +555,7 @@ export default function WorkOrderDetailPage({ role }) {
         setEditingSubmission(null)
         setSelectedAction('')
       }
-      notifyToast('success', `Đã xóa bản ghi #${submission.id}.`)
+      notifyToast('success', `Đã xóa ${actionLabels[submission.type].toLocaleLowerCase('vi')}.`)
     } catch (error) {
       notifyRequestError(error)
     } finally {
@@ -566,7 +620,7 @@ export default function WorkOrderDetailPage({ role }) {
   }
 
   if (!validTaskId) {
-    return <section className="resource-page"><div className="api-feedback api-feedback--error" role="alert">Mã Task không hợp lệ.</div></section>
+    return <section className="resource-page"><div className="api-feedback api-feedback--error" role="alert">Công việc không hợp lệ.</div></section>
   }
   if (taskLoading) {
     return <section className="resource-page"><p className="api-table-state">Đang tải thông tin Task...</p></section>
@@ -604,13 +658,18 @@ export default function WorkOrderDetailPage({ role }) {
   const deviceCode = deviceResult.id === Number(task.deviceId)
     ? deviceResult.error ? 'Không tải được mã thiết bị' : deviceResult.code || 'Không có mã thiết bị'
     : task.deviceId ? 'Đang tải...' : 'Chưa liên kết'
+  const ticketLabel = !task.ticketId
+    ? 'Chưa liên kết'
+    : ticketResult.id === Number(task.ticketId)
+      ? ticketResult.error ? 'Không tải được thông tin yêu cầu' : ticketResult.label || 'Yêu cầu sửa chữa'
+      : 'Đang tải...'
   const taskFields = [
-    ['Mã Task', `TASK-${task.id}`],
+    ['Tiêu đề', task.title || '—'],
     ['Người tạo', creatorName],
     ['Loại công việc', taskTags[task.tag] ?? task.tag ?? '—'],
     ['Trạng thái', taskStages[task.stage] ?? task.stage ?? '—'],
     ['Thiết bị', deviceCode],
-    ['Yêu cầu sửa chữa', task.ticketId ? `#${task.ticketId}` : 'Chưa liên kết'],
+    ['Yêu cầu sửa chữa', ticketLabel],
     ['Lịch bắt đầu', formatDate(task.scheduledStartAt)],
     ['Lịch kết thúc', formatDate(task.scheduledEndAt)],
     ['Bắt đầu thực tế', formatDate(task.actualStartAt)],
@@ -623,8 +682,7 @@ export default function WorkOrderDetailPage({ role }) {
     <section className="resource-page work-order-detail">
       <div className="page-heading">
         <div>
-          <p className="eyebrow">{role.label} / Task</p>
-          <h1>{task.title || `Task #${task.id}`}</h1>
+          <h1>{task.title || 'Chi tiết công việc'}</h1>
           <p className="page-description">Chi tiết công việc và các thao tác dành cho vai trò của bạn.</p>
         </div>
         <Link className="button button--secondary" to={`/${role.id}/work-orders`}><ArrowLeft size={14} /> Về danh sách Task</Link>
@@ -714,7 +772,7 @@ export default function WorkOrderDetailPage({ role }) {
             {damageReports.map((report) => (
               <article className="work-order-detail__damage-report" key={report.id}>
                 <header>
-                  <strong>Báo cáo #{report.id}</strong>
+                  <strong>Báo cáo hư hỏng</strong>
                   <span className={`work-order-detail__report-status work-order-detail__report-status--${report.status}`}>
                     {proposalStatuses[report.status] ?? report.status}
                   </span>
@@ -740,16 +798,36 @@ export default function WorkOrderDetailPage({ role }) {
             <header className="work-order-detail__report-heading">
               <div>
                 <h3>Xác nhận hồ sơ bảo trì</h3>
-                <p>Nhập mã hồ sơ thanh lý hoặc nghiệm thu do người tạo cung cấp để xác nhận.</p>
+                <p>Chọn hồ sơ thanh lý hoặc nghiệm thu của công việc này để xác nhận.</p>
               </div>
             </header>
             <form className="work-order-detail__actions" onSubmit={handleConfirmMaintenanceRecord}>
-              <label><FieldTitle required>Loại hồ sơ</FieldTitle><select aria-label="Loại hồ sơ" name="recordType">
+              <label><FieldTitle required>Loại hồ sơ</FieldTitle><select aria-label="Loại hồ sơ" name="recordType" onChange={(event) => setRecordType(event.target.value)} value={recordType}>
                 {['admin', 'manager'].includes(role.id) && <option value="disposeProposal">Đề xuất thanh lý</option>}
                 <option value="acceptance">Biên bản nghiệm thu</option>
               </select></label>
-              <label><FieldTitle required>Mã hồ sơ</FieldTitle><input aria-label="Mã hồ sơ" min="1" name="recordId" placeholder="Mã hồ sơ" required type="number" /></label>
-              <button className="button button--primary" disabled={recordConfirmationSubmitting} type="submit">
+              <label><FieldTitle required>Hồ sơ</FieldTitle>
+                <select
+                  aria-label="Hồ sơ cần xác nhận"
+                  disabled={!recordOptions || Boolean(recordOptions.error) || recordConfirmationSubmitting}
+                  name="recordId"
+                  required
+                >
+                  <option value="">
+                    {!recordOptions ? 'Đang tải hồ sơ...' : recordOptions.error ? 'Không tải được hồ sơ' : 'Chọn hồ sơ'}
+                  </option>
+                  {(recordType === 'acceptance' ? recordOptions?.acceptances : recordOptions?.disposeProposals)?.map((record) => (
+                    <option key={record.id} value={record.id}>
+                      {[record.content, formatDate(record.createdAt)].filter(Boolean).join(' — ')
+                        || (recordType === 'acceptance' ? 'Biên bản nghiệm thu' : 'Đề xuất thanh lý')}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {!recordOptions?.error && recordOptions && !(recordType === 'acceptance' ? recordOptions.acceptances : recordOptions.disposeProposals).length && (
+                <p className="work-order-detail__notice">Chưa có hồ sơ phù hợp cho công việc này.</p>
+              )}
+              <button className="button button--primary" disabled={recordConfirmationSubmitting || !recordOptions || Boolean(recordOptions.error)} type="submit">
                 {recordConfirmationSubmitting ? 'Đang xác nhận...' : 'Xác nhận'}
               </button>
             </form>
@@ -769,8 +847,8 @@ export default function WorkOrderDetailPage({ role }) {
                     ref={damageReportFormRef}
                   >
                     <h3>{editingDamageReport
-                      ? `Cập nhật báo cáo hư hỏng #${editingDamageReport.id}`
-                      : editingSubmission ? `Cập nhật ${actionLabels[selectedAction].toLocaleLowerCase('vi')} #${editingSubmission.id}` : actionLabels[selectedAction]}</h3>
+                      ? 'Cập nhật báo cáo hư hỏng'
+                      : editingSubmission ? `Cập nhật ${actionLabels[selectedAction].toLocaleLowerCase('vi')}` : actionLabels[selectedAction]}</h3>
                     <label className="api-form__wide"><FieldTitle optional>Nội dung</FieldTitle><textarea className="work-order-detail__content-input" defaultValue={editingDamageReport?.content ?? editingSubmission?.content ?? ''} name="content" /></label>
                     {editingDamageReport && (
                       <label><FieldTitle optional>Trạng thái báo cáo</FieldTitle>
@@ -831,7 +909,7 @@ export default function WorkOrderDetailPage({ role }) {
                   {damageReports.map((report) => (
                     <article className="work-order-detail__damage-report" key={report.id}>
                       <header>
-                        <strong>Báo cáo #{report.id}</strong>
+                        <strong>Báo cáo hư hỏng</strong>
                         <span className={`work-order-detail__report-status work-order-detail__report-status--${report.status}`}>
                           {proposalStatuses[report.status] ?? report.status}
                         </span>
@@ -920,7 +998,7 @@ export default function WorkOrderDetailPage({ role }) {
                 <h3>Bản ghi đã gửi trong phiên này</h3>
                 {submittedActions.map((submission) => (
                   <article key={`${submission.type}-${submission.id}`}>
-                    <strong>{actionLabels[submission.type]} #{submission.id}</strong>
+                    <strong>{actionLabels[submission.type]}</strong>
                     <span>{proposalStatuses[submission.status] ?? submission.status}</span>
                     <p>{submission.content || 'Không có nội dung mô tả.'}</p>
                     <small>{formatDate(submission.createdAt)}</small>

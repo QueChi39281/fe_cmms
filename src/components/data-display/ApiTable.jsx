@@ -1,5 +1,24 @@
-import { useMemo, useState } from 'react'
+import { isValidElement, useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, RefreshCw } from 'lucide-react'
+
+function getRenderedText(value) {
+  if (typeof value === 'string' || typeof value === 'number') return String(value)
+  if (Array.isArray(value)) return value.map(getRenderedText).join(' ')
+  if (isValidElement(value)) return getRenderedText(value.props.children)
+  return ''
+}
+
+function getSortValue(row, column) {
+  if (column.sortValue) return column.sortValue(row)
+  const value = row[column.key]
+  if (value !== undefined) {
+    if (value && typeof value === 'object') {
+      return value.code ?? value.name ?? value.fullname ?? value.username ?? value.title ?? ''
+    }
+    return value
+  }
+  return column.render ? getRenderedText(column.render(row, 0)) : ''
+}
 
 export default function ApiTable({ columns, rows, loading, error, onRetry, actions }) {
   const [sort, setSort] = useState({ key: null, direction: 'asc' })
@@ -8,8 +27,8 @@ export default function ApiTable({ columns, rows, loading, error, onRetry, actio
     const column = columns.find((item) => item.key === sort.key)
     if (!column) return rows
     return [...rows].sort((a, b) => {
-      const left = column.sortValue ? column.sortValue(a) : a[sort.key]
-      const right = column.sortValue ? column.sortValue(b) : b[sort.key]
+      const left = getSortValue(a, column)
+      const right = getSortValue(b, column)
       const leftMissing = left == null || (typeof left === 'number' && Number.isNaN(left))
       const rightMissing = right == null || (typeof right === 'number' && Number.isNaN(right))
       if (leftMissing && rightMissing) return 0
@@ -40,7 +59,7 @@ export default function ApiTable({ columns, rows, loading, error, onRetry, actio
                   column.sticky && 'api-table__sticky-column',
                   column.compact && 'api-table__compact-column',
                 ].filter(Boolean).join(' ') || undefined} key={column.key}>
-                  {column.sortable ? (
+                  {column.sortable !== false && column.key !== 'actions' ? (
                     <button className="table-sort" onClick={() => toggleSort(column.key)} type="button">
                       {column.label}
                       {sort.key !== column.key ? <ArrowUpDown size={12} /> : sort.direction === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />}

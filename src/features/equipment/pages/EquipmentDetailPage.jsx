@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { Save, UserPlus } from 'lucide-react'
+import { List, Save, UserPlus } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
+import ImageThumbnail from '../../../components/common/ImageThumbnail.jsx'
 import { useApi } from '../../../hooks/useApi.js'
 import { getEmployeeById, getEmployees } from '../../../services/api/employees.js'
 import {
@@ -12,8 +13,9 @@ import {
   getDeviceSources,
   updateEquipment,
 } from '../../../services/api/equipment.js'
+import { getWorkOrderAssignees, getWorkOrders } from '../../../services/api/workOrders.js'
 import { notifyRequestError, notifyToast } from '../../../services/feedback/toast.js'
-import { equipmentStates, stateTransitions } from '../equipment.constants.js'
+import { equipmentStateSortValue, equipmentStates, stateTransitions } from '../equipment.constants.js'
 import { formatDate } from '../../../utils/formatters.js'
 
 function displayValue(value) {
@@ -61,10 +63,123 @@ async function fetchAllEmployees() {
   return employees
 }
 
+async function fetchAllPages(fetchPage, query, resourceName) {
+  const items = []
+  let total = 0
+  let page = 1
+  do {
+    const params = new URLSearchParams({ ...query, page: String(page), limit: '100' })
+    const result = await fetchPage(`?${params}`)
+    if (!Array.isArray(result?.items) || !Number.isFinite(Number(result.total))) {
+      throw new Error(`Dữ liệu ${resourceName} trả về không đúng định dạng.`)
+    }
+    items.push(...result.items)
+    total = Number(result.total)
+    if (items.length >= total) break
+    if (!result.items.length) throw new Error(`Không thể tải đủ danh sách ${resourceName}.`)
+    page += 1
+  } while (items.length < total)
+  return items
+}
+
+function taskTimestamp(task) {
+  return task.actualEndAt || task.actualStartAt || task.createdAt || task.updatedAt
+    || task.scheduledEndAt || task.scheduledStartAt
+}
+
+function DeviceTaskHistory({ deviceId, role }) {
+  const [tasks, setTasks] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const [reloadKey, setReloadKey] = useState(0)
+  const canViewAllTasks = role.id === 'admin' || role.id === 'manager'
+
+  useEffect(() => {
+    let active = true
+    const query = { deviceId: String(deviceId) }
+    if (canViewAllTasks) query.me = 'false'
+    fetchAllPages(getWorkOrders, query, 'Task')
+      .then(async (deviceTasks) => {
+        const tasksWithAssignees = await Promise.all(deviceTasks.map(async (task) => {
+          const assigneeQuery = { taskId: String(task.id) }
+          if (canViewAllTasks) assigneeQuery.me = 'false'
+          const assignees = await fetchAllPages(
+            getWorkOrderAssignees,
+            assigneeQuery,
+            'nhân viên kỹ thuật',
+          )
+          const employees = await Promise.all([...new Set(assignees
+            .map((assignee) => Number(assignee.assigneeId))
+            .filter((id) => Number.isSafeInteger(id) && id > 0))]
+            .map((employeeId) => getEmployeeById(employeeId)))
+          return {
+            ...task,
+            technicians: employees
+              .map((employee) => employee.user?.fullname || employee.user?.username)
+              .filter(Boolean),
+          }
+        }))
+        if (active) setTasks(tasksWithAssignees)
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => { active = false }
+  }, [canViewAllTasks, deviceId, reloadKey])
+
+  const columns = [
+    { key: 'index', label: 'STT', render: (_task, index) => index + 1 },
+    {
+      key: 'title',
+      label: 'Tiêu đề',
+      sortable: true,
+      sortValue: (task) => task.title || '',
+      render: (task) => <Link className="device-code-link" to={`/${role.id}/work-orders/${task.id}`}>{task.title || 'Chi tiết công việc'}</Link>,
+    },
+    {
+      key: 'technicians',
+      label: 'Nhân viên kỹ thuật',
+      sortable: true,
+      sortValue: (task) => task.technicians.join(', '),
+      render: (task) => task.technicians.join(', ') || '—',
+    },
+    {
+      key: 'occurredAt',
+      label: 'Thời gian',
+      sortable: true,
+      sortValue: (task) => taskTimestamp(task) ? new Date(taskTimestamp(task)).getTime() : null,
+      render: (task) => {
+        const timestamp = taskTimestamp(task)
+        return timestamp && !Number.isNaN(new Date(timestamp).getTime())
+          ? new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(timestamp))
+          : '—'
+      },
+    },
+  ]
+
+  return (
+    <ApiTable
+      columns={columns}
+      error={error}
+      loading={loading}
+      onRetry={() => {
+        setError(null)
+        setLoading(true)
+        setReloadKey((key) => key + 1)
+      }}
+      rows={tasks}
+    />
+  )
+}
+
 export default function EquipmentDetailPage({ role }) {
   const { deviceId } = useParams()
   const [searchParams] = useSearchParams()
   const [historyPage, setHistoryPage] = useState(1)
+  const [showDeviceTasks, setShowDeviceTasks] = useState(false)
   const [editing, setEditing] = useState(searchParams.get('edit') === '1')
   const [submitting, setSubmitting] = useState(false)
   const [showAssignmentForm, setShowAssignmentForm] = useState(false)
@@ -310,15 +425,11 @@ export default function EquipmentDetailPage({ role }) {
 
   const details = [
     ['Mã thiết bị', device.code],
-    ['ID', device.id],
     ['Model', device.model],
     ['Số serial', device.serialNumber],
-    ['Danh mục', device.category?.name],
-    ['ID danh mục', device.category?.id],
-    ['Nhà sản xuất', device.manufacturer?.name],
-    ['ID nhà sản xuất', device.manufacturer?.id],
-    ['Nhà cung cấp', device.supplier?.name],
-    ['ID nhà cung cấp', device.supplier?.id],
+    ['Danh mục', [device.category?.code, device.category?.name].filter(Boolean).join(' — ')],
+    ['Nhà sản xuất', [device.manufacturer?.code, device.manufacturer?.name].filter(Boolean).join(' — ')],
+    ['Nhà cung cấp', [device.supplier?.code, device.supplier?.name].filter(Boolean).join(' — ')],
     ['Trạng thái', equipmentStates[device.state] ?? device.state],
     ['Vị trí lắp đặt', device.installLocation],
     ['Nhân viên đang được giao', employeeAssignmentLoading
@@ -349,15 +460,15 @@ export default function EquipmentDetailPage({ role }) {
       label: 'STT',
       render: (_entry, index) => (Number(history?.page ?? historyPage) - 1) * Number(history?.limit ?? 20) + index + 1,
     },
-    { key: 'oldState', label: 'Trạng thái trước', sortable: true, render: (entry) => equipmentStates[entry.oldState] ?? entry.oldState },
-    { key: 'newState', label: 'Trạng thái mới', sortable: true, render: (entry) => equipmentStates[entry.newState] ?? entry.newState },
+    { key: 'oldState', label: 'Trạng thái trước', sortable: true, sortValue: (entry) => equipmentStateSortValue(entry.oldState), render: (entry) => equipmentStates[entry.oldState] ?? entry.oldState },
+    { key: 'newState', label: 'Trạng thái mới', sortable: true, sortValue: (entry) => equipmentStateSortValue(entry.newState), render: (entry) => equipmentStates[entry.newState] ?? entry.newState },
     {
       key: 'description',
       label: 'Mô tả',
       render: (entry) => {
         const taskId = Number(entry.task?.id ?? entry.taskId)
         if (Number.isSafeInteger(taskId) && taskId > 0) {
-          return <Link className="device-code-link" to={`/${role.id}/work-orders/${taskId}`}>{entry.task?.title || `Task #${taskId}`}</Link>
+          return <Link className="device-code-link" to={`/${role.id}/work-orders/${taskId}`}>{entry.task?.title || 'Chi tiết công việc'}</Link>
         }
         return entry.description || `${equipmentStates[entry.oldState] ?? entry.oldState} → ${equipmentStates[entry.newState] ?? entry.newState}`
       },
@@ -377,7 +488,7 @@ export default function EquipmentDetailPage({ role }) {
   return (
     <section className="resource-page">
       <div className="page-heading">
-        <div><p className="eyebrow">Không gian làm việc / {role.label} / Thiết bị / Hồ sơ thiết bị</p><h1>{device.code}</h1></div>
+        <div><h1>{device.code}</h1></div>
         <div className="row-actions">
           {canManage && <button className="button button--primary" onClick={() => editing ? setEditing(false) : openEditor()} type="button">{editing ? 'Đóng chỉnh sửa' : 'Chỉnh sửa'}</button>}
           <Link className="button button--secondary" to={`/${role.id}/equipment`}>Quay lại danh sách</Link>
@@ -387,9 +498,9 @@ export default function EquipmentDetailPage({ role }) {
         <form className="api-form" onSubmit={handleUpdate}>
           <h2>Cập nhật thông tin thiết bị</h2>
           <label><span className="form-label-title">Mã thiết bị<span aria-hidden="true" className="required-mark">*</span></span><input defaultValue={device.code} name="code" pattern="\S.*" required title="Mã thiết bị không được để trống hoặc bắt đầu bằng khoảng trắng." /></label>
-          <label><span className="form-label-title">Danh mục<span aria-hidden="true" className="required-mark">*</span></span><select defaultValue={String(device.category?.id ?? '')} name="categoryId" required>{references.categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
-          <label><span className="form-label-title">Nhà sản xuất<span aria-hidden="true" className="required-mark">*</span></span><select defaultValue={String(device.manufacturer?.id ?? '')} name="manufacturerId" required>{references.manufacturers.map((source) => <option key={source.id} value={source.id}>{source.name}</option>)}</select></label>
-          <label><span className="form-label-title">Nhà cung cấp<span aria-hidden="true" className="required-mark">*</span></span><select defaultValue={String(device.supplier?.id ?? '')} name="supplierId" required>{references.suppliers.map((source) => <option key={source.id} value={source.id}>{source.name}</option>)}</select></label>
+          <label><span className="form-label-title">Danh mục<span aria-hidden="true" className="required-mark">*</span></span><select defaultValue={String(device.category?.id ?? '')} name="categoryId" required>{references.categories.map((category) => <option key={category.id} value={category.id}>{[category.code, category.name].filter(Boolean).join(' — ')}</option>)}</select></label>
+          <label><span className="form-label-title">Nhà sản xuất<span aria-hidden="true" className="required-mark">*</span></span><select defaultValue={String(device.manufacturer?.id ?? '')} name="manufacturerId" required>{references.manufacturers.map((source) => <option key={source.id} value={source.id}>{[source.code, source.name].filter(Boolean).join(' — ')}</option>)}</select></label>
+          <label><span className="form-label-title">Nhà cung cấp<span aria-hidden="true" className="required-mark">*</span></span><select defaultValue={String(device.supplier?.id ?? '')} name="supplierId" required>{references.suppliers.map((source) => <option key={source.id} value={source.id}>{[source.code, source.name].filter(Boolean).join(' — ')}</option>)}</select></label>
           <label>Model<input defaultValue={device.model ?? ''} name="model" /></label>
           <label>Số serial<input defaultValue={device.serialNumber ?? ''} name="serialNumber" /></label>
           <label>Ngày sản xuất<input defaultValue={dateForInput(device.manufactureDate)} name="manufactureDate" type="date" /></label>
@@ -513,16 +624,27 @@ export default function EquipmentDetailPage({ role }) {
         </section>
         {device.images?.length > 0 && (
           <div className="device-images">
-            {device.images.map((image) => <a href={image.url} key={image.id} rel="noreferrer" target="_blank">{image.fileName || `Ảnh thiết bị ${image.id}`}</a>)}
+            {device.images.map((image, index) => <ImageThumbnail alt={image.fileName || `Ảnh thiết bị ${index + 1}`} key={image.id} src={image.url} />)}
           </div>
         )}
       </section>
       <section className="equipment-history-section">
         <div className="page-heading equipment-history-heading">
           <div><h2>Lịch sử trạng thái</h2></div>
-          <button className="button button--secondary" disabled={historyLoading} onClick={reloadHistory} type="button">Làm mới</button>
+          <div className="row-actions">
+            <button className="button button--secondary" onClick={() => setShowDeviceTasks((visible) => !visible)} type="button">
+              <List size={15} />{showDeviceTasks ? 'Ẩn Task' : 'Task của thiết bị'}
+            </button>
+            <button className="button button--secondary" disabled={historyLoading} onClick={reloadHistory} type="button">Làm mới</button>
+          </div>
         </div>
         <ApiTable columns={historyColumns} error={historyError} loading={historyLoading} onRetry={reloadHistory} rows={historyRows} />
+        {showDeviceTasks && (
+          <div className="equipment-related-tasks">
+            <h3>Danh sách Task của thiết bị</h3>
+            <DeviceTaskHistory deviceId={device.id} role={role} />
+          </div>
+        )}
         {history && !historyError && (
           <div className="pagination-bar">
             <span>{history.total} bản ghi lịch sử</span>

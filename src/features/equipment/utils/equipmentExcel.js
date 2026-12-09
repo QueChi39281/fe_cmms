@@ -5,8 +5,14 @@ const workbookMimeType = 'application/vnd.openxmlformats-officedocument.spreadsh
 const importHeaderAliases = {
   code: ['ma_thiet_bi', 'code'],
   categoryId: ['id_danh_muc', 'category_id', 'categoryid'],
+  categoryCode: ['ma_danh_muc', 'category_code', 'categorycode'],
+  categoryName: ['ten_danh_muc', 'danh_muc', 'category_name', 'categoryname'],
   manufacturerId: ['id_nha_san_xuat', 'manufacturer_id', 'manufacturerid'],
+  manufacturerCode: ['ma_nha_san_xuat', 'manufacturer_code', 'manufacturercode'],
+  manufacturerName: ['ten_nha_san_xuat', 'nha_san_xuat', 'manufacturer_name', 'manufacturername'],
   supplierId: ['id_nha_cung_cap', 'supplier_id', 'supplierid'],
+  supplierCode: ['ma_nha_cung_cap', 'supplier_code', 'suppliercode'],
+  supplierName: ['ten_nha_cung_cap', 'nha_cung_cap', 'supplier_name', 'suppliername'],
   model: ['model'],
   serialNumber: ['so_serial', 'serial_number', 'serialnumber'],
   manufactureDate: ['ngay_san_xuat', 'manufacture_date', 'manufacturedate'],
@@ -63,8 +69,9 @@ function addInstructions(workbook) {
   sheet.addRows([
     ['Hướng dẫn nhập thiết bị'],
     ['Nhập dữ liệu ở sheet ThietBi, bắt đầu từ dòng 2. Không sửa tên các cột.'],
-    ['Các trường bắt buộc: Mã thiết bị, ID danh mục, ID nhà sản xuất, ID nhà cung cấp.'],
-    ['Các ID phải tồn tại. Ngày nhập theo định dạng YYYY-MM-DD; giá không âm, tối đa 2 chữ số thập phân.'],
+    ['Các trường bắt buộc: Mã thiết bị, Tên danh mục, Tên nhà sản xuất, Tên nhà cung cấp.'],
+    ['Có thể điền thêm mã danh mục, mã nhà sản xuất và mã nhà cung cấp để chọn đúng thông tin.'],
+    ['Ngày nhập theo định dạng YYYY-MM-DD; giá không âm, tối đa 2 chữ số thập phân.'],
     ['Thông số kỹ thuật nhập dưới dạng JSON object, ví dụ: {"ram":"16GB"}.'],
     ['Trạng thái và các trường hệ thống không được nhập; trạng thái thiết bị thay đổi bằng chức năng trên giao diện.'],
   ])
@@ -77,9 +84,12 @@ export async function downloadEquipmentTemplate() {
   const sheet = workbook.addWorksheet('ThietBi')
   sheet.columns = [
     { header: 'Mã thiết bị', key: 'code', width: 20 },
-    { header: 'ID danh mục', key: 'categoryId', width: 16 },
-    { header: 'ID nhà sản xuất', key: 'manufacturerId', width: 20 },
-    { header: 'ID nhà cung cấp', key: 'supplierId', width: 20 },
+    { header: 'Mã danh mục', key: 'categoryCode', width: 16 },
+    { header: 'Tên danh mục', key: 'category', width: 24 },
+    { header: 'Mã nhà sản xuất', key: 'manufacturerCode', width: 20 },
+    { header: 'Tên nhà sản xuất', key: 'manufacturer', width: 24 },
+    { header: 'Mã nhà cung cấp', key: 'supplierCode', width: 20 },
+    { header: 'Tên nhà cung cấp', key: 'supplier', width: 24 },
     { header: 'Model', key: 'model', width: 24 },
     { header: 'Số serial', key: 'serialNumber', width: 24 },
     { header: 'Ngày sản xuất', key: 'manufactureDate', width: 18 },
@@ -98,13 +108,12 @@ export async function downloadEquipmentExport(devices, stateLabels) {
   const workbook = new ExcelJS.Workbook()
   const sheet = workbook.addWorksheet('ThietBi')
   sheet.columns = [
-    { header: 'ID thiết bị', key: 'id', width: 14 },
     { header: 'Mã thiết bị', key: 'code', width: 20 },
-    { header: 'ID danh mục', key: 'categoryId', width: 16 },
+    { header: 'Mã danh mục', key: 'categoryCode', width: 16 },
     { header: 'Danh mục', key: 'category', width: 24 },
-    { header: 'ID nhà sản xuất', key: 'manufacturerId', width: 20 },
+    { header: 'Mã nhà sản xuất', key: 'manufacturerCode', width: 20 },
     { header: 'Nhà sản xuất', key: 'manufacturer', width: 24 },
-    { header: 'ID nhà cung cấp', key: 'supplierId', width: 20 },
+    { header: 'Mã nhà cung cấp', key: 'supplierCode', width: 20 },
     { header: 'Nhà cung cấp', key: 'supplier', width: 24 },
     { header: 'Model', key: 'model', width: 24 },
     { header: 'Số serial', key: 'serialNumber', width: 24 },
@@ -120,13 +129,12 @@ export async function downloadEquipmentExport(devices, stateLabels) {
   ]
   styleHeader(sheet)
   devices.forEach((device) => sheet.addRow({
-    id: device.id,
     code: device.code,
-    categoryId: device.category?.id ?? '',
+    categoryCode: device.category?.code ?? '',
     category: device.category?.name ?? '',
-    manufacturerId: device.manufacturer?.id ?? '',
+    manufacturerCode: device.manufacturer?.code ?? '',
     manufacturer: device.manufacturer?.name ?? '',
-    supplierId: device.supplier?.id ?? '',
+    supplierCode: device.supplier?.code ?? '',
     supplier: device.supplier?.name ?? '',
     model: device.model ?? '',
     serialNumber: device.serialNumber ?? '',
@@ -143,7 +151,20 @@ export async function downloadEquipmentExport(devices, stateLabels) {
   await saveWorkbook(workbook, 'danh-sach-thiet-bi.xlsx')
 }
 
-export async function readEquipmentImport(file) {
+function resolveReferenceId(references, code, name, legacyId) {
+  const parsedLegacyId = Number(legacyId)
+  if (Number.isInteger(parsedLegacyId) && parsedLegacyId > 0) return parsedLegacyId
+  const normalizedCode = String(code ?? '').trim().toLocaleLowerCase('vi')
+  const normalizedName = String(name ?? '').trim().toLocaleLowerCase('vi')
+  if (!normalizedCode && !normalizedName) return null
+  const matches = references.filter((reference) => (
+    (!normalizedCode || String(reference.code ?? '').trim().toLocaleLowerCase('vi') === normalizedCode)
+    && (!normalizedName || String(reference.name ?? '').trim().toLocaleLowerCase('vi') === normalizedName)
+  ))
+  return matches.length === 1 ? Number(matches[0].id) : null
+}
+
+export async function readEquipmentImport(file, referenceData = {}) {
   const workbook = new ExcelJS.Workbook()
   await workbook.xlsx.load(await file.arrayBuffer())
   const sheet = workbook.getWorksheet('ThietBi') ?? workbook.worksheets[0]
@@ -157,8 +178,10 @@ export async function readEquipmentImport(file) {
     })
   })
 
-  const requiredFields = ['code', 'categoryId', 'manufacturerId', 'supplierId']
-  if (requiredFields.some((field) => !columnIndexes[field])) {
+  const hasCategoryColumn = ['categoryId', 'categoryCode', 'categoryName'].some((field) => columnIndexes[field])
+  const hasManufacturerColumn = ['manufacturerId', 'manufacturerCode', 'manufacturerName'].some((field) => columnIndexes[field])
+  const hasSupplierColumn = ['supplierId', 'supplierCode', 'supplierName'].some((field) => columnIndexes[field])
+  if (!columnIndexes.code || !hasCategoryColumn || !hasManufacturerColumn || !hasSupplierColumn) {
     throw new Error('File thiếu cột bắt buộc. Hãy tải và sử dụng file mẫu nhập thiết bị.')
   }
 
@@ -170,14 +193,14 @@ export async function readEquipmentImport(file) {
     )
     if (Object.values(values).every((value) => !value)) return
 
-    const categoryId = Number(values.categoryId)
-    const manufacturerId = Number(values.manufacturerId)
-    const supplierId = Number(values.supplierId)
+    const categoryId = resolveReferenceId(referenceData.categories ?? [], values.categoryCode, values.categoryName, values.categoryId)
+    const manufacturerId = resolveReferenceId(referenceData.manufacturers ?? [], values.manufacturerCode, values.manufacturerName, values.manufacturerId)
+    const supplierId = resolveReferenceId(referenceData.suppliers ?? [], values.supplierCode, values.supplierName, values.supplierId)
     const errors = []
     if (!values.code) errors.push('thiếu mã thiết bị')
-    if (!Number.isInteger(categoryId) || categoryId < 1) errors.push('ID danh mục phải là số nguyên dương')
-    if (!Number.isInteger(manufacturerId) || manufacturerId < 1) errors.push('ID nhà sản xuất phải là số nguyên dương')
-    if (!Number.isInteger(supplierId) || supplierId < 1) errors.push('ID nhà cung cấp phải là số nguyên dương')
+    if (!categoryId) errors.push('không tìm thấy danh mục phù hợp')
+    if (!manufacturerId) errors.push('không tìm thấy nhà sản xuất phù hợp')
+    if (!supplierId) errors.push('không tìm thấy nhà cung cấp phù hợp')
 
     const payload = { categoryId, manufacturerId, supplierId, code: values.code }
     for (const field of ['model', 'serialNumber', 'installLocation']) {

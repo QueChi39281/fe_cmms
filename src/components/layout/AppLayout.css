@@ -28,12 +28,15 @@
 .profile__details small { color: #929caa; font-size: 9px; }
 .main-area { width: calc(100% - 238px); min-width: 0; margin-left: 238px; }
 .topbar { position: sticky; z-index: 10; top: 0; display: flex; height: 65px; align-items: center; justify-content: space-between; padding: 0 34px; border-bottom: 1px solid #edf0f4; background: #ffffffed; backdrop-filter: blur(12px); }
-.breadcrumbs { display: flex; min-width: 0; flex: 1; align-items: center; gap: 10px; margin-left: 12px; color: #98a2af; font-size: 11px; }
-.breadcrumbs strong { color: #495566; font-weight: 600; }
+.breadcrumbs { display: flex; min-width: 0; flex: 1; align-items: center; gap: 10px; margin-left: 12px; color: #98a2af; font-size: 12px; }
+.breadcrumbs__item { display: inline-flex; min-width: 0; align-items: center; gap: 10px; white-space: nowrap; }
+.breadcrumbs a { overflow: hidden; color: #667284; text-overflow: ellipsis; }
+.breadcrumbs a:hover, .breadcrumbs a[aria-current="page"] { color: #3867e8; }
+.breadcrumbs a[aria-current="page"] { font-weight: 650; }
 .breadcrumbs__slash { color: #d0d5dc; }
 .topbar__actions { display: flex; align-items: center; gap: 17px; }
 .role-switcher select { max-width: 155px; padding: 8px 26px 8px 10px; border: 1px solid #e8ecf1; border-radius: 7px; color: #586474; background: #fff; font-size: 10px; cursor: pointer; }
-.role-badge { max-width: 155px; padding: 8px 10px; border: 1px solid #e8ecf1; border-radius: 7px; color: #586474; background: #fff; font-size: 10px; white-space: nowrap; }
+.role-badge { max-width: 180px; padding: 9px 12px; border: 1px solid #dfe6f2; border-radius: 8px; color: #35435b; background: #f7f9fd; font-size: 13px; font-weight: 700; white-space: nowrap; }
 .icon-button { position: relative; display: grid; width: 30px; height: 30px; place-items: center; border: 0; border-radius: 8px; color: #788493; background: transparent; cursor: pointer; }
 .notification-menu { position: relative; }
 .notification-button__count { position: absolute; top: -3px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; border: 1px solid #fff; border-radius: 999px; color: #fff; background: #e66c67; font-size: 9px; font-weight: 700; line-height: 14px; text-align: center; }

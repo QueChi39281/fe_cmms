@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Eye, Plus, X } from 'lucide-react'
+import { Check, Eye, Plus, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
+import ImageThumbnail from '../../../components/common/ImageThumbnail.jsx'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
 import { useApi } from '../../../hooks/useApi.js'
 import { getEmployeeById } from '../../../services/api/employees.js'
@@ -322,8 +323,9 @@ export default function MaintenanceRequestsPage({ role }) {
     {
       key: 'imgUrl',
       label: 'Hình ảnh',
+      sortable: false,
       render: (ticket) => ticket.imgUrl
-        ? <a href={ticket.imgUrl} rel="noreferrer" target="_blank">Xem ảnh</a>
+        ? <ImageThumbnail alt={`Ảnh yêu cầu ${ticket.description ?? ''}`} src={ticket.imgUrl} />
         : '—',
     },
     {
@@ -361,7 +363,6 @@ export default function MaintenanceRequestsPage({ role }) {
     <section className="resource-page">
       <div className="page-heading">
         <div>
-          <p className="eyebrow">{role.label}</p>
           <h1>{canCreate ? 'Yêu cầu của tôi' : 'Yêu cầu sửa chữa'}</h1>
           <p className="page-description">Theo dõi tình trạng thiết bị và gửi yêu cầu bảo trì để được hỗ trợ kịp thời.</p>
         </div>
@@ -510,12 +511,25 @@ export default function MaintenanceRequestsPage({ role }) {
           const canDelete = canEdit
           return (
             <div className="row-actions">
-              <button className="button button--secondary" onClick={() => openTicketDetails(ticket.id)} type="button"><Eye size={14} /> Chi tiết</button>
+              <button
+                aria-label="Chi tiết yêu cầu"
+                className="button button--secondary"
+                onClick={() => openTicketDetails(ticket.id)}
+                title="Chi tiết"
+                type="button"
+              ><Eye aria-hidden="true" size={14} /></button>
               {canEdit && <button className="button button--secondary" disabled={pendingTicketId !== null} onClick={() => { setShowForm(false); setEditingTicket(ticket) }} type="button">Sửa</button>}
               {canDelete && <button className="button button--secondary" disabled={pendingTicketId !== null} onClick={() => handleTicketAction(ticket, 'delete')} type="button">Xóa</button>}
               {canConfirm && !ticket.isConfirmed && (
-                <button className="button button--secondary" disabled={pendingTicketId !== null} onClick={() => handleTicketAction(ticket, 'confirm')} type="button">
-                  {pendingTicketId === Number(ticket.id) ? 'Đang xử lý...' : 'Xác nhận'}
+                <button
+                  aria-label="Xác nhận yêu cầu"
+                  className="button button--secondary"
+                  disabled={pendingTicketId !== null}
+                  onClick={() => handleTicketAction(ticket, 'confirm')}
+                  title="Xác nhận"
+                  type="button"
+                >
+                  <Check aria-hidden="true" size={14} />
                 </button>
               )}
               {canConfirm && ticket.isConfirmed && !ticket.isResolved && (

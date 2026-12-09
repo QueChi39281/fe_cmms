@@ -3,9 +3,10 @@ import { Link } from 'react-router-dom'
 import { Download, Plus, Upload, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import { useApi } from '../../../hooks/useApi.js'
+import { getEmployeeById } from '../../../services/api/employees.js'
 import { changeEquipmentState, createDeviceCategory, createDeviceSource, createEquipment, deleteDeviceCategory, deleteDeviceSource, getDeviceCategories, getDeviceCategoryById, getDeviceEmployeeAssignments, getDeviceSourceById, getDeviceSources, getEquipment, getEquipmentById, updateDeviceCategory, updateDeviceSource } from '../../../services/api/equipment.js'
 import { notifyRequestError, notifyToast } from '../../../services/feedback/toast.js'
-import { equipmentStates, stateTransitions } from '../equipment.constants.js'
+import { equipmentStateSortValue, equipmentStates, stateTransitions } from '../equipment.constants.js'
 import { formatDate } from '../../../utils/formatters.js'
 
 const initialFilters = {
@@ -98,6 +99,7 @@ export default function EquipmentListPage({ role }) {
   const [employeeDevices, setEmployeeDevices] = useState([])
   const [employeeDevicesLoading, setEmployeeDevicesLoading] = useState(isEquipmentUser)
   const [employeeDevicesError, setEmployeeDevicesError] = useState(null)
+  const [assignedEmployeeNames, setAssignedEmployeeNames] = useState({})
 
   const listUrl = useMemo(() => {
     if (isEquipmentUser) return '/devices/employees?page=1&limit=100'
@@ -154,10 +156,34 @@ export default function EquipmentListPage({ role }) {
       limit: 20,
     }
     : responseData
-  const rows = data?.items ?? []
+  const rows = useMemo(
+    () => isEquipmentUser
+      ? filteredEmployeeDevices.slice((page - 1) * 20, page * 20)
+      : responseData?.items ?? [],
+    [filteredEmployeeDevices, isEquipmentUser, page, responseData?.items],
+  )
   const loading = isEquipmentUser ? responseLoading || (!responseError && employeeDevicesLoading) : responseLoading
   const error = isEquipmentUser ? responseError || employeeDevicesError : responseError
   const reload = isEquipmentUser ? reloadEmployeeDevices : reloadResponse
+
+  useEffect(() => {
+    let active = true
+    Promise.all(rows.map(async (device) => {
+      if (!device.currentUsage?.employeeId) return [device.id, 'Chưa được giao']
+      try {
+        const employee = await getEmployeeById(device.currentUsage.employeeId)
+        return [
+          device.id,
+          employee.user?.fullname || employee.user?.username || 'Chưa được giao',
+        ]
+      } catch {
+        return [device.id, 'Không tải được']
+      }
+    })).then((entries) => {
+      if (active) setAssignedEmployeeNames(Object.fromEntries(entries))
+    })
+    return () => { active = false }
+  }, [rows])
 
   useEffect(() => {
     let active = true
@@ -469,8 +495,11 @@ export default function EquipmentListPage({ role }) {
     setExcelImporting(true)
     setExcelImportProgress('Đang đọc file Excel...')
     try {
+      if (referencesLoading || !referenceData.categories.length || !referenceData.manufacturers.length || !referenceData.suppliers.length) {
+        throw new Error('Không tải được danh mục, nhà sản xuất hoặc nhà cung cấp. Vui lòng thử lại sau.')
+      }
       const { readEquipmentImport } = await import('../utils/equipmentExcel.js')
-      const importedRows = await readEquipmentImport(file)
+      const importedRows = await readEquipmentImport(file, referenceData)
       let created = 0
       const failures = []
 
@@ -573,15 +602,16 @@ export default function EquipmentListPage({ role }) {
   const columns = [
     { key: 'code', label: 'Mã thiết bị', sortable: true, sticky: true, render: (device) => <Link className="device-code-link" to={`/${role.id}/equipment/${device.id}`}>{device.code}</Link> },
     { key: 'model', label: 'Model', sortable: true, render: (device) => device.model || '—' },
-    { key: 'category', label: 'Danh mục', sortable: true, sortValue: (device) => device.category?.name, render: (device) => device.category?.id ? <button className="device-reference-link" onClick={() => openReferenceDetails('category', device.category, device.id)} type="button">{device.category.name}</button> : '—' },
-    { key: 'manufacturer', label: 'Nhà sản xuất', sortable: true, sortValue: (device) => device.manufacturer?.name, render: (device) => device.manufacturer?.id ? <button className="device-reference-link" onClick={() => openReferenceDetails('source', device.manufacturer, device.id)} type="button">{device.manufacturer.name}</button> : '—' },
-    { key: 'supplier', label: 'Nhà cung cấp', sortable: true, sortValue: (device) => device.supplier?.name, render: (device) => device.supplier?.id ? <button className="device-reference-link" onClick={() => openReferenceDetails('source', device.supplier, device.id)} type="button">{device.supplier.name}</button> : '—' },
+    { key: 'category', label: 'Danh mục', sortable: true, sortValue: (device) => device.category?.name, render: (device) => device.category?.id ? <button className="device-reference-link" onClick={() => openReferenceDetails('category', device.category, device.id)} type="button">{[device.category.code, device.category.name].filter(Boolean).join(' — ')}</button> : '—' },
+    { key: 'manufacturer', label: 'Nhà sản xuất', sortable: true, sortValue: (device) => device.manufacturer?.name, render: (device) => device.manufacturer?.id ? <button className="device-reference-link" onClick={() => openReferenceDetails('source', device.manufacturer, device.id)} type="button">{[device.manufacturer.code, device.manufacturer.name].filter(Boolean).join(' — ')}</button> : '—' },
+    { key: 'supplier', label: 'Nhà cung cấp', sortable: true, sortValue: (device) => device.supplier?.name, render: (device) => device.supplier?.id ? <button className="device-reference-link" onClick={() => openReferenceDetails('source', device.supplier, device.id)} type="button">{[device.supplier.code, device.supplier.name].filter(Boolean).join(' — ')}</button> : '—' },
     { key: 'installLocation', label: 'Vị trí lắp đặt', sortable: true, render: (device) => device.installLocation || '—' },
     { key: 'serialNumber', label: 'Số serial', sortable: true, render: (device) => device.serialNumber || '—' },
     { key: 'manufactureDate', label: 'Ngày sản xuất', sortable: true, sortValue: (device) => device.manufactureDate ? new Date(device.manufactureDate).getTime() : null, render: (device) => formatDate(device.manufactureDate) },
     { key: 'purchaseDate', label: 'Ngày mua', sortable: true, sortValue: (device) => device.purchaseDate ? new Date(device.purchaseDate).getTime() : null, render: (device) => formatDate(device.purchaseDate) },
     { key: 'purchasePrice', label: 'Giá mua', sortable: true, sortValue: (device) => Number(device.purchasePrice), render: (device) => device.purchasePrice ? `${new Intl.NumberFormat('vi-VN').format(Number(device.purchasePrice))} đ` : '—' },
-    { key: 'state', label: 'Trạng thái', sortable: true, render: (device) => canManage ? (
+    { key: 'assignedEmployee', label: 'Nhân viên được giao', sortable: true, sortValue: (device) => assignedEmployeeNames[device.id] ?? '', render: (device) => assignedEmployeeNames[device.id] ?? (device.currentUsage ? 'Đang tải...' : 'Chưa được giao') },
+    { key: 'state', label: 'Trạng thái', sortable: true, sortValue: (device) => equipmentStateSortValue(device.state), render: (device) => canManage ? (
       <select
         aria-label={`Trạng thái thiết bị ${device.code}`}
         className="inline-select"
@@ -597,7 +627,7 @@ export default function EquipmentListPage({ role }) {
   return (
     <section className="resource-page">
       <div className="page-heading">
-        <div><p className="eyebrow">{role.label}</p><h1>{isEquipmentUser ? 'Thiết bị của tôi' : 'Thiết bị'}</h1><p className="page-description">{isEquipmentUser ? 'Danh sách chỉ gồm thiết bị đang được cấp phát cho bạn.' : 'Danh sách các thiết bị. Nhấn vào mã thiết bị để xem hồ sơ thiết bị'}</p></div>
+        <div><h1>{isEquipmentUser ? 'Thiết bị của tôi' : 'Thiết bị'}</h1><p className="page-description">{isEquipmentUser ? 'Danh sách chỉ gồm thiết bị đang được cấp phát cho bạn.' : 'Danh sách các thiết bị. Nhấn vào mã thiết bị để xem hồ sơ thiết bị'}</p></div>
         <div className="row-actions equipment-excel-toolbar">
           <button className="button button--secondary" disabled={excelExporting || excelImporting || (isEquipmentUser && (loading || error))} onClick={handleExcelExport} type="button"><Download size={15} />{excelExporting ? 'Đang xuất...' : 'Xuất Excel'}</button>
           {canManage && (
@@ -625,7 +655,7 @@ export default function EquipmentListPage({ role }) {
               <h2 id="equipment-import-title">Nhập thiết bị từ Excel</h2>
               <button aria-label="Đóng cửa sổ" className="reference-modal__close" disabled={excelImporting} onClick={closeExcelImportDialog} type="button"><X size={18} /></button>
             </div>
-            <p className="page-description">Dùng file .xlsx theo mẫu. Các ID danh mục, nhà sản xuất và nhà cung cấp phải tồn tại.</p>
+            <p className="page-description">Dùng file .xlsx theo mẫu. Chọn danh mục, nhà sản xuất và nhà cung cấp bằng mã hoặc tên đang có.</p>
             <div className="equipment-import-modal__actions">
               <button className="button button--secondary" disabled={excelTemplateLoading || excelImporting} onClick={handleDownloadExcelTemplate} type="button"><Download size={15} />{excelTemplateLoading ? 'Đang tạo file mẫu...' : 'Tải file mẫu'}</button>
               <button className="button button--primary" disabled={excelImporting || excelTemplateLoading} onClick={() => excelInput.current?.click()} type="button"><Upload size={15} />Chọn file Excel</button>
@@ -644,19 +674,19 @@ export default function EquipmentListPage({ role }) {
           <label><span className="form-label-title">Mã thiết bị<span aria-hidden="true" className="required-mark">*</span></span><input name="code" pattern="\S.*" required title="Mã thiết bị không được để trống hoặc bắt đầu bằng khoảng trắng." /></label>
           <label><span className="form-label-title">Danh mục<span aria-hidden="true" className="required-mark">*</span></span>
             <div className="api-form__field-control">
-              <select defaultValue="" name="categoryId" required><option disabled value="">Chọn danh mục</option>{referenceData.categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select>
+              <select defaultValue="" name="categoryId" required><option disabled value="">Chọn danh mục</option>{referenceData.categories.map((category) => <option key={category.id} value={category.id}>{[category.code, category.name].filter(Boolean).join(' — ')}</option>)}</select>
               <button aria-label="Thêm danh mục" className="button button--secondary api-form__add-button" onClick={() => openReferenceDialog('category')} title="Thêm danh mục" type="button"><Plus size={16} /></button>
             </div>
           </label>
           <label><span className="form-label-title">Nhà sản xuất<span aria-hidden="true" className="required-mark">*</span></span>
             <div className="api-form__field-control">
-              <select defaultValue="" name="manufacturerId" required><option disabled value="">{referenceData.manufacturers.length ? 'Chọn nhà sản xuất' : referencesLoading ? 'Đang tải...' : 'Chưa có nhà sản xuất'}</option>{referenceData.manufacturers.map((source) => <option key={source.id} value={source.id}>{source.name}</option>)}</select>
+              <select defaultValue="" name="manufacturerId" required><option disabled value="">{referenceData.manufacturers.length ? 'Chọn nhà sản xuất' : referencesLoading ? 'Đang tải...' : 'Chưa có nhà sản xuất'}</option>{referenceData.manufacturers.map((source) => <option key={source.id} value={source.id}>{[source.code, source.name].filter(Boolean).join(' — ')}</option>)}</select>
               <button aria-label="Thêm nhà sản xuất" className="button button--secondary api-form__add-button" onClick={() => openReferenceDialog('manufacturer')} title="Thêm nhà sản xuất" type="button"><Plus size={16} /></button>
             </div>
           </label>
           <label><span className="form-label-title">Nhà cung cấp<span aria-hidden="true" className="required-mark">*</span></span>
             <div className="api-form__field-control">
-              <select defaultValue="" name="supplierId" required><option disabled value="">{referenceData.suppliers.length ? 'Chọn nhà cung cấp' : referencesLoading ? 'Đang tải...' : 'Chưa có nhà cung cấp'}</option>{referenceData.suppliers.map((source) => <option key={source.id} value={source.id}>{source.name}</option>)}</select>
+              <select defaultValue="" name="supplierId" required><option disabled value="">{referenceData.suppliers.length ? 'Chọn nhà cung cấp' : referencesLoading ? 'Đang tải...' : 'Chưa có nhà cung cấp'}</option>{referenceData.suppliers.map((source) => <option key={source.id} value={source.id}>{[source.code, source.name].filter(Boolean).join(' — ')}</option>)}</select>
               <button aria-label="Thêm nhà cung cấp" className="button button--secondary api-form__add-button" onClick={() => openReferenceDialog('supplier')} title="Thêm nhà cung cấp" type="button"><Plus size={16} /></button>
             </div>
           </label>
@@ -727,7 +757,6 @@ export default function EquipmentListPage({ role }) {
               <dl className="reference-detail-list">
                 {(referenceDetails.type === 'category'
                   ? [
-                    ['ID', referenceDetailsData.id],
                     ['Tên', referenceDetailsData.name],
                     ['Mã', referenceDetailsData.code],
                     ['Mô tả', referenceDetailsData.description],
@@ -739,7 +768,6 @@ export default function EquipmentListPage({ role }) {
                     ['Cập nhật lần cuối', formatDate(referenceDetailsData.updatedAt ?? referenceDetailsData.updated_at)],
                   ]
                   : [
-                    ['ID', referenceDetailsData.id],
                     ['Tên', referenceDetailsData.name],
                     ['Mã', referenceDetailsData.code],
                     ['Loại', referenceDetailsData.type === 'manufacturer' ? 'Nhà sản xuất' : referenceDetailsData.type === 'supplier' ? 'Nhà cung cấp' : referenceDetailsData.type],
@@ -815,9 +843,9 @@ export default function EquipmentListPage({ role }) {
       )}
       <form className="filter-grid" onSubmit={applyFilters}>
         <label>Từ khóa (mã/model/serial/vị trí)<input onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))} value={filters.search} /></label>
-        <label>Danh mục<select onChange={(event) => setFilters((current) => ({ ...current, categoryId: event.target.value }))} value={filters.categoryId}><option value="">Tất cả danh mục</option>{referenceData.categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
-        <label>Nhà sản xuất<select onChange={(event) => setFilters((current) => ({ ...current, manufacturerId: event.target.value }))} value={filters.manufacturerId}><option value="">Tất cả nhà sản xuất</option>{referenceData.manufacturers.map((source) => <option key={source.id} value={source.id}>{source.name}</option>)}</select></label>
-        <label>Nhà cung cấp<select onChange={(event) => setFilters((current) => ({ ...current, supplierId: event.target.value }))} value={filters.supplierId}><option value="">Tất cả nhà cung cấp</option>{referenceData.suppliers.map((source) => <option key={source.id} value={source.id}>{source.name}</option>)}</select></label>
+        <label>Danh mục<select onChange={(event) => setFilters((current) => ({ ...current, categoryId: event.target.value }))} value={filters.categoryId}><option value="">Tất cả danh mục</option>{referenceData.categories.map((category) => <option key={category.id} value={category.id}>{[category.code, category.name].filter(Boolean).join(' — ')}</option>)}</select></label>
+        <label>Nhà sản xuất<select onChange={(event) => setFilters((current) => ({ ...current, manufacturerId: event.target.value }))} value={filters.manufacturerId}><option value="">Tất cả nhà sản xuất</option>{referenceData.manufacturers.map((source) => <option key={source.id} value={source.id}>{[source.code, source.name].filter(Boolean).join(' — ')}</option>)}</select></label>
+        <label>Nhà cung cấp<select onChange={(event) => setFilters((current) => ({ ...current, supplierId: event.target.value }))} value={filters.supplierId}><option value="">Tất cả nhà cung cấp</option>{referenceData.suppliers.map((source) => <option key={source.id} value={source.id}>{[source.code, source.name].filter(Boolean).join(' — ')}</option>)}</select></label>
         <label>Trạng thái<select onChange={(event) => setFilters((current) => ({ ...current, state: event.target.value }))} value={filters.state}><option value="">Tất cả trạng thái</option>{Object.entries(equipmentStates).map(([state, label]) => <option key={state} value={state}>{label}</option>)}</select></label>
         <label>Giá mua từ<input min="0" onChange={(event) => setFilters((current) => ({ ...current, above: event.target.value }))} step="0.01" type="number" value={filters.above} /></label>
         <label>Giá mua đến<input min="0" onChange={(event) => setFilters((current) => ({ ...current, below: event.target.value }))} step="0.01" type="number" value={filters.below} /></label>

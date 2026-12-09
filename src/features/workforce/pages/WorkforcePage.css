@@ -17,6 +17,8 @@
 .workforce-table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: left; }
 .workforce-table th, .workforce-table td { min-width: 100px; padding: 12px 15px; border-bottom: 1px solid #f0f2f5; color: #647082; font-size: 11px; vertical-align: middle; }
 .workforce-table th { color: #28559e; background: #deebff; font-size: 9px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; }
+.workforce-table__sort { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; color: inherit; background: transparent; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+.workforce-table__sort:hover { color: #3867e8; }
 .workforce-table tr:last-child td { border-bottom: 0; }
 .workforce-table td.workforce-empty { padding: 23px; color: #8994a2; text-align: center; }
 .workforce-end-tenure { display: flex; align-items: center; gap: 6px; }

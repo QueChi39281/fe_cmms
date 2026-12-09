@@ -1,4 +1,4 @@
-.task-filter-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.task-filter-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .task-heading-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 9px; }
 .task-view-toggle { display: inline-flex; gap: 3px; padding: 3px; border: 1px solid #e3e8ef; border-radius: 9px; background: #fff; }
 .task-view-toggle .button { min-height: 31px; gap: 6px; padding: 0 9px; font-size: 10px; }

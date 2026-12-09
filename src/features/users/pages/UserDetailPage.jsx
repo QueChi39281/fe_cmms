@@ -80,7 +80,7 @@ export default function UserDetailPage({ role }) {
   return (
     <section className="resource-page">
       <div className="page-heading">
-        <div><p className="eyebrow">{role.label} / Hồ sơ người dùng</p><h1>{user.username}</h1><p className="page-description">Thông tin tài khoản đầy đủ. Chỉ một số trường có thể chỉnh sửa.</p></div>
+        <div><h1>{user.username}</h1><p className="page-description">Thông tin tài khoản đầy đủ. Chỉ một số trường có thể chỉnh sửa.</p></div>
         <div className="row-actions">
           {isOwnAccount && <button className="button button--primary" onClick={() => setEditing((value) => !value)} type="button">{editing ? 'Đóng chỉnh sửa' : 'Chỉnh sửa thông tin'}</button>}
           <Link className="button button--secondary" to={`/${role.id}/${role.id === 'admin' ? 'users' : role.id === 'technician' ? 'work-orders' : 'requests'}`}>

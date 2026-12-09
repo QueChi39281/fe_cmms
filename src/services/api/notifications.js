@@ -1,4 +1,4 @@
-import { apiRequest, getApiUrl } from './client.js'
+import { apiRequest, getApiUrl, refreshApiAccessToken } from './client.js'
 
 export const getNotifications = (params = '') => apiRequest(`/notifications${params}`)
 export const getUnreadNotificationCount = () => apiRequest('/notifications/unread-count')
@@ -29,7 +29,7 @@ export async function streamNotifications(onEvent, signal, onConnect) {
 
     if (response.status === 401 && !refreshedAfterUnauthorized) {
       refreshedAfterUnauthorized = true
-      await getUnreadNotificationCount()
+      await refreshApiAccessToken()
       continue
     }
     if (!response.ok) {

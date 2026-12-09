@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Bell, CircleHelp, LogOut, Menu } from 'lucide-react'
 import { appLogo, appName } from '../../config/branding.js'
 import { navigationByRole, roles } from '../../config/navigation.js'
@@ -7,7 +7,6 @@ import { useAuth } from '../../hooks/useAuth.js'
 import { getMaintenanceRequests } from '../../services/api/requests.js'
 import {
   getNotifications,
-  getUnreadNotificationCount,
   markAllNotificationsRead,
   markNotificationRead,
   streamNotifications,
@@ -16,24 +15,151 @@ import { notifyRequestError } from '../../services/feedback/toast.js'
 import { formatDate } from '../../utils/formatters.js'
 import './AppLayout.css'
 
+function getBreadcrumbItems(pathname, role, links) {
+  const [, , section, resourceId] = pathname.split('/')
+  const menuItem = links.find((item) => item.path === section)
+  const menuLabels = {
+    equipment: 'Thiết bị',
+    'work-orders': 'Task',
+    users: 'Người dùng',
+  }
+  const menuLabel = menuItem?.label ?? menuLabels[section]
+  if (!menuLabel) return []
+
+  const sectionPath = `/${role.id}/${section}`
+  const items = [{ label: menuLabel, to: sectionPath }]
+  const listLabels = {
+    equipment: 'Danh sách thiết bị',
+    'work-orders': 'Danh sách Task',
+    users: 'Danh sách người dùng',
+  }
+  if (listLabels[section]) items.push({ label: listLabels[section], to: sectionPath })
+
+  if (resourceId) {
+    const detailLabels = {
+      equipment: 'Chi tiết thiết bị',
+      'work-orders': 'Chi tiết Task',
+      users: 'Hồ sơ người dùng',
+    }
+    items.push({
+      label: detailLabels[section] ?? 'Chi tiết',
+      to: pathname,
+    })
+  } else if (section !== 'equipment' && section !== 'work-orders' && section !== 'users') {
+    items[0] = { label: menuLabel, to: pathname }
+  }
+
+  return items
+}
+
+function parseNotificationEventData(data) {
+  if (typeof data !== 'string') return data
+  try {
+    return JSON.parse(data)
+  } catch {
+    throw new Error('Dữ liệu thông báo đẩy không hợp lệ.')
+  }
+}
+
+function compareNotifications(left, right) {
+  const leftTime = new Date(left.createdAt ?? 0).getTime()
+  const rightTime = new Date(right.createdAt ?? 0).getTime()
+  if (Number.isFinite(leftTime) && Number.isFinite(rightTime) && leftTime !== rightTime) {
+    return rightTime - leftTime
+  }
+  return Number(right.id) - Number(left.id)
+}
+
+function limitNotificationItems(items) {
+  const uniqueItems = [...new Map(items.map((item) => [String(item.id), item])).values()]
+    .sort(compareNotifications)
+  const unread = uniqueItems.filter((item) => !item.isRead)
+  const recentRead = uniqueItems.filter((item) => item.isRead).slice(0, 5)
+  return [...unread, ...recentRead].sort(compareNotifications)
+}
+
+async function fetchUnreadNotifications() {
+  const notifications = []
+  let cursor
+  let hasMore = true
+  while (hasMore) {
+    const params = new URLSearchParams({ limit: '50', unreadOnly: 'true' })
+    if (cursor) params.set('cursor', String(cursor))
+    const result = await getNotifications(`?${params}`)
+    if (!Array.isArray(result?.items)) throw new Error('Danh sách thông báo trả về không đúng định dạng.')
+    notifications.push(...result.items)
+    if (!result.nextCursor) {
+      hasMore = false
+      continue
+    }
+    if (String(result.nextCursor) === String(cursor)) throw new Error('Không thể tải tiếp danh sách thông báo.')
+    cursor = result.nextCursor
+  }
+  return notifications
+}
+
+async function fetchRecentReadNotifications() {
+  const notifications = []
+  const seenIds = new Set()
+  let cursor
+  while (notifications.length < 5) {
+    const params = new URLSearchParams({ limit: '50' })
+    if (cursor) params.set('cursor', String(cursor))
+    const result = await getNotifications(`?${params}`)
+    if (!Array.isArray(result?.items)) throw new Error('Danh sách thông báo trả về không đúng định dạng.')
+    for (const notification of result.items) {
+      if (notification.isRead && !seenIds.has(String(notification.id))) {
+        notifications.push(notification)
+        seenIds.add(String(notification.id))
+        if (notifications.length === 5) break
+      }
+    }
+    if (!result.nextCursor || String(result.nextCursor) === String(cursor)) break
+    cursor = result.nextCursor
+  }
+  return notifications
+}
+
+function playNotificationSound(audioContext) {
+  if (!audioContext || audioContext.state !== 'running') return
+  const startAt = audioContext.currentTime
+  const oscillator = audioContext.createOscillator()
+  const volume = audioContext.createGain()
+  oscillator.type = 'sine'
+  oscillator.frequency.setValueAtTime(880, startAt)
+  volume.gain.setValueAtTime(0.0001, startAt)
+  volume.gain.exponentialRampToValueAtTime(0.16, startAt + 0.02)
+  volume.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.24)
+  oscillator.connect(volume)
+  volume.connect(audioContext.destination)
+  oscillator.start(startAt)
+  oscillator.stop(startAt + 0.25)
+}
+
 export default function AppLayout({ role }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [notificationPanelOpen, setNotificationPanelOpen] = useState(false)
-  const [notificationReloadKey, setNotificationReloadKey] = useState(0)
+  const notificationMenuRef = useRef(null)
+  const audioContextRef = useRef(null)
+  const pendingNotificationSoundRef = useRef(false)
+  const unreadCountRef = useRef(null)
+  const notificationPushVersionRef = useRef(0)
+  const liveNotificationEventsRef = useRef(new Map())
+  const notificationLoadIdRef = useRef(0)
   const [notificationState, setNotificationState] = useState({
     items: [],
     unreadCount: null,
-    loading: true,
+    loading: false,
     listError: null,
-    countError: null,
+    streamError: null,
   })
   const [pendingRequestCount, setPendingRequestCount] = useState(null)
   const navigate = useNavigate()
   const location = useLocation()
   const { user, signOut } = useAuth()
   const links = navigationByRole[role.id]
-  const activeLabel = links.find((item) => location.pathname.endsWith(`/${item.path}`))?.label ?? 'Tổng quan'
+  const breadcrumbItems = getBreadcrumbItems(location.pathname, role, links)
   const initials = (user?.fullname || user?.username || 'U')
     .split(/\s+/)
     .slice(-2)
@@ -47,50 +173,89 @@ export default function AppLayout({ role }) {
       : 'Thu gọn menu'
 
   useEffect(() => {
-    let active = true
-    const loadNotifications = () => {
+    const unlockAudio = () => {
+      if (!window.AudioContext) return
+      if (!audioContextRef.current) audioContextRef.current = new window.AudioContext()
+      const context = audioContextRef.current
+      const resume = context.state === 'suspended' ? context.resume() : Promise.resolve()
+      resume.then(() => {
+        if (pendingNotificationSoundRef.current) {
+          pendingNotificationSoundRef.current = false
+          playNotificationSound(context)
+        }
+      }).catch(notifyRequestError)
+    }
+    window.addEventListener('pointerdown', unlockAudio, { once: true })
+    window.addEventListener('keydown', unlockAudio, { once: true })
+    return () => {
+      window.removeEventListener('pointerdown', unlockAudio)
+      window.removeEventListener('keydown', unlockAudio)
+      if (audioContextRef.current && audioContextRef.current.state !== 'closed') {
+        audioContextRef.current.close().catch(notifyRequestError)
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!notificationPanelOpen) return undefined
+    function handleOutsidePointerDown(event) {
+      if (!notificationMenuRef.current?.contains(event.target)) setNotificationPanelOpen(false)
+    }
+    function handleEscape(event) {
+      if (event.key === 'Escape') setNotificationPanelOpen(false)
+    }
+    document.addEventListener('pointerdown', handleOutsidePointerDown)
+    document.addEventListener('keydown', handleEscape)
+    return () => {
+      document.removeEventListener('pointerdown', handleOutsidePointerDown)
+      document.removeEventListener('keydown', handleEscape)
+    }
+  }, [notificationPanelOpen])
+
+  async function loadNotificationPanel() {
+    const requestId = ++notificationLoadIdRef.current
+    const pushVersionAtStart = notificationPushVersionRef.current
+    setNotificationState((current) => ({ ...current, loading: true, listError: null }))
+    try {
+      const [unreadNotifications, recentReadNotifications] = await Promise.all([
+        fetchUnreadNotifications(),
+        fetchRecentReadNotifications(),
+      ])
+      if (requestId !== notificationLoadIdRef.current) return
+      const apiIds = new Set([...unreadNotifications, ...recentReadNotifications].map((item) => String(item.id)))
+      const pushedWhileLoading = [...liveNotificationEventsRef.current.entries()]
+        .filter(([, event]) => event.version > pushVersionAtStart && !apiIds.has(String(event.notification.id)))
+        .map(([, event]) => event.notification)
+      const items = limitNotificationItems([
+        ...unreadNotifications,
+        ...recentReadNotifications,
+        ...pushedWhileLoading,
+      ])
+      const unreadCount = unreadNotifications.length
+        + pushedWhileLoading.filter((item) => !item.isRead).length
+      unreadCountRef.current = unreadCount
       setNotificationState((current) => ({
         ...current,
-        loading: current.items.length === 0,
+        items,
+        unreadCount,
+        loading: false,
         listError: null,
-        countError: null,
       }))
-      const listRequest = getNotifications()
-        .then((notificationPage) => {
-          if (!active) return
-          if (!Array.isArray(notificationPage?.items)) {
-            throw new Error('Danh sách thông báo trả về không đúng định dạng.')
-          }
-          setNotificationState((current) => ({ ...current, items: notificationPage.items }))
-        })
-        .catch((error) => {
-          if (!active) return
-          setNotificationState((current) => ({ ...current, listError: error }))
-        })
-      const countRequest = getUnreadNotificationCount()
-        .then((countResult) => {
-          if (!active) return
-          if (!Number.isSafeInteger(countResult?.unreadCount)) {
-            throw new Error('Số lượng thông báo trả về không đúng định dạng.')
-          }
-          setNotificationState((current) => ({ ...current, unreadCount: countResult.unreadCount }))
-        })
-        .catch((error) => {
-          if (!active) return
-          setNotificationState((current) => ({ ...current, countError: error }))
-        })
-      Promise.all([listRequest, countRequest]).finally(() => {
-        if (active) setNotificationState((current) => ({ ...current, loading: false }))
-      })
+    } catch (error) {
+      if (requestId !== notificationLoadIdRef.current) return
+      setNotificationState((current) => ({ ...current, loading: false, listError: error }))
+      notifyRequestError(error)
     }
+  }
 
-    loadNotifications()
-    const intervalId = window.setInterval(loadNotifications, 60000)
-    return () => {
-      active = false
-      window.clearInterval(intervalId)
+  function ringForNotification() {
+    const audioContext = audioContextRef.current
+    if (audioContext?.state === 'running') {
+      playNotificationSound(audioContext)
+      return
     }
-  }, [notificationReloadKey])
+    pendingNotificationSoundRef.current = true
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -100,19 +265,100 @@ export default function AppLayout({ role }) {
     let retryDelay = 1000
     const connect = () => {
       streamNotifications(
-        () => {
-          if (active) setNotificationReloadKey((key) => key + 1)
+        (event) => {
+          if (!active) return
+          if (!['ready', 'notification', 'unread-count', 'unread_count', 'count', 'message', 'resync'].includes(event.event)) return
+          try {
+            const data = parseNotificationEventData(event.data)
+            const pushedUnreadCount = Number(
+              typeof data === 'number' || typeof data === 'string'
+                ? data
+                : data?.unreadCount ?? data?.count,
+            )
+            const hasPushedUnreadCount = Number.isSafeInteger(pushedUnreadCount) && pushedUnreadCount >= 0
+            if (event.event === 'ready') {
+              if (hasPushedUnreadCount) {
+                unreadCountRef.current = pushedUnreadCount
+              }
+              setNotificationState((current) => ({
+                ...current,
+                loading: false,
+                unreadCount: unreadCountRef.current,
+                streamError: null,
+              }))
+            } else if (['unread-count', 'unread_count', 'count'].includes(event.event)
+              || (event.event === 'message' && hasPushedUnreadCount)) {
+              if (!hasPushedUnreadCount) {
+                throw new Error('Số lượng thông báo chưa đọc không hợp lệ.')
+              }
+              if (pushedUnreadCount > (unreadCountRef.current ?? 0)) ringForNotification()
+              unreadCountRef.current = pushedUnreadCount
+              setNotificationState((current) => {
+                return { ...current, unreadCount: pushedUnreadCount, streamError: null }
+              })
+            } else if (event.event === 'notification') {
+              if (!data || !Number.isSafeInteger(Number(data.id))) {
+                if (hasPushedUnreadCount) {
+                  if (pushedUnreadCount > (unreadCountRef.current ?? 0)) ringForNotification()
+                  unreadCountRef.current = pushedUnreadCount
+                  setNotificationState((current) => {
+                    return { ...current, unreadCount: pushedUnreadCount, streamError: null }
+                  })
+                  return
+                }
+                throw new Error('Dữ liệu thông báo đẩy không hợp lệ.')
+              }
+              const notification = { ...data, isRead: data.isRead ?? false }
+              const notificationId = String(notification.id)
+              const knownEvent = liveNotificationEventsRef.current.has(notificationId)
+              if (!knownEvent) {
+                notificationPushVersionRef.current += 1
+                liveNotificationEventsRef.current.set(notificationId, {
+                  notification,
+                  version: notificationPushVersionRef.current,
+                })
+              }
+              const nextUnreadCount = Number.isSafeInteger(pushedUnreadCount)
+                ? pushedUnreadCount
+                : knownEvent || notification.isRead || unreadCountRef.current === null
+                  ? unreadCountRef.current
+                  : unreadCountRef.current + 1
+              if (!knownEvent && !notification.isRead
+                && (Number.isSafeInteger(pushedUnreadCount)
+                  ? pushedUnreadCount > (unreadCountRef.current ?? 0)
+                  : true)) ringForNotification()
+              unreadCountRef.current = nextUnreadCount
+              setNotificationState((current) => {
+                const exists = current.items.some((item) => String(item.id) === notificationId)
+                return {
+                  ...current,
+                  items: exists ? current.items : limitNotificationItems([notification, ...current.items]),
+                  unreadCount: nextUnreadCount,
+                  streamError: null,
+                }
+              })
+            } else if (event.event === 'resync') {
+              setNotificationState((current) => ({
+                ...current,
+                streamError: new Error('Không thể đồng bộ toàn bộ thông báo đã bỏ lỡ.'),
+              }))
+            }
+          } catch (error) {
+            setNotificationState((current) => ({ ...current, streamError: error, loading: false }))
+            notifyRequestError(error)
+          }
         },
         controller.signal,
         () => {
           if (!active) return
           errorReported = false
           retryDelay = 1000
-          setNotificationReloadKey((key) => key + 1)
+          setNotificationState((current) => ({ ...current, streamError: null }))
         },
       )
         .catch((error) => {
           if (!active || controller.signal.aborted) return
+          setNotificationState((current) => ({ ...current, loading: false, streamError: error }))
           if (!errorReported) notifyRequestError(error)
           errorReported = true
           retryTimer = window.setTimeout(connect, retryDelay)
@@ -176,11 +422,11 @@ export default function AppLayout({ role }) {
     if (!notification.isRead) {
       try {
         const result = await markNotificationRead(notification.id)
+        unreadCountRef.current = result.unreadCount
         setNotificationState((current) => ({
           ...current,
-          items: current.items.map((item) => item.id === notification.id ? { ...item, isRead: true } : item),
+          items: limitNotificationItems(current.items.map((item) => item.id === notification.id ? { ...item, isRead: true } : item)),
           unreadCount: result.unreadCount,
-          countError: null,
         }))
       } catch (error) {
         notifyRequestError(error)
@@ -196,11 +442,11 @@ export default function AppLayout({ role }) {
   async function handleMarkAllNotificationsRead() {
     try {
       const result = await markAllNotificationsRead()
+      unreadCountRef.current = result.unreadCount
       setNotificationState((current) => ({
         ...current,
-        items: current.items.map((item) => ({ ...item, isRead: true })),
+        items: limitNotificationItems(current.items.map((item) => ({ ...item, isRead: true }))),
         unreadCount: result.unreadCount,
-        countError: null,
       }))
     } catch (error) {
       notifyRequestError(error)
@@ -266,10 +512,17 @@ export default function AppLayout({ role }) {
             title={menuToggleLabel}
             type="button"
           ><Menu size={18} /></button>
-          <div className="breadcrumbs"><span>Không gian làm việc</span><span className="breadcrumbs__slash">/</span><strong>{activeLabel}</strong></div>
+          <nav aria-label="Đường dẫn trang" className="breadcrumbs">
+            {breadcrumbItems.map((item, index) => (
+              <span className="breadcrumbs__item" key={`${item.to}-${item.label}`}>
+                {index > 0 && <span aria-hidden="true" className="breadcrumbs__slash">/</span>}
+                <Link aria-current={index === breadcrumbItems.length - 1 ? 'page' : undefined} to={item.to}>{item.label}</Link>
+              </span>
+            ))}
+          </nav>
           <div className="topbar__actions">
             <span className="role-badge">{roles.find((item) => item.id === role.id)?.label}</span>
-            <div className="notification-menu">
+            <div className="notification-menu" ref={notificationMenuRef}>
               <button
                 aria-expanded={notificationPanelOpen}
                 aria-label={`Thông báo${notificationState.unreadCount ? `, ${notificationState.unreadCount} chưa đọc` : ''}`}
@@ -277,7 +530,7 @@ export default function AppLayout({ role }) {
                 onClick={() => {
                   const opening = !notificationPanelOpen
                   setNotificationPanelOpen(opening)
-                  if (opening) setNotificationReloadKey((key) => key + 1)
+                  if (opening) loadNotificationPanel()
                 }}
                 type="button"
               >
@@ -298,10 +551,15 @@ export default function AppLayout({ role }) {
                   {!notificationState.loading && notificationState.listError && (
                     <div className="notification-panel__state notification-panel__state--error">
                       <span>{notificationState.listError.message || 'Không thể tải danh sách thông báo.'}</span>
-                      <button onClick={() => setNotificationReloadKey((key) => key + 1)} type="button">Thử lại</button>
+                      <button onClick={loadNotificationPanel} type="button">Thử lại</button>
                     </div>
                   )}
-                  {!notificationState.loading && !notificationState.listError && notificationState.items.length === 0 && (
+                  {!notificationState.loading && notificationState.streamError && (
+                    <div className="notification-panel__state notification-panel__state--error">
+                      <span>{notificationState.streamError.message || 'Không thể nhận thông báo đẩy.'}</span>
+                    </div>
+                  )}
+                  {!notificationState.loading && !notificationState.listError && notificationState.items.length === 0 && !notificationState.streamError && (
                     <p className="notification-panel__state">Bạn chưa có thông báo.</p>
                   )}
                   {!notificationState.loading && !notificationState.listError && notificationState.items.map((notification) => (
@@ -316,11 +574,6 @@ export default function AppLayout({ role }) {
                       <span className="notification-item__time">{notification.createdAt ? formatDate(notification.createdAt) : ''}</span>
                     </button>
                   ))}
-                  {!notificationState.loading && notificationState.countError && (
-                    <p className="notification-panel__state notification-panel__state--error">
-                      Không thể tải số thông báo chưa đọc: {notificationState.countError.message}
-                    </p>
-                  )}
                 </section>
               )}
             </div>

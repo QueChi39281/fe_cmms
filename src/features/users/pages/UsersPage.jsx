@@ -240,7 +240,7 @@ export default function UsersPage({ role }) {
   return (
     <section className="resource-page">
       <div className="page-heading">
-        <div><p className="eyebrow">{role.label}</p><h1>Người dùng</h1><p className="page-description">Quản lý tài khoản và vai trò được cấp trong hệ thống.</p></div>
+        <div><h1>Người dùng</h1><p className="page-description">Quản lý tài khoản và vai trò được cấp trong hệ thống.</p></div>
         <div className="row-actions users-toolbar">
           <button className="button button--secondary" disabled={exporting || importing} onClick={handleExport} type="button"><Download size={15} />{exporting ? 'Đang xuất...' : 'Xuất Excel'}</button>
           {canManage && (

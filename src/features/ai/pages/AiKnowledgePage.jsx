@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   AlertCircle,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   Bot,
   ChevronLeft,
   ChevronRight,
   Download,
   FileText,
   LoaderCircle,
+  Eye,
   RefreshCw,
   Search,
   Trash2,
@@ -14,6 +18,7 @@ import {
 } from 'lucide-react'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
 import { useApi } from '../../../hooks/useApi.js'
+import { getMaintenanceRequests } from '../../../services/api/requests.js'
 import {
   confirmAiDocumentUpload,
   deleteAiDocument,
@@ -42,7 +47,6 @@ const SUPPORTED_MIME_TYPES = {
   txt: 'text/plain',
 }
 const LABELS = {
-  id: 'Mã tài liệu',
   title: 'Tiêu đề',
   fileName: 'Tên file',
   mimeType: 'Định dạng',
@@ -64,7 +68,11 @@ function roleId(role) {
 
 function displayValue(value) {
   if (value == null || value === '') return '—'
-  if (typeof value === 'object') return JSON.stringify(value)
+  if (typeof value === 'object') {
+    return [value.code, value.name ?? value.fullname ?? value.username ?? value.title]
+      .filter(Boolean)
+      .join(' — ') || '—'
+  }
   return String(value)
 }
 
@@ -92,6 +100,7 @@ export default function AiKnowledgePage({ role }) {
   const canReindexAll = currentRole === 'admin'
   const canDiagnose = currentRole === 'technician'
   const [page, setPage] = useState(1)
+  const [documentSort, setDocumentSort] = useState({ key: 'createdAt', direction: 'desc' })
   const [filters, setFilters] = useState({ status: '', deviceType: '' })
   const [appliedFilters, setAppliedFilters] = useState({ status: '', deviceType: '' })
   const [selectedDocumentId, setSelectedDocumentId] = useState(null)
@@ -104,6 +113,8 @@ export default function AiKnowledgePage({ role }) {
   const [diagnosing, setDiagnosing] = useState(false)
   const [diagnosis, setDiagnosis] = useState(null)
   const [diagnosisError, setDiagnosisError] = useState(null)
+  const [diagnosisTickets, setDiagnosisTickets] = useState([])
+  const [diagnosisTicketsError, setDiagnosisTicketsError] = useState(null)
   const [conversationReloadKey, setConversationReloadKey] = useState(0)
   const [conversationState, setConversationState] = useState({
     data: null,
@@ -120,6 +131,17 @@ export default function AiKnowledgePage({ role }) {
   }, [appliedFilters, page])
   const { data: documentPage, loading, error, reload } = useApi(documentUrl)
   const documents = Array.isArray(documentPage?.items) ? documentPage.items : []
+  const sortedDocuments = useMemo(() => {
+    const sourceDocuments = Array.isArray(documentPage?.items) ? documentPage.items : []
+    return [...sourceDocuments].sort((left, right) => {
+      const leftValue = left[documentSort.key]
+      const rightValue = right[documentSort.key]
+      const comparison = documentSort.key === 'createdAt'
+        ? new Date(leftValue ?? 0).getTime() - new Date(rightValue ?? 0).getTime()
+        : String(leftValue ?? '').localeCompare(String(rightValue ?? ''), 'vi', { numeric: true, sensitivity: 'base' })
+      return documentSort.direction === 'asc' ? comparison : -comparison
+    })
+  }, [documentPage, documentSort])
   const total = Number.isSafeInteger(documentPage?.total) ? documentPage.total : documents.length
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
 
@@ -136,12 +158,23 @@ export default function AiKnowledgePage({ role }) {
   useEffect(() => {
     if (!canDiagnose) return undefined
     let active = true
-    getAiConversations(`page=1&limit=${PAGE_SIZE}`)
-      .then((result) => {
-        if (active) setConversationState({ data: result, loading: false, error: null })
-      })
-      .catch((requestError) => {
-        if (active) setConversationState((current) => ({ ...current, loading: false, error: requestError }))
+    Promise.allSettled([
+      getAiConversations(`page=1&limit=${PAGE_SIZE}`),
+      getMaintenanceRequests('?page=1&limit=100'),
+    ])
+      .then(([conversationResult, ticketResult]) => {
+        if (!active) return
+        setConversationState(conversationResult.status === 'fulfilled'
+          ? { data: conversationResult.value, loading: false, error: null }
+          : { data: null, loading: false, error: conversationResult.reason })
+        if (ticketResult.status === 'fulfilled' && Array.isArray(ticketResult.value?.items)) {
+          setDiagnosisTickets(ticketResult.value.items)
+          setDiagnosisTicketsError(null)
+        } else {
+          setDiagnosisTicketsError(ticketResult.status === 'rejected'
+            ? ticketResult.reason
+            : new Error('Danh sách yêu cầu sửa chữa không đúng định dạng.'))
+        }
       })
     return () => { active = false }
   }, [canDiagnose, conversationReloadKey])
@@ -242,7 +275,7 @@ export default function AiKnowledgePage({ role }) {
   }
 
   async function handleDelete(document) {
-    if (!window.confirm(`Xóa tài liệu "${document.title || document.fileName || document.id}"?`)) return
+    if (!window.confirm(`Xóa tài liệu "${document.title || document.fileName || 'chưa có tên'}"?`)) return
     setActiveAction(`delete-${document.id}`)
     try {
       await deleteAiDocument(document.id)
@@ -296,7 +329,7 @@ export default function AiKnowledgePage({ role }) {
     const formData = new FormData(event.currentTarget)
     const ticketId = Number(formData.get('ticketId'))
     if (!Number.isSafeInteger(ticketId) || ticketId < 1) {
-      setDiagnosisError(new Error('Nhập mã yêu cầu sửa chữa hợp lệ.'))
+      setDiagnosisError(new Error('Vui lòng chọn yêu cầu sửa chữa hợp lệ.'))
       return
     }
     const payload = { ticketId }
@@ -306,7 +339,7 @@ export default function AiKnowledgePage({ role }) {
     if (conversationIdValue) {
       const conversationId = Number(conversationIdValue)
       if (!Number.isSafeInteger(conversationId) || conversationId < 1) {
-        setDiagnosisError(new Error('Mã cuộc trò chuyện phải là số nguyên dương.'))
+        setDiagnosisError(new Error('Vui lòng chọn cuộc trò chuyện hợp lệ.'))
         return
       }
       payload.conversationId = conversationId
@@ -338,15 +371,16 @@ export default function AiKnowledgePage({ role }) {
     return (
       <div className="ai-knowledge__row-actions">
         <button
-          aria-label={`Xem chi tiết ${document.title || document.fileName || document.id}`}
+          aria-label={`Xem chi tiết ${document.title || document.fileName || 'tài liệu'}`}
           className="button button--secondary"
           onClick={() => openDocumentDetails(document.id)}
+          title="Chi tiết"
           type="button"
         >
-          Chi tiết
+          <Eye aria-hidden="true" size={14} />
         </button>
         <button
-          aria-label={`Tải xuống ${document.title || document.fileName || document.id}`}
+          aria-label={`Tải xuống ${document.title || document.fileName || 'tài liệu'}`}
           className="button button--secondary ai-knowledge__icon-button"
           disabled={actionBusy}
           onClick={() => handleDownload(document)}
@@ -367,7 +401,7 @@ export default function AiKnowledgePage({ role }) {
         )}
         {canManage && (
           <button
-            aria-label={`Xóa ${document.title || document.fileName || document.id}`}
+            aria-label={`Xóa ${document.title || document.fileName || 'tài liệu'}`}
             className="button button--secondary ai-knowledge__icon-button ai-knowledge__danger-button"
             disabled={actionBusy}
             onClick={() => handleDelete(document)}
@@ -491,14 +525,33 @@ export default function AiKnowledgePage({ role }) {
         <div className="api-table-scroll">
           <table className="api-table">
             <thead>
-              <tr><th>Tiêu đề</th><th>Tên file</th><th>Trạng thái</th><th>Loại thiết bị</th><th>Ngày tạo</th><th>Thao tác</th></tr>
+              <tr>
+                {[
+                  ['title', 'Tiêu đề'],
+                  ['fileName', 'Tên file'],
+                  ['status', 'Trạng thái'],
+                  ['deviceType', 'Loại thiết bị'],
+                  ['createdAt', 'Ngày tạo'],
+                ].map(([key, label]) => (
+                  <th key={key}>
+                    <button className="table-sort" onClick={() => setDocumentSort((current) => ({
+                      key,
+                      direction: current.key === key && current.direction === 'asc' ? 'desc' : 'asc',
+                    }))} type="button">
+                      {label}
+                      {documentSort.key !== key ? <ArrowUpDown size={12} /> : documentSort.direction === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />}
+                    </button>
+                  </th>
+                ))}
+                <th>Thao tác</th>
+              </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr><td className="ai-knowledge__table-state" colSpan="6">Đang tải danh sách tài liệu...</td></tr>
               ) : documents.length === 0 ? (
                 <tr><td className="ai-knowledge__table-state" colSpan="6">Không có tài liệu phù hợp.</td></tr>
-              ) : documents.map((document) => (
+              ) : sortedDocuments.map((document) => (
                 <tr key={document.id}>
                   <td><strong>{document.title || '—'}</strong></td>
                   <td>{document.fileName || '—'}</td>
@@ -526,7 +579,7 @@ export default function AiKnowledgePage({ role }) {
           <div className="panel__header">
             <div>
               <h2><FileText aria-hidden="true" size={16} /> Chi tiết tài liệu</h2>
-              <p>Mã tài liệu: {selectedDocumentId}</p>
+              <p>{documentDetail?.title || documentDetail?.fileName || 'Thông tin tài liệu'}</p>
             </div>
             <div className="ai-knowledge__detail-actions">
               <button
@@ -550,12 +603,14 @@ export default function AiKnowledgePage({ role }) {
             <p className="ai-knowledge__detail-state">Đang tải chi tiết...</p>
           ) : documentDetail ? (
             <dl className="ai-knowledge__detail-grid">
-              {Object.entries(documentDetail).map(([key, value]) => (
+              {Object.entries(documentDetail)
+                .filter(([key, value]) => key !== 'id' && !key.endsWith('Id') && !(key === 'uploadedBy' && /^\d+$/.test(String(value))))
+                .map(([key, value]) => (
                 <div className={key === 'errorMessage' && value ? 'ai-knowledge__detail-field ai-knowledge__detail-field--error' : 'ai-knowledge__detail-field'} key={key}>
                   <dt>{LABELS[key] || key}</dt>
                   <dd>{key === 'status' ? statusLabel(value) : key === 'sizeBytes' ? `${displaySize(value)} (${displayValue(value)})` : displayValue(value)}</dd>
                 </div>
-              ))}
+                ))}
             </dl>
           ) : null}
         </section>
@@ -569,12 +624,28 @@ export default function AiKnowledgePage({ role }) {
             </div>
             <form className="api-form ai-knowledge__diagnose-form" onSubmit={handleDiagnose}>
               <label>
-                <FieldTitle required>Mã yêu cầu sửa chữa</FieldTitle>
-                <input min="1" name="ticketId" required type="number" />
+                <FieldTitle required>Yêu cầu sửa chữa</FieldTitle>
+                <select disabled={Boolean(diagnosisTicketsError) || diagnosisTickets.length === 0} name="ticketId" required>
+                  <option value="">{diagnosisTicketsError ? 'Không tải được danh sách' : 'Chọn yêu cầu sửa chữa'}</option>
+                  {diagnosisTickets.map((ticket) => {
+                    return (
+                      <option key={ticket.id} value={ticket.id}>
+                        {ticket.description || (ticket.createdAt ? new Date(ticket.createdAt).toLocaleString('vi-VN') : 'Yêu cầu sửa chữa')}
+                      </option>
+                    )
+                  })}
+                </select>
               </label>
               <label>
-                <FieldTitle optional>Mã cuộc trò chuyện</FieldTitle>
-                <input min="1" name="conversationId" type="number" />
+                <FieldTitle optional>Cuộc trò chuyện liên quan</FieldTitle>
+                <select name="conversationId">
+                  <option value="">Không chọn</option>
+                  {conversations.map((conversation) => (
+                    <option key={conversation.id} value={conversation.id}>
+                      {conversation.title || (conversation.createdAt ? new Date(conversation.createdAt).toLocaleString('vi-VN') : 'Cuộc trò chuyện')}
+                    </option>
+                  ))}
+                </select>
               </label>
               <label className="api-form__wide">
                 <FieldTitle optional>Ghi chú bổ sung</FieldTitle>
@@ -640,9 +711,8 @@ export default function AiKnowledgePage({ role }) {
               <ul className="ai-knowledge__conversation-list">
                 {conversations.map((conversation) => (
                   <li key={conversation.id}>
-                    <strong>{conversation.title || `Cuộc trò chuyện #${conversation.id}`}</strong>
+                    <strong>{conversation.title || 'Cuộc trò chuyện'}</strong>
                     <span>{conversation.createdAt ? new Date(conversation.createdAt).toLocaleString('vi-VN') : '—'}</span>
-                    {conversation.ticketId != null && <small>Mã yêu cầu: {conversation.ticketId}</small>}
                   </li>
                 ))}
               </ul>

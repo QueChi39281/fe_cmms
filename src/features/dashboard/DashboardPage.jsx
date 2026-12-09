@@ -117,14 +117,18 @@ export default function DashboardPage({ role }) {
         <article className="panel task-panel">
           <div className="panel__header"><div><h2>Công việc gần đây</h2><p>Dữ liệu mới nhất từ hệ thống bảo trì</p></div><Link to={`/${role.id}/${role.id === 'equipment-user' ? 'requests' : 'work-orders'}`} className="text-link">Xem tất cả <ArrowRight size={13} /></Link></div>
           <div className="task-list">
-            {loading ? <p className="dashboard-state">Đang tải công việc...</p> : recentTasks.length ? recentTasks.map((task) => (
-              <div className="task-row" key={task.id}>
-                <span className={`task-symbol task-symbol--${task.stage === 'done' ? 'green' : task.stage === 'in_progress' ? 'blue' : 'amber'}`}><Wrench size={15} /></span>
-                <div className="task-row__main"><strong>{task.title}</strong><span>{task.deviceId ? `Thiết bị #${task.deviceId}` : task.content}</span></div>
-                <span className={`status-pill status-pill--${task.stage === 'done' ? 'green' : task.stage === 'in_progress' ? 'blue' : 'amber'}`}>{taskStages[task.stage] ?? task.stage}</span>
-                <span className="task-time">{formatDate(task.createdAt)}</span>
-              </div>
-            )) : <p className="dashboard-state">{error ? 'Không tải được dữ liệu.' : 'Chưa có Task.'}</p>}
+            {loading ? <p className="dashboard-state">Đang tải công việc...</p> : recentTasks.length ? recentTasks.map((task) => {
+              const device = devices.find((item) => Number(item.id) === Number(task.deviceId))
+              const deviceLabel = device ? [device.code, device.name || device.model].filter(Boolean).join(' — ') : 'Thiết bị liên kết'
+              return (
+                <div className="task-row" key={task.id}>
+                  <span className={`task-symbol task-symbol--${task.stage === 'done' ? 'green' : task.stage === 'in_progress' ? 'blue' : 'amber'}`}><Wrench size={15} /></span>
+                  <div className="task-row__main"><strong>{task.title}</strong><span>{task.deviceId ? deviceLabel : task.content}</span></div>
+                  <span className={`status-pill status-pill--${task.stage === 'done' ? 'green' : task.stage === 'in_progress' ? 'blue' : 'amber'}`}>{taskStages[task.stage] ?? task.stage}</span>
+                  <span className="task-time">{formatDate(task.createdAt)}</span>
+                </div>
+              )
+            }) : <p className="dashboard-state">{error ? 'Không tải được dữ liệu.' : 'Chưa có Task.'}</p>}
           </div>
         </article>
         <article className="panel health-panel">

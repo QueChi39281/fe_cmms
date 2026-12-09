@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Download, Eye, Plus, Save, Trash2, Upload, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
+import ImageThumbnail from '../../../components/common/ImageThumbnail.jsx'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
 import { useApi } from '../../../hooks/useApi.js'
-import { getDeviceSourceById } from '../../../services/api/equipment.js'
+import { getDeviceSourceById, getDeviceSources } from '../../../services/api/equipment.js'
 import {
   createInventoryItem,
   deleteInventoryImage,
@@ -28,6 +29,9 @@ export default function InventoryPage({ role }) {
   const [detailsLoading, setDetailsLoading] = useState(false)
   const [detailsError, setDetailsError] = useState(null)
   const [detailsReloadKey, setDetailsReloadKey] = useState(0)
+  const [referenceData, setReferenceData] = useState({ manufacturers: [], suppliers: [] })
+  const [referencesLoading, setReferencesLoading] = useState(true)
+  const [referencesError, setReferencesError] = useState(null)
   const [sourceDetails, setSourceDetails] = useState(null)
   const [sourceDetailsData, setSourceDetailsData] = useState(null)
   const [sourceDetailsLoading, setSourceDetailsLoading] = useState(false)
@@ -54,6 +58,31 @@ export default function InventoryPage({ role }) {
   }, [appliedFilters, page])
   const { data, loading, error, reload } = useApi(listUrl)
   const rows = data?.items ?? []
+
+  useEffect(() => {
+    let active = true
+    Promise.all([
+      getDeviceSources('?type=manufacturer'),
+      getDeviceSources('?type=supplier'),
+    ])
+      .then(([manufacturers, suppliers]) => {
+        if (!Array.isArray(manufacturers?.items) || !Array.isArray(suppliers?.items)) {
+          throw new Error('Danh sách nhà sản xuất hoặc nhà cung cấp không đúng định dạng.')
+        }
+        if (active) {
+          setReferenceData({ manufacturers: manufacturers.items, suppliers: suppliers.items })
+          setReferencesError(null)
+        }
+      })
+      .catch((requestError) => {
+        if (active) {
+          setReferencesError(requestError)
+          notifyRequestError(requestError)
+        }
+      })
+      .finally(() => active && setReferencesLoading(false))
+    return () => { active = false }
+  }, [])
 
   useEffect(() => {
     if (detailsId === null) return undefined
@@ -195,7 +224,10 @@ export default function InventoryPage({ role }) {
     setImportProgress('Đang đọc file Excel...')
     try {
       const { readInventoryImport } = await import('../utils/inventoryExcel.js')
-      const importedRows = await readInventoryImport(file)
+      if (referencesLoading || referencesError) {
+        throw new Error('Không tải được danh sách nhà sản xuất hoặc nhà cung cấp. Vui lòng thử lại sau.')
+      }
+      const importedRows = await readInventoryImport(file, referenceData)
       let created = 0
       const failures = []
 
@@ -309,7 +341,7 @@ export default function InventoryPage({ role }) {
     if (!source?.id) return source?.name || '—'
     return (
       <button className="device-reference-link" onClick={() => openSourceDetails(type, source)} type="button">
-        {source.name || '—'}
+        {[source.code, source.name].filter(Boolean).join(' — ') || '—'}
       </button>
     )
   }
@@ -336,15 +368,15 @@ export default function InventoryPage({ role }) {
     { key: 'minimum', label: 'Tồn tối thiểu', sortable: true, render: (item) => item.minimum },
     { key: 'isLow', label: 'Tình trạng', sortable: true, sortValue: (item) => Number(item.isLow), render: (item) => <span className={`status-label ${item.isLow ? 'status-label--amber' : 'status-label--green'}`}>{item.isLow ? 'Sắp hết' : 'Đủ hàng'}</span> },
     { key: 'description', label: 'Mô tả', sortable: true, render: (item) => item.description || '—' },
-    { key: 'images', label: 'Hình ảnh', render: (item) => item.images?.length
-      ? item.images.map((image, index) => <a href={image.url} key={image.id} rel="noreferrer" target="_blank">{index ? ', ' : ''}{image.fileName || `Ảnh ${index + 1}`}</a>)
+    { key: 'images', label: 'Hình ảnh', sortable: false, render: (item) => item.images?.length
+      ? item.images.map((image, index) => <ImageThumbnail alt={image.fileName || `Ảnh vật tư ${index + 1}`} key={image.id} src={image.url} />)
       : '—' },
   ]
 
   return (
     <section className="resource-page">
       <div className="page-heading">
-        <div><p className="eyebrow">{role.label}</p><h1>Vật tư</h1><p className="page-description">Theo dõi danh mục vật tư và số lượng tồn kho.</p></div>
+        <div><h1>Vật tư</h1><p className="page-description">Theo dõi danh mục vật tư và số lượng tồn kho.</p></div>
         <div className="row-actions inventory-toolbar">
           <button className="button button--secondary" disabled={exporting || importing} onClick={handleExport} type="button"><Download size={15} />{exporting ? 'Đang xuất...' : 'Xuất Excel'}</button>
           {canManage && (
@@ -372,7 +404,7 @@ export default function InventoryPage({ role }) {
               <h2 id="inventory-import-title">Nhập vật tư từ Excel</h2>
               <button aria-label="Đóng cửa sổ" className="reference-modal__close" disabled={importing} onClick={closeImportDialog} type="button"><X size={18} /></button>
             </div>
-            <p className="page-description">Dùng file .xlsx theo mẫu. Các ID nhà sản xuất và nhà cung cấp phải tồn tại trong kho.</p>
+            <p className="page-description">Dùng file .xlsx theo mẫu. Chọn nhà sản xuất và nhà cung cấp bằng mã hoặc tên đang có.</p>
             <div className="inventory-import-modal__actions">
               <button className="button button--secondary" disabled={templateLoading || importing} onClick={handleDownloadTemplate} type="button"><Download size={15} />{templateLoading ? 'Đang tạo file mẫu...' : 'Tải file mẫu'}</button>
               <button className="button button--primary" disabled={importing || templateLoading} onClick={() => importInput.current?.click()} type="button"><Upload size={15} />Chọn file Excel</button>
@@ -390,8 +422,19 @@ export default function InventoryPage({ role }) {
           <h2>Thêm vật tư</h2>
           <label><FieldTitle required>Mã vật tư</FieldTitle><input name="code" required /></label>
           <label><FieldTitle required>Tên vật tư</FieldTitle><input name="name" required /></label>
-          <label><FieldTitle required>ID nhà sản xuất</FieldTitle><input min="1" name="manufacturerId" required type="number" /></label>
-          <label><FieldTitle required>ID nhà cung cấp</FieldTitle><input min="1" name="supplierId" required type="number" /></label>
+          <label><FieldTitle required>Nhà sản xuất</FieldTitle>
+            <select disabled={referencesLoading || Boolean(referencesError) || !referenceData.manufacturers.length} name="manufacturerId" required>
+              <option value="">{referencesLoading ? 'Đang tải...' : 'Chọn nhà sản xuất'}</option>
+              {referenceData.manufacturers.map((source) => <option key={source.id} value={source.id}>{[source.code, source.name].filter(Boolean).join(' — ')}</option>)}
+            </select>
+          </label>
+          <label><FieldTitle required>Nhà cung cấp</FieldTitle>
+            <select disabled={referencesLoading || Boolean(referencesError) || !referenceData.suppliers.length} name="supplierId" required>
+              <option value="">{referencesLoading ? 'Đang tải...' : 'Chọn nhà cung cấp'}</option>
+              {referenceData.suppliers.map((source) => <option key={source.id} value={source.id}>{[source.code, source.name].filter(Boolean).join(' — ')}</option>)}
+            </select>
+          </label>
+          {referencesError && <p className="api-feedback api-feedback--error api-form__wide" role="alert">Không tải được nhà sản xuất và nhà cung cấp. Hãy tải lại trang rồi thử lại.</p>}
           <label><FieldTitle required>Đơn vị tính</FieldTitle><input name="unit" placeholder="cái, hộp..." required /></label>
           <label><FieldTitle required>Tồn tối thiểu</FieldTitle><input defaultValue="1" min="1" name="minimum" required type="number" /></label>
           <label className="api-form__wide"><FieldTitle optional>Mô tả</FieldTitle><textarea name="description" /></label>
@@ -421,7 +464,10 @@ export default function InventoryPage({ role }) {
                 <h3>Ảnh vật tư</h3>
                 {editingItem.images?.length ? editingItem.images.map((image) => (
                   <div className="inventory-image-manager__item" key={image.id}>
-                    <a href={image.url} rel="noreferrer" target="_blank">{image.fileName || image.url}</a>
+                    <span className="inventory-image-manager__preview">
+                      <ImageThumbnail alt={image.fileName || 'Ảnh vật tư'} src={image.url} />
+                      <span>{image.fileName || 'Ảnh vật tư'}</span>
+                    </span>
                     <button
                       aria-label={`Xóa ${image.fileName || 'ảnh vật tư'}`}
                       className="button button--secondary"
@@ -468,11 +514,10 @@ export default function InventoryPage({ role }) {
               <>
                 <dl className="reference-detail-list">
                   {[
-                    ['ID', detailsData.id],
                     ['Mã vật tư', detailsData.code],
                     ['Tên vật tư', detailsData.name],
-                    ['Nhà sản xuất', detailsData.manufacturer?.name],
-                    ['Nhà cung cấp', detailsData.supplier?.name],
+                    ['Nhà sản xuất', [detailsData.manufacturer?.code, detailsData.manufacturer?.name].filter(Boolean).join(' — ')],
+                    ['Nhà cung cấp', [detailsData.supplier?.code, detailsData.supplier?.name].filter(Boolean).join(' — ')],
                     ['Đơn vị tính', detailsData.unit],
                     ['Tồn kho', detailsData.stock],
                     ['Tồn tối thiểu', detailsData.minimum],
@@ -487,8 +532,13 @@ export default function InventoryPage({ role }) {
                 {detailsData.images?.length > 0 && (
                   <div className="inventory-image-manager">
                     <h3>Ảnh vật tư</h3>
-                    {detailsData.images.map((image) => (
-                      <p key={image.id}><a href={image.url} rel="noreferrer" target="_blank">{image.fileName || image.url}</a></p>
+                    {detailsData.images.map((image, index) => (
+                      <div className="inventory-image-manager__item" key={image.id}>
+                        <span className="inventory-image-manager__preview">
+                          <ImageThumbnail alt={image.fileName || `Ảnh vật tư ${index + 1}`} src={image.url} />
+                          <span>{image.fileName || `Ảnh ${index + 1}`}</span>
+                        </span>
+                      </div>
                     ))}
                   </div>
                 )}
@@ -521,7 +571,6 @@ export default function InventoryPage({ role }) {
             {sourceDetailsData && (
               <dl className="reference-detail-list">
                 {[
-                  ['ID', sourceDetailsData.id],
                   ['Tên', sourceDetailsData.name],
                   ['Mã', sourceDetailsData.code],
                   ['Loại', sourceDetailsData.type === 'manufacturer' ? 'Nhà sản xuất' : sourceDetailsData.type === 'supplier' ? 'Nhà cung cấp' : sourceDetailsData.type],
@@ -552,11 +601,23 @@ export default function InventoryPage({ role }) {
       <ApiTable
         actions={canManage ? (item) => (
           <div className="row-actions">
-            <button className="button button--secondary" onClick={() => openItemDetails(item.id)} type="button"><Eye size={14} /> Chi tiết</button>
+            <button
+              aria-label={`Chi tiết vật tư ${item.code}`}
+              className="button button--secondary"
+              onClick={() => openItemDetails(item.id)}
+              title="Chi tiết"
+              type="button"
+            ><Eye aria-hidden="true" size={14} /></button>
             <button className="button button--secondary" onClick={() => { setShowForm(false); setEditingItem(item) }} type="button">Chỉnh sửa</button>
           </div>
         ) : (item) => (
-          <button className="button button--secondary" onClick={() => openItemDetails(item.id)} type="button"><Eye size={14} /> Chi tiết</button>
+          <button
+            aria-label={`Chi tiết vật tư ${item.code}`}
+            className="button button--secondary"
+            onClick={() => openItemDetails(item.id)}
+            title="Chi tiết"
+            type="button"
+          ><Eye aria-hidden="true" size={14} /></button>
         )}
         columns={columns}
         error={error}

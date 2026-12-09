@@ -55,6 +55,8 @@
 .inventory-image-manager h3 { margin: 0; color: #536071; font-size: 11px; }
 .inventory-image-manager > .page-description, .inventory-image-manager > p { margin: 0; color: #7d8897; font-size: 10px; }
 .inventory-image-manager__item { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+.inventory-image-manager__preview { display: inline-flex; min-width: 0; align-items: center; gap: 8px; }
+.inventory-image-manager__preview > span:last-child { overflow: hidden; color: #536071; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .inventory-image-manager__item a, .inventory-image-manager > p a { overflow: hidden; color: #3867e8; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .row-actions { display: flex; align-items: center; gap: 7px; }
 .user-status-cell { display: inline-flex; align-items: center; gap: 5px; }

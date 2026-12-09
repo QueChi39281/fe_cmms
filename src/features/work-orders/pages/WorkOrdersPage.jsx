@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ExternalLink, LayoutGrid, Plus, RefreshCw, Table, X } from 'lucide-react'
+import { ExternalLink, Eye, LayoutGrid, Plus, RefreshCw, Table, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import { getEmployeeById, getEmployees } from '../../../services/api/employees.js'
 import { getEquipment, getEquipmentById } from '../../../services/api/equipment.js'
-import { getMaintenanceRequests } from '../../../services/api/requests.js'
+import { getMaintenanceRequestById, getMaintenanceRequests } from '../../../services/api/requests.js'
 import {
   attachWorkOrderDevice,
   attachWorkOrderTicket,
@@ -140,22 +140,39 @@ function getTransitions(task, roleId, employeeId, assignedTaskIds) {
 }
 
 export default function WorkOrdersPage({ role }) {
+  const canFilterMine = role.id === 'admin' || role.id === 'manager'
+  const initialFilters = {
+    search: '',
+    tag: '',
+    stage: '',
+    deviceId: '',
+    from: '',
+    to: '',
+    me: canFilterMine ? 'false' : '',
+  }
   const [tasks, setTasks] = useState([])
   const [viewMode, setViewMode] = useState('board')
   const [taskDeviceCodes, setTaskDeviceCodes] = useState({})
   const [taskDeviceErrors, setTaskDeviceErrors] = useState({})
   const deviceLookups = useRef(new Set())
+  const [taskTicketLabels, setTaskTicketLabels] = useState({})
+  const [taskTicketErrors, setTaskTicketErrors] = useState({})
+  const ticketLookups = useRef(new Set())
   const [assignedTaskIds, setAssignedTaskIds] = useState(new Set())
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
   const [reloadKey, setReloadKey] = useState(0)
-  const [filters, setFilters] = useState({ search: '', tag: '', from: '', to: '' })
-  const [appliedFilters, setAppliedFilters] = useState({ search: '', tag: '', from: '', to: '' })
+  const [filters, setFilters] = useState(initialFilters)
+  const [appliedFilters, setAppliedFilters] = useState(initialFilters)
   const [showForm, setShowForm] = useState(false)
   const [technicians, setTechnicians] = useState([])
   const [techniciansLoading, setTechniciansLoading] = useState(false)
   const [techniciansError, setTechniciansError] = useState(null)
   const [devices, setDevices] = useState([])
+  const [deviceFilterOptions, setDeviceFilterOptions] = useState([])
+  const [deviceFilterOptionsLoading, setDeviceFilterOptionsLoading] = useState(true)
+  const [deviceFilterOptionsError, setDeviceFilterOptionsError] = useState(null)
+  const [deviceFilterOptionsReload, setDeviceFilterOptionsReload] = useState(0)
   const [tickets, setTickets] = useState([])
   const [attachmentsLoading, setAttachmentsLoading] = useState(false)
   const [attachmentsError, setAttachmentsError] = useState(null)
@@ -190,6 +207,28 @@ export default function WorkOrdersPage({ role }) {
   const query = useMemo(() => Object.fromEntries(
     Object.entries(appliedFilters).filter(([, value]) => value),
   ), [appliedFilters])
+
+  useEffect(() => {
+    let active = true
+    fetchAllPages(getEquipment, {}, 'thiết bị')
+      .then((loadedDevices) => {
+        if (active) {
+          setDeviceFilterOptions(loadedDevices.sort((left, right) => left.code.localeCompare(
+            right.code,
+            'vi',
+            { numeric: true, sensitivity: 'base' },
+          )))
+          setDeviceFilterOptionsError(null)
+        }
+      })
+      .catch((error) => {
+        if (!active) return
+        setDeviceFilterOptionsError(error)
+        notifyRequestError(error)
+      })
+      .finally(() => active && setDeviceFilterOptionsLoading(false))
+    return () => { active = false }
+  }, [deviceFilterOptionsReload])
 
   useEffect(() => {
     if (!showForm || !canCreate) return undefined
@@ -296,6 +335,34 @@ export default function WorkOrdersPage({ role }) {
   }, [tasks])
 
   useEffect(() => {
+    let active = true
+    const ticketIds = [...new Set(tasks
+      .map((task) => Number(task.ticketId))
+      .filter((id) => Number.isSafeInteger(id) && id > 0))]
+      .filter((id) => !ticketLookups.current.has(id))
+    if (!ticketIds.length) return undefined
+
+    ticketIds.forEach((id) => ticketLookups.current.add(id))
+    Promise.allSettled(ticketIds.map((id) => getMaintenanceRequestById(id)))
+      .then((results) => {
+        if (!active) return
+        const labels = {}
+        const errors = {}
+        results.forEach((result, index) => {
+          if (result.status !== 'fulfilled') {
+            errors[ticketIds[index]] = true
+            return
+          }
+          const ticket = result.value
+          labels[ticketIds[index]] = ticket.description || 'Yêu cầu sửa chữa'
+        })
+        setTaskTicketLabels((current) => ({ ...current, ...labels }))
+        setTaskTicketErrors((current) => ({ ...current, ...errors }))
+      })
+    return () => { active = false }
+  }, [tasks])
+
+  useEffect(() => {
     if (detailTaskId === null) return undefined
     let active = true
     getWorkOrderById(detailTaskId)
@@ -365,10 +432,17 @@ export default function WorkOrdersPage({ role }) {
       .then(async (allAssignees) => {
         const assignments = allAssignees.filter((assignee) => Number(assignee.taskId) === Number(detailTask.id))
         const details = await Promise.allSettled(assignments.map((assignee) => getWorkOrderAssigneeById(assignee.id)))
-        return assignments.map((assignee, index) => ({
-          ...assignee,
-          details: details[index].status === 'fulfilled' ? details[index].value : null,
-          detailError: details[index].status === 'rejected' ? details[index].reason : null,
+        return Promise.all(assignments.map(async (assignee, index) => {
+          if (details[index].status !== 'fulfilled') {
+            return { ...assignee, details: null, detailError: details[index].reason }
+          }
+          const assignmentDetails = details[index].value
+          try {
+            const employee = await getEmployeeById(assignmentDetails.assigneeId)
+            return { ...assignee, details: { ...assignmentDetails, employee }, detailError: null }
+          } catch (error) {
+            return { ...assignee, details: assignmentDetails, detailError: error }
+          }
         }))
       })
       .then((assignments) => {
@@ -425,6 +499,9 @@ export default function WorkOrdersPage({ role }) {
     setLoadError(null)
     setTasks([])
     setAssignedTaskIds(new Set())
+    ticketLookups.current.clear()
+    setTaskTicketLabels({})
+    setTaskTicketErrors({})
     setLoading(true)
     if (detailTaskId !== null) {
       setWorkOrderProposalsLoading(true)
@@ -462,7 +539,7 @@ export default function WorkOrdersPage({ role }) {
       })
       if ((assigneeId || attachmentId) && !createdTask?.id) {
         setShowForm(false)
-        notifyToast('error', 'Task đã được tạo nhưng phản hồi không có ID nên chưa thể phân công hoặc liên kết.')
+        notifyToast('error', 'Công việc đã được tạo nhưng thiếu thông tin cần thiết để phân công hoặc liên kết.')
         reload()
         return
       }
@@ -490,16 +567,23 @@ export default function WorkOrdersPage({ role }) {
       form.reset()
       setShowForm(false)
       const selectedTechnician = technicians.find((technician) => Number(technician.employee.id) === assigneeId)
+      const taskTitle = createdTask.title || String(formData.get('title')).trim() || 'công việc'
+      const attachment = attachmentTypeValue === 'device'
+        ? devices.find((device) => Number(device.id) === attachmentId)
+        : tickets.find((ticket) => Number(ticket.id) === attachmentId)
+      const attachmentLabel = attachmentTypeValue === 'device'
+        ? [attachment?.code, attachment?.model].filter(Boolean).join(' — ')
+        : [taskDeviceCodes[Number(attachment?.deviceId)], attachment?.description].filter(Boolean).join(' — ')
       if (postCreateErrors.length) {
-        notifyToast('error', `Đã tạo Task #${createdTask.id}. ${postCreateErrors.join(' ')}`)
+        notifyToast('error', `Đã tạo công việc "${taskTitle}". ${postCreateErrors.join(' ')}`)
       } else {
         const assignedMessage = assigneeId
           ? ` và phân công cho ${selectedTechnician?.user.fullname || selectedTechnician?.user.username}`
           : ''
         const attachmentMessage = attachmentId
-          ? `, đã liên kết ${attachmentTypeValue === 'device' ? 'thiết bị' : 'yêu cầu'} #${attachmentId}`
+          ? `, đã liên kết ${attachmentLabel || (attachmentTypeValue === 'device' ? 'thiết bị' : 'yêu cầu sửa chữa')}`
           : ''
-        notifyToast('success', `Đã tạo Task #${createdTask.id}${assignedMessage}${attachmentMessage}.`)
+        notifyToast('success', `Đã tạo công việc "${taskTitle}"${assignedMessage}${attachmentMessage}.`)
       }
       reload()
     } catch (error) {
@@ -525,7 +609,7 @@ export default function WorkOrdersPage({ role }) {
       })
       if (detailTaskId === Number(editingTask.id)) setDetailTask(updatedTask)
       setEditingTask(null)
-      notifyToast('success', `Đã cập nhật Task #${editingTask.id}.`)
+      notifyToast('success', `Đã cập nhật công việc "${updatedTask.title || editingTask.title || 'công việc'}".`)
       reload()
     } catch (error) {
       notifyRequestError(error)
@@ -545,15 +629,15 @@ export default function WorkOrdersPage({ role }) {
       const proposal = editingWorkOrderProposal
         ? await updateWorkOrderProposal(editingWorkOrderProposal.id, payload)
         : await createWorkOrderProposal({ taskId: Number(detailTask.id), ...payload })
-      if (!proposal?.id) throw new Error('Không nhận được mã đề xuất chỉnh sửa.')
+      if (!proposal?.id) throw new Error('Không nhận được thông tin đề xuất chỉnh sửa.')
       setWorkOrderProposals((current) => editingWorkOrderProposal
         ? current.map((item) => Number(item.id) === Number(proposal.id) ? proposal : item)
         : [proposal, ...current])
       setEditingWorkOrderProposal(null)
       setProposalFormOpen(false)
       notifyToast('success', editingWorkOrderProposal
-        ? `Đã cập nhật đề xuất #${proposal.id}.`
-        : `Đã gửi đề xuất chỉnh sửa cho Task #${detailTask.id}.`)
+        ? 'Đã cập nhật đề xuất chỉnh sửa.'
+        : `Đã gửi đề xuất chỉnh sửa cho "${detailTask.title || 'công việc'}".`)
     } catch (error) {
       notifyRequestError(error)
     } finally {
@@ -562,7 +646,7 @@ export default function WorkOrdersPage({ role }) {
   }
 
   async function handleDeleteWorkOrderProposal(proposal) {
-    if (!window.confirm(`Bạn có chắc chắn muốn xóa đề xuất #${proposal.id} không?`)) return
+    if (!window.confirm('Bạn có chắc chắn muốn xóa đề xuất chỉnh sửa này không?')) return
     setProposalSubmitting(true)
     try {
       await deleteWorkOrderProposal(proposal.id)
@@ -571,7 +655,7 @@ export default function WorkOrdersPage({ role }) {
         setEditingWorkOrderProposal(null)
         setProposalFormOpen(false)
       }
-      notifyToast('success', `Đã xóa đề xuất #${proposal.id}.`)
+      notifyToast('success', 'Đã xóa đề xuất chỉnh sửa.')
     } catch (error) {
       notifyRequestError(error)
     } finally {
@@ -583,9 +667,9 @@ export default function WorkOrdersPage({ role }) {
     setProposalSubmitting(true)
     try {
       const confirmed = await confirmWorkOrderProposal(proposal.id)
-      if (!confirmed?.id) throw new Error('Không nhận được mã đề xuất đã duyệt.')
+      if (!confirmed?.id) throw new Error('Không nhận được thông tin đề xuất đã duyệt.')
       setWorkOrderProposals((current) => current.map((item) => Number(item.id) === Number(confirmed.id) ? confirmed : item))
-      notifyToast('success', `Đã duyệt đề xuất #${proposal.id}.`)
+      notifyToast('success', 'Đã duyệt đề xuất chỉnh sửa.')
     } catch (error) {
       notifyRequestError(error)
     } finally {
@@ -594,11 +678,11 @@ export default function WorkOrdersPage({ role }) {
   }
 
   async function handleDeleteTask(task) {
-    if (!window.confirm(`Bạn có chắc chắn muốn xóa Task #${task.id} không?`)) return
+    if (!window.confirm(`Bạn có chắc chắn muốn xóa công việc "${task.title || 'không có tiêu đề'}" không?`)) return
     setPendingTaskId(Number(task.id))
     try {
       await deleteWorkOrder(task.id)
-      notifyToast('success', `Đã xóa Task #${task.id}.`)
+      notifyToast('success', `Đã xóa công việc "${task.title || 'công việc'}".`)
       closeTaskDetails()
       reload()
     } catch (error) {
@@ -609,12 +693,12 @@ export default function WorkOrdersPage({ role }) {
   }
 
   async function handleDeleteAssignee(assignee) {
-    if (!window.confirm(`Bạn có chắc chắn muốn gỡ phân công #${assignee.id} khỏi Task này không?`)) return
+    if (!window.confirm('Bạn có chắc chắn muốn gỡ kỹ thuật viên khỏi công việc này không?')) return
     setAssigneeSubmittingId(assignee.id)
     try {
       await deleteWorkOrderAssignee(assignee.id)
       setTaskAssignees((current) => current.filter((item) => Number(item.id) !== Number(assignee.id)))
-      notifyToast('success', `Đã gỡ phân công #${assignee.id}.`)
+      notifyToast('success', 'Đã gỡ phân công.')
     } catch (error) {
       notifyRequestError(error)
     } finally {
@@ -631,7 +715,7 @@ export default function WorkOrdersPage({ role }) {
       else if (transition.action === 'cancel') await cancelWorkOrder(task.id)
       else if (transition.action === 'reopen') await reopenWorkOrder(task.id)
       else await evaluateWorkOrder(task.id, transition.stage)
-      notifyToast('success', `Đã cập nhật trạng thái Task #${task.id}.`)
+      notifyToast('success', `Đã cập nhật trạng thái công việc "${task.title || 'công việc'}".`)
       reload()
     } catch (error) {
       notifyRequestError(error)
@@ -652,7 +736,7 @@ export default function WorkOrdersPage({ role }) {
   }
 
   function clearFilters() {
-    const empty = { search: '', tag: '', from: '', to: '' }
+    const empty = initialFilters
     setFilters(empty)
     setLoadError(null)
     setTasks([])
@@ -687,6 +771,10 @@ export default function WorkOrdersPage({ role }) {
       key: 'stage',
       label: 'Trạng thái',
       sortable: true,
+      sortValue: (task) => {
+        const stageIndex = stages.findIndex((stage) => stage.id === task.stage)
+        return stageIndex < 0 ? stages.length : stageIndex
+      },
       render: (task) => (
         <span className={`status-label task-table__stage task-table__stage--${task.stage}`}>
           {stages.find((stage) => stage.id === task.stage)?.label ?? task.stage}
@@ -711,7 +799,17 @@ export default function WorkOrdersPage({ role }) {
           : 'Chưa liên kết'
       },
     },
-    { key: 'ticketId', label: 'Yêu cầu sửa chữa', sortable: true, render: (task) => task.ticketId ? `#${task.ticketId}` : '—' },
+    {
+      key: 'ticketId',
+      label: 'Yêu cầu sửa chữa',
+      sortable: true,
+      sortValue: (task) => taskTicketLabels[Number(task.ticketId)] ?? '',
+      render: (task) => task.ticketId
+        ? taskTicketErrors[Number(task.ticketId)]
+          ? 'Không tải được thông tin yêu cầu'
+          : taskTicketLabels[Number(task.ticketId)] || 'Đang tải thông tin yêu cầu...'
+        : '—',
+    },
     {
       key: 'scheduledStartAt',
       label: 'Lịch bắt đầu',
@@ -732,7 +830,6 @@ export default function WorkOrdersPage({ role }) {
     <section className="resource-page">
       <div className="page-heading">
         <div>
-          <p className="eyebrow">{role.label}</p>
           <h1>Task</h1>
           <p className="page-description">Theo dõi Task theo trạng thái.{viewMode === 'board' ? ' Kéo thẻ sang cột sáng để chuyển trạng thái hợp lệ.' : ''}</p>
         </div>
@@ -806,7 +903,7 @@ export default function WorkOrdersPage({ role }) {
                   <option key={item.id} value={item.id}>
                     {attachmentType === 'device'
                       ? `${item.code}${item.model ? ` - ${item.model}` : ''}`
-                      : `Yêu cầu #${item.id} - thiết bị #${item.deviceId}`}
+                      : [taskDeviceCodes[Number(item.deviceId)], item.description].filter(Boolean).join(' — ') || 'Yêu cầu sửa chữa'}
                   </option>
                 ))}
               </select>
@@ -838,7 +935,7 @@ export default function WorkOrdersPage({ role }) {
       )}
       {editingTask && detailTaskId === null && (
         <form className="api-form task-create-form" onSubmit={handleUpdate}>
-          <h2>Chỉnh sửa Task #{editingTask.id}</h2>
+          <h2>Chỉnh sửa công việc</h2>
           <label><span className="form-label-title">Tiêu đề<span className="form-field-optional"> (không bắt buộc)</span></span><input defaultValue={editingTask.title} maxLength="160" name="title" /></label>
           <label><span className="form-label-title">Loại công việc<span className="form-field-optional"> (không bắt buộc)</span></span>
             <select defaultValue={editingTask.tag} name="tag">
@@ -862,7 +959,7 @@ export default function WorkOrdersPage({ role }) {
         <div className="task-detail-backdrop" onClick={(event) => { if (event.target === event.currentTarget) closeTaskDetails() }} role="presentation">
           <section aria-labelledby="task-detail-title" aria-modal="true" className="task-detail-modal" onClick={(event) => event.stopPropagation()} role="dialog">
             <header className="task-detail-modal__header">
-              <h2 id="task-detail-title">Chi tiết Task #{detailTaskId}</h2>
+              <h2 id="task-detail-title">Chi tiết công việc</h2>
               <div className="task-detail-modal__header-actions">
                 <Link
                   aria-label="Mở trang chi tiết Task"
@@ -887,7 +984,7 @@ export default function WorkOrdersPage({ role }) {
             )}
             {detailTask && editingTask?.id === detailTask.id && canCreate ? (
               <form className="api-form task-create-form task-detail-edit-form" onSubmit={handleUpdate}>
-                <h2>Chỉnh sửa Task #{editingTask.id}</h2>
+                <h2>Chỉnh sửa công việc</h2>
                 <label><span className="form-label-title">Tiêu đề<span className="form-field-optional"> (không bắt buộc)</span></span><input defaultValue={editingTask.title} maxLength="160" name="title" /></label>
                 <label><span className="form-label-title">Loại công việc<span className="form-field-optional"> (không bắt buộc)</span></span>
                   <select defaultValue={editingTask.tag} name="tag">
@@ -907,13 +1004,16 @@ export default function WorkOrdersPage({ role }) {
               </form>
             ) : detailTask && (
               <dl className="task-detail-grid">
-                <div><dt>Mã Task</dt><dd>TASK-{detailTask.id}</dd></div>
                 <div><dt>Người tạo</dt><dd>{detailCreatorError ? 'Không tải được tên người tạo' : detailCreatorName || (detailTask.creatorId ? 'Đang tải...' : '—')}</dd></div>
                 <div><dt>Tiêu đề</dt><dd>{detailTask.title || '—'}</dd></div>
                 <div><dt>Loại công việc</dt><dd>{tagLabels[detailTask.tag] ?? detailTask.tag ?? '—'}</dd></div>
                 <div><dt>Trạng thái</dt><dd>{stages.find((stage) => stage.id === detailTask.stage)?.label ?? detailTask.stage ?? '—'}</dd></div>
                 <div><dt>Thiết bị</dt><dd>{detailDeviceError ? 'Không tải được mã thiết bị' : detailDeviceCode || (detailTask.deviceId ? 'Đang tải...' : 'Chưa liên kết')}</dd></div>
-                <div><dt>Yêu cầu sửa chữa</dt><dd>{detailTask.ticketId ? `#${detailTask.ticketId}` : 'Chưa liên kết'}</dd></div>
+                <div><dt>Yêu cầu sửa chữa</dt><dd>{detailTask.ticketId
+                  ? taskTicketErrors[Number(detailTask.ticketId)]
+                    ? 'Không tải được thông tin yêu cầu'
+                    : taskTicketLabels[Number(detailTask.ticketId)] || 'Đang tải thông tin yêu cầu...'
+                  : 'Chưa liên kết'}</dd></div>
                 <div><dt>Lịch bắt đầu</dt><dd>{formatDetailDate(detailTask.scheduledStartAt)}</dd></div>
                 <div><dt>Lịch kết thúc</dt><dd>{formatDetailDate(detailTask.scheduledEndAt)}</dd></div>
                 <div><dt>Bắt đầu thực tế</dt><dd>{formatDetailDate(detailTask.actualStartAt)}</dd></div>
@@ -941,10 +1041,13 @@ export default function WorkOrdersPage({ role }) {
                 {taskAssignees.map((assignee) => (
                   <article className="task-proposal" key={assignee.id}>
                     <div className="task-proposal__topline">
-                      <strong>Phân công #{assignee.id}</strong>
-                      <span>{assignee.detailsError ? 'Không tải được chi tiết' : `Nhân viên #${assignee.details?.assigneeId ?? assignee.assigneeId}`}</span>
+                      <strong>Phân công kỹ thuật viên</strong>
+                      <span>{assignee.detailError
+                        ? 'Không tải được thông tin kỹ thuật viên'
+                        : assignee.details?.employee?.user?.fullname
+                          || assignee.details?.employee?.user?.username
+                          || 'Kỹ thuật viên đã phân công'}</span>
                     </div>
-                    <p>Task #{assignee.details?.taskId ?? assignee.taskId}</p>
                     <div className="task-proposal__actions">
                       <button
                         className="button button--secondary"
@@ -984,7 +1087,7 @@ export default function WorkOrdersPage({ role }) {
                   {workOrderProposals.map((proposal) => (
                     <article className="task-proposal" key={proposal.id}>
                       <div className="task-proposal__topline">
-                        <strong>Đề xuất #{proposal.id}</strong>
+                        <strong>Đề xuất chỉnh sửa</strong>
                         <span>{proposalStatusLabels[proposal.status] ?? proposal.status}</span>
                       </div>
                       <p>{proposal.content || 'Không có nội dung đề xuất.'}</p>
@@ -1089,6 +1192,46 @@ export default function WorkOrdersPage({ role }) {
             {Object.entries(tagLabels).map(([tag, label]) => <option key={tag} value={tag}>{label}</option>)}
           </select>
         </label>
+        <label>Trạng thái
+          <select onChange={(event) => setFilters((current) => ({ ...current, stage: event.target.value }))} value={filters.stage}>
+            <option value="">Tất cả trạng thái</option>
+            {stages.map((stage) => <option key={stage.id} value={stage.id}>{stage.label}</option>)}
+          </select>
+        </label>
+        <label>Thiết bị
+          <select
+            disabled={deviceFilterOptionsLoading || Boolean(deviceFilterOptionsError)}
+            onChange={(event) => setFilters((current) => ({ ...current, deviceId: event.target.value }))}
+            value={filters.deviceId}
+          >
+            <option value="">{deviceFilterOptionsLoading ? 'Đang tải thiết bị...' : 'Tất cả thiết bị'}</option>
+            {deviceFilterOptions.map((device) => (
+              <option key={device.id} value={device.id}>{device.code} - {device.model || 'Không rõ model'}</option>
+            ))}
+          </select>
+        </label>
+        {deviceFilterOptionsError && (
+          <div className="api-feedback api-feedback--error" role="alert">
+            <span>Không tải được danh sách thiết bị.</span>
+            <button
+              className="button button--secondary"
+              onClick={() => {
+                setDeviceFilterOptionsError(null)
+                setDeviceFilterOptionsLoading(true)
+                setDeviceFilterOptionsReload((key) => key + 1)
+              }}
+              type="button"
+            >Thử lại</button>
+          </div>
+        )}
+        {canFilterMine && (
+          <label>Phạm vi Task
+            <select onChange={(event) => setFilters((current) => ({ ...current, me: event.target.value }))} value={filters.me}>
+              <option value="false">Tất cả Task</option>
+              <option value="true">Task của tôi</option>
+            </select>
+          </label>
+        )}
         <label>Lịch bắt đầu từ<input onChange={(event) => setFilters((current) => ({ ...current, from: event.target.value }))} type="date" value={filters.from} /></label>
         <label>Đến ngày<input onChange={(event) => setFilters((current) => ({ ...current, to: event.target.value }))} type="date" value={filters.to} /></label>
         <div className="filter-grid__actions">
@@ -1110,7 +1253,13 @@ export default function WorkOrdersPage({ role }) {
             const transitions = getTransitions(task, role.id, employeeId, assignedTaskIds)
             return (
               <div className="task-table__actions">
-                <button className="button button--secondary" onClick={() => openTaskDetails(task.id)} type="button">Chi tiết</button>
+                <button
+                  aria-label={`Chi tiết công việc ${task.title || ''}`}
+                  className="button button--secondary"
+                  onClick={() => openTaskDetails(task.id)}
+                  title="Chi tiết"
+                  type="button"
+                ><Eye aria-hidden="true" size={14} /></button>
                 {transitions.map((transition) => (
                   <button
                     className="button button--secondary"
@@ -1160,7 +1309,7 @@ export default function WorkOrdersPage({ role }) {
                     const deviceCode = taskDeviceCodes[deviceId]
                     return (
                       <article
-                        aria-label={`Mở chi tiết Task #${task.id}`}
+                        aria-label={`Mở chi tiết công việc ${task.title || ''}`}
                         className={`task-card task-card--clickable${canDrag ? ' task-card--draggable' : ''}${pendingTaskId === Number(task.id) ? ' task-card--pending' : ''}`}
                         draggable={canDrag}
                         key={task.id}
@@ -1190,12 +1339,14 @@ export default function WorkOrdersPage({ role }) {
                           <div><dt>Thiết bị</dt><dd>{task.deviceId
                             ? deviceCode || (taskDeviceErrors[deviceId] ? 'Không tải được mã thiết bị' : 'Đang tải mã...')
                             : 'Chưa liên kết'}</dd></div>
-                          {task.ticketId && <div><dt>Yêu cầu</dt><dd>#{task.ticketId}</dd></div>}
+                          {task.ticketId && <div><dt>Yêu cầu</dt><dd>{taskTicketErrors[Number(task.ticketId)]
+                            ? 'Không tải được thông tin yêu cầu'
+                            : taskTicketLabels[Number(task.ticketId)] || 'Đang tải thông tin yêu cầu...'}</dd></div>}
                           <div><dt>Lịch bắt đầu</dt><dd>{formatDate(task.scheduledStartAt)}</dd></div>
                           {task.scheduledEndAt && <div><dt>Lịch kết thúc</dt><dd>{formatDate(task.scheduledEndAt)}</dd></div>}
                         </dl>
                         {transitions.length > 0 && (
-                          <div className="task-card__actions" aria-label={`Chuyển trạng thái Task ${task.id}`}>
+                          <div className="task-card__actions" aria-label={`Chuyển trạng thái công việc ${task.title || ''}`}>
                             {transitions.map((transition) => (
                               <button
                                 className="button button--secondary"
