@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Download, Plus, Upload, X } from 'lucide-react'
+import { CalendarDays, Download, Plus, Upload, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import SearchableSelect from '../../../components/forms/SearchableSelect.jsx'
 import { useApi } from '../../../hooks/useApi.js'
@@ -20,6 +20,65 @@ const initialFilters = {
   below: '',
   from: '',
   to: '',
+}
+
+function formatEquipmentDate(digits) {
+  return digits.length === 8 ? `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}` : digits
+}
+
+function equipmentDateToIso(value) {
+  const digits = value.replace(/\D/g, '')
+  return `${digits.slice(4)}-${digits.slice(2, 4)}-${digits.slice(0, 2)}`
+}
+
+function equipmentDateFromIso(value) {
+  const [year, month, day] = value.split('-')
+  return year && month && day ? `${day}${month}${year}` : ''
+}
+
+function equipmentDateKey(year, month, day) {
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}
+
+function equipmentDateBounds() {
+  const today = new Date()
+  const earliest = new Date(today.getFullYear() - 100, today.getMonth(), today.getDate())
+  return {
+    min: equipmentDateKey(earliest.getFullYear(), earliest.getMonth() + 1, earliest.getDate()),
+    max: equipmentDateKey(today.getFullYear(), today.getMonth() + 1, today.getDate()),
+  }
+}
+
+function equipmentDateError(value) {
+  const digits = value.replace(/\D/g, '').slice(0, 8)
+  if (!digits) return ''
+  if (digits.length !== 8) return 'Nhập đủ 8 chữ số ngày theo định dạng DDMMYYYY.'
+
+  const day = Number(digits.slice(0, 2))
+  const month = Number(digits.slice(2, 4))
+  const year = Number(digits.slice(4))
+  const date = new Date(0)
+  date.setHours(0, 0, 0, 0)
+  date.setFullYear(year, month - 1, day)
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+    return 'Ngày không hợp lệ.'
+  }
+
+  const bounds = equipmentDateBounds()
+  const dateKey = equipmentDateKey(year, month, day)
+  if (dateKey > bounds.max) return 'Ngày không được ở tương lai.'
+  if (dateKey < bounds.min) return 'Ngày không được trước 100 năm.'
+  return ''
+}
+
+function normalizeEquipmentPrice(value, previousValue) {
+  let candidate = value.replace(/[^\d.]/g, '')
+  if ((candidate.match(/\./g) ?? []).length > 1) return previousValue
+  if (candidate.startsWith('.')) candidate = `0${candidate}`
+
+  const [integer, fraction] = candidate.split('.')
+  const normalizedInteger = integer.slice(0, 16)
+  return fraction === undefined ? normalizedInteger : `${normalizedInteger}.${fraction.slice(0, 2)}`
 }
 
 async function getAllDeviceEmployeeAssignments(firstPage) {
@@ -87,6 +146,9 @@ export default function EquipmentListPage({ role }) {
   const [page, setPage] = useState(1)
   const [showForm, setShowForm] = useState(false)
   const [createAttempted, setCreateAttempted] = useState(false)
+  const [createDates, setCreateDates] = useState({ manufactureDate: '', purchaseDate: '' })
+  const [createDateEditing, setCreateDateEditing] = useState({ manufactureDate: false, purchaseDate: false })
+  const [createPrices, setCreatePrices] = useState({ purchasePrice: '', originalCost: '' })
   const [submitting, setSubmitting] = useState(false)
   const [referenceData, setReferenceData] = useState({ categories: [], manufacturers: [], suppliers: [] })
   const [referenceErrors, setReferenceErrors] = useState({})
@@ -106,6 +168,8 @@ export default function EquipmentListPage({ role }) {
   const [excelTemplateLoading, setExcelTemplateLoading] = useState(false)
   const [excelImportProgress, setExcelImportProgress] = useState('')
   const excelInput = useRef(null)
+  const createDateInputRefs = useRef({})
+  const createDatePickerRefs = useRef({})
   const isEquipmentUser = role.id === 'equipment-user'
   const canManage = role.id === 'admin' || role.id === 'manager'
   const [employeeDevices, setEmployeeDevices] = useState([])
@@ -447,8 +511,89 @@ export default function EquipmentListPage({ role }) {
     setReferenceDialogType(null)
   }
 
+  function handleCreateDateChange(field, event) {
+    const digits = event.target.value.replace(/\D/g, '').slice(0, 8)
+    setCreateDates((current) => ({ ...current, [field]: digits }))
+    event.target.setCustomValidity(equipmentDateError(digits))
+  }
+
+  function handleCreateDatePickerChange(field, event) {
+    const digits = equipmentDateFromIso(event.target.value)
+    setCreateDates((current) => ({ ...current, [field]: digits }))
+    setCreateDateEditing((current) => ({ ...current, [field]: false }))
+    createDateInputRefs.current[field]?.setCustomValidity(equipmentDateError(digits))
+  }
+
+  function openCreateDatePicker(field) {
+    const picker = createDatePickerRefs.current[field]
+    if (typeof picker?.showPicker === 'function') picker.showPicker()
+    else picker?.click()
+  }
+
+  function renderCreateDateField(field, label) {
+    const digits = createDates[field]
+    const bounds = equipmentDateBounds()
+    const pickerValue = digits.length === 8 && !equipmentDateError(digits) ? equipmentDateToIso(digits) : ''
+    return (
+      <label key={field}>{label}
+        <span className="date-input-control">
+          <input
+            inputMode="numeric"
+            maxLength={createDateEditing[field] ? 8 : 10}
+            name={field}
+            onBlur={() => setCreateDateEditing((current) => ({ ...current, [field]: false }))}
+            onChange={(event) => handleCreateDateChange(field, event)}
+            onFocus={() => setCreateDateEditing((current) => ({ ...current, [field]: true }))}
+            placeholder="DDMMYYYY"
+            ref={(element) => {
+              if (element) createDateInputRefs.current[field] = element
+              else delete createDateInputRefs.current[field]
+            }}
+            type="text"
+            value={createDateEditing[field] ? digits : formatEquipmentDate(digits)}
+          />
+          <button aria-label={`Chọn ${label.toLowerCase()} từ lịch`} className="date-input-control__button" onClick={() => openCreateDatePicker(field)} title="Chọn ngày từ lịch" type="button"><CalendarDays aria-hidden="true" size={16} /></button>
+          <input
+            aria-hidden="true"
+            max={bounds.max}
+            min={bounds.min}
+            onChange={(event) => handleCreateDatePickerChange(field, event)}
+            ref={(element) => {
+              if (element) createDatePickerRefs.current[field] = element
+              else delete createDatePickerRefs.current[field]
+            }}
+            tabIndex={-1}
+            type="date"
+            value={pickerValue}
+          />
+        </span>
+      </label>
+    )
+  }
+
+  function handleCreatePriceChange(field, event) {
+    setCreatePrices((current) => ({
+      ...current,
+      [field]: normalizeEquipmentPrice(event.target.value, current[field]),
+    }))
+  }
+
+  function handleCreatePriceBlur(field) {
+    setCreatePrices((current) => ({
+      ...current,
+      [field]: current[field].endsWith('.') ? current[field].slice(0, -1) : current[field],
+    }))
+  }
+
+  function clearCreateFormState() {
+    setCreateDates({ manufactureDate: '', purchaseDate: '' })
+    setCreateDateEditing({ manufactureDate: false, purchaseDate: false })
+    setCreatePrices({ purchasePrice: '', originalCost: '' })
+  }
+
   async function handleCreate(event) {
     event.preventDefault()
+    const form = event.currentTarget
     setCreateAttempted(true)
     if (
       referencesLoading
@@ -460,7 +605,7 @@ export default function EquipmentListPage({ role }) {
       || !referenceData.suppliers.length
     ) return
 
-    const formData = new FormData(event.currentTarget)
+    const formData = new FormData(form)
     const code = String(formData.get('code') ?? '')
     if (!code.trim() || /^\s/.test(code)) {
       notifyToast('error', 'Mã thiết bị không được để trống hoặc bắt đầu bằng khoảng trắng.')
@@ -476,10 +621,11 @@ export default function EquipmentListPage({ role }) {
       }
       for (const field of ['model', 'serialNumber', 'installLocation', 'manufactureDate', 'purchaseDate', 'purchasePrice', 'originalCost']) {
         const value = String(formData.get(field) ?? '').trim()
-        if (value) payload[field] = value
+        if (value) payload[field] = ['manufactureDate', 'purchaseDate'].includes(field) ? equipmentDateToIso(value) : value
       }
       await createEquipment(payload)
-      event.currentTarget.reset()
+      form.reset()
+      clearCreateFormState()
       setShowForm(false)
       notifyToast('success', 'Đã thêm thiết bị.')
       setPage(1)
@@ -648,7 +794,11 @@ export default function EquipmentListPage({ role }) {
           {canManage && (
             <>
               <button className="button button--secondary" disabled={excelImporting} onClick={() => setShowExcelImportDialog(true)} type="button"><Upload size={15} />Nhập Excel</button>
-              <button className="button button--primary" onClick={() => { setShowForm((visible) => !visible); setCreateAttempted(false) }} type="button"><Plus size={16} /> Thêm thiết bị</button>
+              <button className="button button--primary" onClick={() => {
+                if (showForm) clearCreateFormState()
+                setShowForm((visible) => !visible)
+                setCreateAttempted(false)
+              }} type="button"><Plus size={16} /> Thêm thiết bị</button>
             </>
           )}
         </div>
@@ -707,15 +857,15 @@ export default function EquipmentListPage({ role }) {
           </label>
           <label>Model<input name="model" /></label>
           <label>Số serial<input name="serialNumber" /></label>
-          <label>Ngày sản xuất<input name="manufactureDate" type="date" /></label>
-          <label>Ngày mua<input name="purchaseDate" type="date" /></label>
-          <label>Giá mua<input min="0" name="purchasePrice" step="0.01" type="number" /></label>
-          <label>Nguyên giá<input min="0" name="originalCost" step="0.01" type="number" /></label>
+          {renderCreateDateField('manufactureDate', 'Ngày sản xuất')}
+          {renderCreateDateField('purchaseDate', 'Ngày mua')}
+          <label>Giá mua<input inputMode="decimal" maxLength="19" name="purchasePrice" onBlur={() => handleCreatePriceBlur('purchasePrice')} onChange={(event) => handleCreatePriceChange('purchasePrice', event)} pattern="[0-9]{1,16}([.][0-9]{1,2})?" title="Chỉ nhập số, tối đa 2 chữ số thập phân." type="text" value={createPrices.purchasePrice} /></label>
+          <label>Nguyên giá<input inputMode="decimal" maxLength="19" name="originalCost" onBlur={() => handleCreatePriceBlur('originalCost')} onChange={(event) => handleCreatePriceChange('originalCost', event)} pattern="[0-9]{1,16}([.][0-9]{1,2})?" title="Chỉ nhập số, tối đa 2 chữ số thập phân." type="text" value={createPrices.originalCost} /></label>
           <label className="api-form__wide">Vị trí lắp đặt<input name="installLocation" /></label>
           {createAttempted && !referenceErrors.categories && !referenceData.categories.length && <p className="api-feedback api-feedback--error api-form__wide" role="alert">Chưa có danh mục thiết bị. Hãy thêm danh mục trước khi tạo thiết bị.</p>}
           {createAttempted && !referenceErrors.manufacturers && !referenceData.manufacturers.length && <p className="api-feedback api-feedback--error api-form__wide" role="alert">Chưa có nhà sản xuất. Hãy thêm nhà sản xuất trước khi tạo thiết bị.</p>}
           {createAttempted && !referenceErrors.suppliers && !referenceData.suppliers.length && <p className="api-feedback api-feedback--error api-form__wide" role="alert">Chưa có nhà cung cấp. Hãy thêm nhà cung cấp trước khi tạo thiết bị.</p>}
-          <div className="api-form__actions"><button className="button button--primary" disabled={submitting || referencesLoading} onClick={() => setCreateAttempted(true)} type="submit">{submitting ? 'Đang lưu...' : 'Thêm thiết bị'}</button><button className="button button--secondary" onClick={() => { setShowForm(false); setCreateAttempted(false) }} type="button">Hủy</button></div>
+          <div className="api-form__actions"><button className="button button--primary" disabled={submitting || referencesLoading} onClick={() => setCreateAttempted(true)} type="submit">{submitting ? 'Đang lưu...' : 'Thêm thiết bị'}</button><button className="button button--secondary" onClick={() => { clearCreateFormState(); setShowForm(false); setCreateAttempted(false) }} type="button">Hủy</button></div>
         </form>
       )}
       {referenceDetails && (

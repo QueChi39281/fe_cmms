@@ -364,9 +364,9 @@ export default function UsersPage({ role }) {
           <label><FieldTitle required>Email</FieldTitle><input autoComplete="email" name="email" pattern="[^ @]+@[^ @]+[.][^ @]+" required title="Nhập email theo định dạng ten@domain.com." type="email" /></label>
           <label><FieldTitle required>Vai trò</FieldTitle><select defaultValue="EMPLOYEE" name="roleCode" required>{Object.entries(roleLabels).map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select></label>
           <label><FieldTitle required>Ngày sinh</FieldTitle>
-            <span className="user-dob-control">
+            <span className="date-input-control">
               <input autoComplete="bday" inputMode="numeric" maxLength={dobEditing ? 8 : 10} name="dob" onBlur={() => setDobEditing(false)} onChange={handleDobInputChange} onFocus={() => setDobEditing(true)} placeholder="DDMMYYYY" ref={dobTextInput} required type="text" value={dobEditing ? dobDigits : formatDobInput(dobDigits)} />
-              <button aria-label="Chọn ngày sinh từ lịch" className="user-dob-control__button" onClick={openDobPicker} title="Chọn ngày sinh từ lịch" type="button"><CalendarDays aria-hidden="true" size={16} /></button>
+              <button aria-label="Chọn ngày sinh từ lịch" className="date-input-control__button" onClick={openDobPicker} title="Chọn ngày sinh từ lịch" type="button"><CalendarDays aria-hidden="true" size={16} /></button>
               <input aria-hidden="true" max={dobBounds.max} min={dobBounds.min} onChange={handleDobPickerChange} ref={dobPickerInput} tabIndex={-1} type="date" value={dobPickerValue} />
             </span>
           </label>
