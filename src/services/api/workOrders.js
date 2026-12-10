@@ -18,12 +18,18 @@ export const deleteWorkOrderDamageReport = (id) => apiRequest(`/damage-reports/$
 export const createWorkOrderDisposeProposal = (payload) => apiRequest('/dispose-proposals', { method: 'POST', body: JSON.stringify(payload) })
 export const getWorkOrderDisposeProposals = (params = '') => apiRequest(`/dispose-proposals${params}`)
 export const updateWorkOrderDisposeProposal = (id, payload) => apiRequest(`/dispose-proposals/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) })
-export const confirmWorkOrderDisposeProposal = (id) => apiRequest(`/dispose-proposals/${encodeURIComponent(id)}/confirm`, { method: 'PATCH' })
+export const confirmWorkOrderDisposeProposal = (id, payload) => apiRequest(`/dispose-proposals/${encodeURIComponent(id)}/confirm`, {
+  method: 'PATCH',
+  body: JSON.stringify(payload),
+})
 export const deleteWorkOrderDisposeProposal = (id) => apiRequest(`/dispose-proposals/${encodeURIComponent(id)}`, { method: 'DELETE' })
 export const createWorkOrderAcceptance = (payload) => apiRequest('/acceptances', { method: 'POST', body: JSON.stringify(payload) })
 export const getWorkOrderAcceptances = (params = '') => apiRequest(`/acceptances${params}`)
 export const updateWorkOrderAcceptance = (id, payload) => apiRequest(`/acceptances/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) })
-export const confirmWorkOrderAcceptance = (id) => apiRequest(`/acceptances/${encodeURIComponent(id)}/confirm`, { method: 'PATCH' })
+export const confirmWorkOrderAcceptance = (id, payload) => apiRequest(`/acceptances/${encodeURIComponent(id)}/confirm`, {
+  method: 'PATCH',
+  body: JSON.stringify(payload),
+})
 export const deleteWorkOrderAcceptance = (id) => apiRequest(`/acceptances/${encodeURIComponent(id)}`, { method: 'DELETE' })
 export const startWorkOrder = (id) => apiRequest(`/tasks/${encodeURIComponent(id)}/start`, { method: 'POST' })
 export const endWorkOrder = (id) => apiRequest(`/tasks/${encodeURIComponent(id)}/end`, { method: 'POST' })

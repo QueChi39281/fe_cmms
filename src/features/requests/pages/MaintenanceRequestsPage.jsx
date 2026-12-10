@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { Check, Eye, Plus, X } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Check, CheckCircle2, Eye, Plus, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import ImageThumbnail from '../../../components/common/ImageThumbnail.jsx'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
-import { useApi } from '../../../hooks/useApi.js'
 import { getEmployeeById } from '../../../services/api/employees.js'
 import {
   confirmMaintenanceRequest,
   createMaintenanceRequest,
   deleteMaintenanceRequest,
   getMaintenanceRequestById,
+  getMaintenanceRequests,
   resolveMaintenanceRequest,
   updateMaintenanceRequest,
 } from '../../../services/api/requests.js'
@@ -19,7 +19,9 @@ import { notifyRequestError, notifyToast } from '../../../services/feedback/toas
 import { formatDate } from '../../../utils/formatters.js'
 
 const EMPTY_TICKETS = []
+const REQUEST_PAGE_SIZE = 20
 const priorityLabels = { low: 'Thấp', medium: 'Trung bình', high: 'Cao' }
+const priorityOrder = { low: 1, medium: 2, high: 3 }
 
 function getEmployeeIdFromToken() {
   try {
@@ -37,6 +39,41 @@ function getEmployeeIdFromToken() {
 
 function getLocalizedPriority(value) {
   return priorityLabels[value] ?? value ?? '—'
+}
+
+async function fetchTicketPartition(query, isConfirmed, isResolved, targetCount) {
+  const items = []
+  let total = 0
+  let page = 1
+  const limit = Math.min(100, targetCount)
+
+  do {
+    const params = new URLSearchParams({
+      ...query,
+      isConfirmed: String(isConfirmed),
+      isResolved: String(isResolved),
+      page: String(page),
+      limit: String(limit),
+    })
+    const result = await getMaintenanceRequests(`?${params}`)
+    if (!Array.isArray(result?.items) || !Number.isFinite(Number(result.total))) {
+      throw new Error('Dữ liệu yêu cầu sửa chữa trả về không đúng định dạng.')
+    }
+    items.push(...result.items)
+    total = Number(result.total)
+    if (items.length >= Math.min(total, targetCount)) break
+    if (!result.items.length) throw new Error('Không thể tải đủ danh sách yêu cầu sửa chữa.')
+    page += 1
+  } while (items.length < Math.min(total, targetCount))
+
+  return { items, total }
+}
+
+function compareTickets(left, right) {
+  return Number(left.isConfirmed) - Number(right.isConfirmed)
+    || Number(left.isResolved) - Number(right.isResolved)
+    || (priorityOrder[right.priority] ?? 0) - (priorityOrder[left.priority] ?? 0)
+    || new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime()
 }
 
 async function getAllAssignedDevices() {
@@ -64,9 +101,14 @@ async function getAllAssignedDevices() {
 }
 
 export default function MaintenanceRequestsPage({ role }) {
+  const navigate = useNavigate()
   const [filters, setFilters] = useState({ priority: '', from: '', to: '' })
   const [appliedFilters, setAppliedFilters] = useState({ priority: '', from: '', to: '' })
   const [page, setPage] = useState(1)
+  const [data, setData] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const [reloadKey, setReloadKey] = useState(0)
   const [showForm, setShowForm] = useState(false)
   const [assignedDevices, setAssignedDevices] = useState([])
   const [assignedDevicesLoading, setAssignedDevicesLoading] = useState(false)
@@ -86,16 +128,45 @@ export default function MaintenanceRequestsPage({ role }) {
   const employeeId = useMemo(() => getEmployeeIdFromToken(), [])
   const canCreate = role.id === 'equipment-user'
   const canConfirm = role.id === 'admin' || role.id === 'manager'
-  const query = useMemo(() => {
-    const params = new URLSearchParams({ page: String(page), limit: '20' })
-    if (canConfirm) params.set('me', 'false')
-    Object.entries(appliedFilters).forEach(([key, value]) => {
-      if (value) params.set(key, value)
-    })
-    return `/tickets?${params}`
-  }, [appliedFilters, canConfirm, page])
-  const { data, loading, error, reload } = useApi(query)
+  const query = useMemo(() => ({
+    ...(canConfirm ? { me: 'false' } : {}),
+    ...Object.fromEntries(Object.entries(appliedFilters).filter(([, value]) => value)),
+  }), [appliedFilters, canConfirm])
   const rows = data?.items ?? EMPTY_TICKETS
+  function reload() {
+    setLoading(true)
+    setError(null)
+    setReloadKey((key) => key + 1)
+  }
+
+  useEffect(() => {
+    let active = true
+    const confirmationStates = canConfirm ? [false, true] : [false]
+    const resolutionStates = canConfirm ? [false, true] : [false]
+    const targetCount = page * REQUEST_PAGE_SIZE
+    Promise.all(confirmationStates.flatMap((isConfirmed) => (
+      resolutionStates.map((isResolved) => fetchTicketPartition(query, isConfirmed, isResolved, targetCount))
+    )))
+      .then((partitions) => {
+        if (!active) return
+        const tickets = partitions.flatMap((partition) => partition.items).sort(compareTickets)
+        const total = partitions.reduce((count, partition) => count + partition.total, 0)
+        const start = (page - 1) * REQUEST_PAGE_SIZE
+        setData({
+          items: tickets.slice(start, start + REQUEST_PAGE_SIZE),
+          total,
+          page,
+          limit: REQUEST_PAGE_SIZE,
+        })
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => { active = false }
+  }, [canConfirm, page, query, reloadKey])
   const creatorIds = useMemo(
     () => [...new Set(rows.map((ticket) => Number(ticket.creatorId)).filter((id) => Number.isInteger(id) && id > 0))],
     [rows],
@@ -239,7 +310,11 @@ export default function MaintenanceRequestsPage({ role }) {
     if (action === 'delete' && !window.confirm('Bạn có chắc chắn muốn xóa yêu cầu sửa chữa này không?')) return
     setPendingTicketId(Number(ticket.id))
     try {
-      if (action === 'confirm') await confirmMaintenanceRequest(ticket.id)
+      if (action === 'confirm') {
+        const latestTicket = await getMaintenanceRequestById(ticket.id)
+        if (!latestTicket?.updatedAt) throw new Error('Không lấy được thời điểm cập nhật mới nhất của yêu cầu sửa chữa.')
+        await confirmMaintenanceRequest(ticket.id, latestTicket.updatedAt)
+      }
       else if (action === 'resolve') await resolveMaintenanceRequest(ticket.id)
       else await deleteMaintenanceRequest(ticket.id)
       const actionLabels = {
@@ -249,6 +324,10 @@ export default function MaintenanceRequestsPage({ role }) {
       }
       notifyToast('success', actionLabels[action])
       window.dispatchEvent(new Event('cmms:requests-updated'))
+      if (action === 'confirm') {
+        navigate(`/${role.id}/work-orders`, { state: { prefillTicketId: Number(ticket.id) } })
+        return
+      }
       reload()
     } catch (requestError) {
       notifyRequestError(requestError)
@@ -273,6 +352,8 @@ export default function MaintenanceRequestsPage({ role }) {
   function applyFilters(event) {
     event.preventDefault()
     setPage(1)
+    setLoading(true)
+    setError(null)
     setReferenceError(null)
     setAppliedFilters({ ...filters })
   }
@@ -282,6 +363,8 @@ export default function MaintenanceRequestsPage({ role }) {
     setFilters(empty)
     setAppliedFilters(empty)
     setPage(1)
+    setLoading(true)
+    setError(null)
     setReferenceError(null)
   }
 
@@ -533,8 +616,15 @@ export default function MaintenanceRequestsPage({ role }) {
                 </button>
               )}
               {canConfirm && ticket.isConfirmed && !ticket.isResolved && (
-                <button className="button button--secondary" disabled={pendingTicketId !== null} onClick={() => handleTicketAction(ticket, 'resolve')} type="button">
-                  {pendingTicketId === Number(ticket.id) ? 'Đang xử lý...' : 'Đánh dấu đã giải quyết'}
+                <button
+                  aria-label="Đánh dấu yêu cầu đã giải quyết"
+                  className="button button--secondary"
+                  disabled={pendingTicketId !== null}
+                  onClick={() => handleTicketAction(ticket, 'resolve')}
+                  title={pendingTicketId === Number(ticket.id) ? 'Đang xử lý yêu cầu...' : 'Đánh dấu yêu cầu đã giải quyết'}
+                  type="button"
+                >
+                  <CheckCircle2 aria-hidden="true" size={14} />
                 </button>
               )}
             </div>
@@ -550,9 +640,17 @@ export default function MaintenanceRequestsPage({ role }) {
         <div className="pagination-bar">
           <span>Hiển thị {rows.length ? (page - 1) * data.limit + 1 : 0}–{(page - 1) * data.limit + rows.length} / {data.total} yêu cầu</span>
           <div className="pagination-bar__actions">
-            <button className="button button--secondary" disabled={page <= 1 || loading} onClick={() => setPage((current) => current - 1)} type="button">Trước</button>
+            <button className="button button--secondary" disabled={page <= 1 || loading} onClick={() => {
+              setLoading(true)
+              setError(null)
+              setPage((current) => current - 1)
+            }} type="button">Trước</button>
             <span>Trang {data.page} / {Math.max(1, Math.ceil(data.total / data.limit))}</span>
-            <button className="button button--secondary" disabled={page >= Math.ceil(data.total / data.limit) || loading} onClick={() => setPage((current) => current + 1)} type="button">Sau</button>
+            <button className="button button--secondary" disabled={page >= Math.ceil(data.total / data.limit) || loading} onClick={() => {
+              setLoading(true)
+              setError(null)
+              setPage((current) => current + 1)
+            }} type="button">Sau</button>
           </div>
         </div>
       )}

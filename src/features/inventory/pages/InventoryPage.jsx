@@ -441,7 +441,7 @@ export default function InventoryPage({ role }) {
     { key: 'isLow', label: 'Tình trạng', sortable: true, sortValue: (item) => Number(item.isLow), render: (item) => <span className={`status-label ${item.isLow ? 'status-label--amber' : 'status-label--green'}`}>{item.isLow ? 'Sắp hết' : 'Đủ hàng'}</span> },
     { key: 'description', label: 'Mô tả', sortable: true, render: (item) => item.description || '—' },
     { key: 'images', label: 'Hình ảnh', sortable: false, render: (item) => item.images?.length
-      ? item.images.map((image, index) => <ImageThumbnail alt={image.fileName || `Ảnh vật tư ${index + 1}`} key={image.id} src={image.url} />)
+      ? item.images.map((image, index) => <ImageThumbnail alt={image.fileName || `Ảnh vật tư ${index + 1}`} key={image.id} openOnClick src={image.url} />)
       : '—' },
   ]
 
@@ -568,7 +568,7 @@ export default function InventoryPage({ role }) {
                 {editingItem.images?.length ? editingItem.images.map((image) => (
                   <div className="inventory-image-manager__item" key={image.id}>
                     <span className="inventory-image-manager__preview">
-                      <ImageThumbnail alt={image.fileName || 'Ảnh vật tư'} src={image.url} />
+                      <ImageThumbnail alt={image.fileName || 'Ảnh vật tư'} openOnClick src={image.url} />
                       <span>{image.fileName || 'Ảnh vật tư'}</span>
                     </span>
                     <button
@@ -638,7 +638,7 @@ export default function InventoryPage({ role }) {
                     {detailsData.images.map((image, index) => (
                       <div className="inventory-image-manager__item" key={image.id}>
                         <span className="inventory-image-manager__preview">
-                          <ImageThumbnail alt={image.fileName || `Ảnh vật tư ${index + 1}`} src={image.url} />
+                          <ImageThumbnail alt={image.fileName || `Ảnh vật tư ${index + 1}`} openOnClick src={image.url} />
                           <span>{image.fileName || `Ảnh ${index + 1}`}</span>
                         </span>
                       </div>

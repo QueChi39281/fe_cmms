@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ExternalLink, Eye, LayoutGrid, Plus, RefreshCw, Table, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import { TaskInventoryUsagePanel, TaskRetrieveHandoverPanel } from '../components/WorkOrderTaskActions.jsx'
@@ -22,6 +22,7 @@ import {
   getWorkOrderAssignees,
   getWorkOrderAssigneeById,
   getWorkOrderById,
+  getWorkOrderAcceptances,
   getWorkOrders,
   getWorkOrderProposals,
   reopenWorkOrder,
@@ -141,6 +142,12 @@ function getTransitions(task, roleId, employeeId, assignedTaskIds) {
 }
 
 export default function WorkOrdersPage({ role }) {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const requestedTicketId = Number(location.state?.prefillTicketId)
+  const prefillTicketId = Number.isSafeInteger(requestedTicketId) && requestedTicketId > 0
+    ? requestedTicketId
+    : null
   const canFilterMine = role.id === 'admin' || role.id === 'manager'
   const initialFilters = {
     search: '',
@@ -165,9 +172,9 @@ export default function WorkOrdersPage({ role }) {
   const [reloadKey, setReloadKey] = useState(0)
   const [filters, setFilters] = useState(initialFilters)
   const [appliedFilters, setAppliedFilters] = useState(initialFilters)
-  const [showForm, setShowForm] = useState(false)
+  const [showForm, setShowForm] = useState(prefillTicketId !== null)
   const [technicians, setTechnicians] = useState([])
-  const [techniciansLoading, setTechniciansLoading] = useState(false)
+  const [techniciansLoading, setTechniciansLoading] = useState(prefillTicketId !== null)
   const [techniciansError, setTechniciansError] = useState(null)
   const [devices, setDevices] = useState([])
   const [deviceFilterOptions, setDeviceFilterOptions] = useState([])
@@ -175,9 +182,10 @@ export default function WorkOrdersPage({ role }) {
   const [deviceFilterOptionsError, setDeviceFilterOptionsError] = useState(null)
   const [deviceFilterOptionsReload, setDeviceFilterOptionsReload] = useState(0)
   const [tickets, setTickets] = useState([])
-  const [attachmentsLoading, setAttachmentsLoading] = useState(false)
+  const [attachmentsLoading, setAttachmentsLoading] = useState(prefillTicketId !== null)
   const [attachmentsError, setAttachmentsError] = useState(null)
-  const [attachmentType, setAttachmentType] = useState('')
+  const [attachmentType, setAttachmentType] = useState(prefillTicketId !== null ? 'ticket' : '')
+  const [attachmentId, setAttachmentId] = useState(prefillTicketId !== null ? String(prefillTicketId) : '')
   const [editingTask, setEditingTask] = useState(null)
   const [detailTaskId, setDetailTaskId] = useState(null)
   const [detailTask, setDetailTask] = useState(null)
@@ -202,6 +210,7 @@ export default function WorkOrdersPage({ role }) {
   const [submitting, setSubmitting] = useState(false)
   const [pendingTaskId, setPendingTaskId] = useState(null)
   const [pendingTransition, setPendingTransition] = useState(null)
+  const [acceptanceGate, setAcceptanceGate] = useState(null)
   const [draggedTaskId, setDraggedTaskId] = useState(null)
   const [dragOverStage, setDragOverStage] = useState(null)
   const employeeId = useMemo(() => getEmployeeIdFromToken(), [])
@@ -209,6 +218,11 @@ export default function WorkOrdersPage({ role }) {
   const query = useMemo(() => Object.fromEntries(
     Object.entries(appliedFilters).filter(([, value]) => value),
   ), [appliedFilters])
+
+  useEffect(() => {
+    if (prefillTicketId === null) return
+    navigate(location.pathname, { replace: true, state: null })
+  }, [location.pathname, navigate, prefillTicketId])
 
   useEffect(() => {
     let active = true
@@ -261,12 +275,24 @@ export default function WorkOrdersPage({ role }) {
     let active = true
     Promise.all([
       fetchAllPages(getEquipment, {}, 'thiết bị'),
-      fetchAllPages(getMaintenanceRequests, {}, 'yêu cầu sửa chữa'),
+      fetchAllPages(getMaintenanceRequests, { isConfirmed: 'true', isResolved: 'false', me: 'false' }, 'yêu cầu sửa chữa'),
+      fetchAllPages(getWorkOrders, { me: 'false' }, 'Task'),
     ])
-      .then(([loadedDevices, loadedTickets]) => {
+      .then(([loadedDevices, loadedTickets, loadedTasks]) => {
         if (!active) return
         setDevices(loadedDevices)
-        setTickets(loadedTickets.filter((ticket) => ticket.isConfirmed && !ticket.isResolved))
+        const alreadyAttachedTicketIds = new Set(loadedTasks
+          .filter((task) => ['todo', 'cancelled'].includes(task.stage) && task.ticketId)
+          .map((task) => Number(task.ticketId)))
+        const activeTaskDeviceIds = new Set(loadedTasks
+          .filter((task) => ['todo', 'in_progress', 'done'].includes(task.stage) && task.deviceId)
+          .map((task) => Number(task.deviceId)))
+        setTickets(loadedTickets.filter((ticket) => (
+          ticket.isConfirmed
+          && !ticket.isResolved
+          && !alreadyAttachedTicketIds.has(Number(ticket.id))
+          && !activeTaskDeviceIds.has(Number(ticket.deviceId))
+        )))
       })
       .catch((error) => {
         if (!active) return
@@ -600,6 +626,16 @@ export default function WorkOrdersPage({ role }) {
     const formData = new FormData(event.currentTarget)
     const scheduledStartAt = formData.get('scheduledStartAt')
     const scheduledEndAt = formData.get('scheduledEndAt')
+    const effectiveStartAt = scheduledStartAt || editingTask.scheduledStartAt
+    const effectiveEndAt = scheduledEndAt || editingTask.scheduledEndAt
+    if (
+      effectiveStartAt
+      && effectiveEndAt
+      && new Date(effectiveEndAt).getTime() <= new Date(effectiveStartAt).getTime()
+    ) {
+      notifyToast('error', 'Lịch kết thúc phải sau lịch bắt đầu.')
+      return
+    }
     setSubmitting(true)
     try {
       const updatedTask = await updateWorkOrder(editingTask.id, {
@@ -712,6 +748,31 @@ export default function WorkOrdersPage({ role }) {
     if (pendingTaskId !== null) return
     setPendingTaskId(Number(task.id))
     try {
+      if (transition.action === 'pass' || transition.action === 'fail') {
+        const acceptancePages = await Promise.all(['pending', 'approved', 'rejected'].map((status) => (
+          fetchAllPages(
+            getWorkOrderAcceptances,
+            { taskId: String(task.id), status, me: 'false' },
+            'biên bản nghiệm thu',
+          )
+        )))
+        const acceptances = acceptancePages.flat()
+        const latestAcceptance = [...acceptances].sort(
+          (left, right) => new Date(right.createdAt ?? 0) - new Date(left.createdAt ?? 0),
+        )[0]
+        const hasApprovedAcceptance = latestAcceptance?.status === 'approved'
+          && Number(latestAcceptance.approver_id) > 0
+        if (!hasApprovedAcceptance) {
+          setAcceptanceGate({
+            task,
+            message: acceptances.length
+              ? 'Task có biên bản nghiệm thu chưa được xác nhận, cần xác nhận để thực hiện bước tiếp theo'
+              : 'Task chưa có biên bản nghiệm thu, cần tạo biên bản nghiệm thu để thực hiện bước tiếp theo',
+          })
+          return
+        }
+      }
+
       if (transition.action === 'start') await startWorkOrder(task.id)
       else if (transition.action === 'end') await endWorkOrder(task.id)
       else if (transition.action === 'cancel') await cancelWorkOrder(task.id)
@@ -860,6 +921,7 @@ export default function WorkOrdersPage({ role }) {
                 setAttachmentsLoading(true)
                 setAttachmentsError(null)
                 setAttachmentType('')
+                setAttachmentId('')
               }
               setShowForm(nextVisible)
             }} type="button">
@@ -884,7 +946,10 @@ export default function WorkOrdersPage({ role }) {
           <label><span className="form-label-title">Lịch bắt đầu<span className="form-field-optional"> (không bắt buộc)</span></span><input name="scheduledStartAt" type="datetime-local" /></label>
           <label><span className="form-label-title">Lịch kết thúc<span className="form-field-optional"> (không bắt buộc)</span></span><input name="scheduledEndAt" type="datetime-local" /></label>
           <label><span className="form-label-title">Liên kết với<span className="form-field-optional"> (không bắt buộc)</span></span>
-            <select name="attachmentType" onChange={(event) => setAttachmentType(event.target.value)} value={attachmentType}>
+            <select name="attachmentType" onChange={(event) => {
+              setAttachmentType(event.target.value)
+              setAttachmentId('')
+            }} value={attachmentType}>
               <option value="">Không liên kết</option>
               <option value="device">Thiết bị</option>
               <option value="ticket">Yêu cầu sửa chữa</option>
@@ -892,7 +957,7 @@ export default function WorkOrdersPage({ role }) {
           </label>
           {attachmentType && (
             <label><span className="form-label-title">{attachmentType === 'device' ? 'Thiết bị' : 'Yêu cầu sửa chữa'}<span aria-hidden="true" className="task-required-mark">*</span></span>
-              <select disabled={attachmentsLoading || Boolean(attachmentsError)} name="attachmentId" required>
+              <select disabled={attachmentsLoading || Boolean(attachmentsError)} name="attachmentId" onChange={(event) => setAttachmentId(event.target.value)} required value={attachmentId}>
                 <option value="">
                   {attachmentsLoading
                     ? 'Đang tải danh sách...'
@@ -1232,6 +1297,35 @@ export default function WorkOrdersPage({ role }) {
                 }}
                 type="button"
               >Xác nhận</button>
+            </footer>
+          </section>
+        </div>
+      )}
+
+      {acceptanceGate && (
+        <div className="task-transition-backdrop" role="presentation">
+          <section aria-labelledby="acceptance-gate-title" aria-modal="true" className="task-transition-dialog" role="dialog">
+            <header>
+              <h2 id="acceptance-gate-title">Cần hoàn tất hồ sơ nghiệm thu</h2>
+              <button
+                aria-label="Đóng thông báo"
+                className="task-detail-modal__close"
+                onClick={() => setAcceptanceGate(null)}
+                type="button"
+              ><X size={18} /></button>
+            </header>
+            <p>{acceptanceGate.message}</p>
+            <footer>
+              <button className="button button--secondary" onClick={() => setAcceptanceGate(null)} type="button">Đóng</button>
+              <button
+                className="button button--primary"
+                onClick={() => {
+                  const taskId = acceptanceGate.task.id
+                  setAcceptanceGate(null)
+                  navigate(`/${role.id}/work-orders/${taskId}#maintenance-acceptance`)
+                }}
+                type="button"
+              >Mở hồ sơ nghiệm thu</button>
             </footer>
           </section>
         </div>
