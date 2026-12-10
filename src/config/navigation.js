@@ -49,6 +49,7 @@ export const navigationByRole = {
   'equipment-user': [
     { label: 'Tổng quan', path: 'dashboard', icon: LayoutDashboard },
     { label: 'Yêu cầu của tôi', path: 'requests', icon: Clock3 },
+    { label: 'Task', path: 'work-orders', icon: ClipboardList },
     { label: 'Nghiệp vụ thiết bị', path: 'device-operations', icon: Wrench },
     { label: 'Thiết bị của tôi', path: 'equipment', icon: Cpu },
     { label: 'Cài đặt cá nhân', path: 'settings', icon: Settings },

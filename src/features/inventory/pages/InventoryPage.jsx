@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Download, Eye, Pencil, Plus, Save, Trash2, Upload, X } from 'lucide-react'
+import { Camera, Download, Eye, Pencil, Plus, Save, Trash2, Upload, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import ImageThumbnail from '../../../components/common/ImageThumbnail.jsx'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
@@ -17,6 +17,7 @@ import {
 } from '../../../services/api/inventory.js'
 import { notifyRequestError, notifyToast } from '../../../services/feedback/toast.js'
 import { formatDate } from '../../../utils/formatters.js'
+import { getImageUploadError, IMAGE_UPLOAD_ACCEPT } from '../../../utils/imageUploadConstraints.js'
 
 const initialFilters = { search: '', unit: '' }
 
@@ -73,6 +74,7 @@ export default function InventoryPage({ role }) {
   const [exporting, setExporting] = useState(false)
   const importInput = useRef(null)
   const imageInput = useRef(null)
+  const imageCaptureInput = useRef(null)
   const canManage = role.id === 'admin' || role.id === 'manager'
 
   const listUrl = useMemo(() => {
@@ -248,6 +250,11 @@ export default function InventoryPage({ role }) {
     const failures = []
     try {
       for (const file of files) {
+        const validationError = getImageUploadError(file)
+        if (validationError) {
+          failures.push(`${file.name}: ${validationError}`)
+          continue
+        }
         try {
           await uploadInventoryImage(editingItem.id, file)
           uploadedCount += 1
@@ -582,10 +589,17 @@ export default function InventoryPage({ role }) {
                     </button>
                   </div>
                 )) : <p className="page-description">Chưa có ảnh vật tư.</p>}
-                <input accept="image/*" hidden multiple onChange={handleImageUpload} ref={imageInput} type="file" />
-                <button className="button button--secondary" disabled={imageUploading || Boolean(deletingImageId)} onClick={() => imageInput.current?.click()} type="button">
-                  <Upload size={15} />{imageUploading ? 'Đang tải ảnh...' : 'Tải ảnh lên'}
-                </button>
+                <p className="page-description">Hỗ trợ JPG, PNG, WEBP; tối đa 5 MB mỗi ảnh. Có thể chọn nhiều ảnh.</p>
+                <input accept={IMAGE_UPLOAD_ACCEPT} hidden multiple onChange={handleImageUpload} ref={imageInput} type="file" />
+                <input accept={IMAGE_UPLOAD_ACCEPT} capture="environment" hidden onChange={handleImageUpload} ref={imageCaptureInput} type="file" />
+                <div className="row-actions">
+                  <button className="button button--secondary" disabled={imageUploading || Boolean(deletingImageId)} onClick={() => imageInput.current?.click()} type="button">
+                    <Upload size={15} />{imageUploading ? 'Đang tải ảnh...' : 'Chọn ảnh tải lên'}
+                  </button>
+                  <button className="button button--secondary" disabled={imageUploading || Boolean(deletingImageId)} onClick={() => imageCaptureInput.current?.click()} type="button">
+                    <Camera size={15} /> Chụp ảnh
+                  </button>
+                </div>
               </div>
               <div className="api-form__actions">
                 <button className="button button--primary" disabled={submitting || imageUploading || Boolean(deletingImageId)} type="submit"><Save size={14} />{submitting ? 'Đang lưu...' : 'Lưu thay đổi'}</button>

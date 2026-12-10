@@ -215,6 +215,23 @@ export default function WorkOrdersPage({ role }) {
   const [dragOverStage, setDragOverStage] = useState(null)
   const employeeId = useMemo(() => getEmployeeIdFromToken(), [])
   const canCreate = role.id === 'admin' || role.id === 'manager'
+  const isEmployeeTaskInList = detailTask
+    && tasks.some((task) => Number(task.id) === Number(detailTask.id))
+  const isTechnicianAssignedToDetailTask = detailTask
+    && assignedTaskIds.has(Number(detailTask.id))
+  const canSubmitTaskProposal = Boolean(
+    detailTask
+    && detailTask.stage === 'todo'
+    && (
+      (role.id === 'technician' && isTechnicianAssignedToDetailTask)
+      || (role.id === 'equipment-user' && isEmployeeTaskInList)
+    ),
+  )
+  const canViewTaskProposals = Boolean(
+    canCreate
+    || (role.id === 'technician' && isTechnicianAssignedToDetailTask)
+    || (role.id === 'equipment-user' && isEmployeeTaskInList),
+  )
   const query = useMemo(() => Object.fromEntries(
     Object.entries(appliedFilters).filter(([, value]) => value),
   ), [appliedFilters])
@@ -444,14 +461,14 @@ export default function WorkOrdersPage({ role }) {
     if (!detailTask || (role.id === 'technician' && !assignedTaskIds.has(Number(detailTask.id)))) return undefined
 
     let active = true
-    fetchAllPages(getWorkOrderProposals, {}, 'đề xuất chỉnh sửa')
+    fetchAllPages(getWorkOrderProposals, canCreate ? { me: false } : {}, 'đề xuất chỉnh sửa')
       .then((proposals) => active && setWorkOrderProposals(
         proposals.filter((proposal) => Number(proposal.taskId) === Number(detailTask.id)),
       ))
       .catch((error) => active && setWorkOrderProposalsError(error))
       .finally(() => active && setWorkOrderProposalsLoading(false))
     return () => { active = false }
-  }, [assignedTaskIds, detailTask, role.id, workOrderProposalsReloadKey])
+  }, [assignedTaskIds, canCreate, detailTask, role.id, workOrderProposalsReloadKey])
 
   useEffect(() => {
     if (!canCreate || !detailTask) return undefined
@@ -661,7 +678,6 @@ export default function WorkOrdersPage({ role }) {
     if (!detailTask) return
     const formData = new FormData(event.currentTarget)
     const payload = { content: String(formData.get('content') ?? '').trim() }
-    if (editingWorkOrderProposal) payload.status = String(formData.get('status') ?? editingWorkOrderProposal.status)
     setProposalSubmitting(true)
     try {
       const proposal = editingWorkOrderProposal
@@ -1139,12 +1155,14 @@ export default function WorkOrdersPage({ role }) {
               </section>
             )}
             {detailTask
-              && ((role.id === 'technician' && assignedTaskIds.has(Number(detailTask.id))) || canCreate)
+              && canViewTaskProposals
               && (
                 <section aria-label="Đề xuất chỉnh sửa Task" className="task-proposals">
                   <div className="task-proposals__header">
                     <h3>Đề xuất chỉnh sửa Task</h3>
-                    <p>{canCreate ? 'Xem xét và duyệt đề xuất gửi từ kỹ thuật viên.' : 'Gửi nội dung đề xuất để người quản lý xem xét thay đổi Task.'}</p>
+                    <p>{canCreate
+                      ? 'Xem xét và duyệt đề xuất chỉnh sửa Task.'
+                      : 'Gửi nội dung đề xuất để người quản lý xem xét thay đổi Task.'}</p>
                   </div>
                   {workOrderProposalsLoading && <p className="task-board-state">Đang tải đề xuất...</p>}
                   {workOrderProposalsError && (
@@ -1202,18 +1220,9 @@ export default function WorkOrdersPage({ role }) {
                       )}
                     </article>
                   ))}
-                  {proposalFormOpen && role.id === 'technician' && (
+                  {proposalFormOpen && ['technician', 'equipment-user'].includes(role.id) && (
                     <form className="api-form task-proposal-form" onSubmit={handleWorkOrderProposalSubmit}>
                       <label><span className="form-label-title">Nội dung đề xuất<span className="form-field-optional"> (không bắt buộc)</span></span><textarea defaultValue={editingWorkOrderProposal?.content ?? ''} name="content" /></label>
-                      {editingWorkOrderProposal && (
-                        <label><span className="form-label-title">Trạng thái<span className="form-field-optional"> (không bắt buộc)</span></span>
-                          <select defaultValue={editingWorkOrderProposal.status ?? 'pending'} name="status">
-                            <option value="pending">Chờ xác nhận</option>
-                            <option value="approved">Đã duyệt</option>
-                            <option value="rejected">Từ chối</option>
-                          </select>
-                        </label>
-                      )}
                       <div className="api-form__actions">
                         <button className="button button--primary" disabled={proposalSubmitting} type="submit">
                           {proposalSubmitting ? 'Đang gửi...' : editingWorkOrderProposal ? 'Lưu đề xuất' : 'Gửi đề xuất'}
@@ -1233,6 +1242,9 @@ export default function WorkOrdersPage({ role }) {
                 </section>
               )}
             <footer className="task-detail-modal__footer">
+              {detailTask && canCreate && isTaskCreator(detailTask, employeeId) && editingTask?.id !== detailTask.id && (
+                <button className="button button--primary" onClick={() => setEditingTask(detailTask)} type="button">Chỉnh sửa</button>
+              )}
               {detailTask && canCreate && (
                 <button
                   className="button button--secondary"
@@ -1241,13 +1253,8 @@ export default function WorkOrdersPage({ role }) {
                   type="button"
                 >{pendingTaskId === Number(detailTask.id) ? 'Đang xóa...' : 'Xóa Task'}</button>
               )}
-              {detailTask && canCreate && isTaskCreator(detailTask, employeeId) && editingTask?.id !== detailTask.id && (
-                <button className="button button--primary" onClick={() => setEditingTask(detailTask)} type="button">Chỉnh sửa</button>
-              )}
               {detailTask
-                && role.id === 'technician'
-                && assignedTaskIds.has(Number(detailTask.id))
-                && detailTask.stage === 'todo'
+                && canSubmitTaskProposal
                 && !editingWorkOrderProposal
                 && (
                   <button

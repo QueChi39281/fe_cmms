@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, Check, ChevronDown, Eye, ImagePlus, Pencil, Plus, RefreshCw, RotateCcw, Trash2, Upload, X,
+  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, Camera, Check, ChevronDown, Eye, ImagePlus, Pencil, Plus, RefreshCw, RotateCcw, Trash2, Upload, X,
 } from 'lucide-react'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
 import SearchableSelect from '../../../components/forms/SearchableSelect.jsx'
@@ -24,6 +24,7 @@ import {
   uploadDeviceImage,
 } from '../../../services/api/deviceOperations.js'
 import { equipmentStates } from '../../equipment/equipment.constants.js'
+import { getImageUploadError, IMAGE_UPLOAD_ACCEPT } from '../../../utils/imageUploadConstraints.js'
 import './DeviceOperationsPage.css'
 
 const PAGE_LIMIT = 20
@@ -106,7 +107,7 @@ const resourceDefinitions = {
       status,
     }),
     fields: (options) => [
-      { name: 'categoryId', label: 'Danh mục thiết bị', type: 'select', required: true, valueAsNumber: true, options: options.categories },
+      { name: 'categoryId', label: 'Danh mục thiết bị', type: 'select', required: false, valueAsNumber: true, options: options.categories },
       { name: 'reason', label: 'Lý do yêu cầu', type: 'textarea', required: true },
       { name: 'require', label: 'Yêu cầu / mô tả thiết bị', type: 'textarea', required: true },
     ],
@@ -377,6 +378,8 @@ export default function DeviceOperationsPage({ role }) {
   const [imageBusy, setImageBusy] = useState(false)
   const [imageMessage, setImageMessage] = useState(null)
   const [pendingImage, setPendingImage] = useState(null)
+  const imageUploadForm = useRef(null)
+  const cameraImageInput = useRef(null)
   const [sort, setSort] = useState({ path: null, direction: 'asc' })
 
   const currentResource = resourceDefinitions[activeSection]
@@ -588,15 +591,14 @@ export default function DeviceOperationsPage({ role }) {
     }
   }
 
-  async function handleImageUpload(event) {
-    event.preventDefault()
-    const file = new FormData(event.currentTarget).get('imageFile')
-    if (!imageDeviceId || !(file instanceof File) || !file.size) {
-      setImageError('Hãy chọn thiết bị và một ảnh hợp lệ.')
+  async function uploadSelectedImage(file, form) {
+    if (!imageDeviceId) {
+      setImageError('Vui lòng chọn thiết bị trước.')
       return
     }
-    if (!file.type.startsWith('image/')) {
-      setImageError('Chỉ chấp nhận tệp hình ảnh.')
+    const validationError = getImageUploadError(file)
+    if (validationError) {
+      setImageError(validationError)
       return
     }
     setImageBusy(true)
@@ -619,13 +621,27 @@ export default function DeviceOperationsPage({ role }) {
       await confirmDeviceImageUpload(imageDeviceId, ticket.imageId)
       setPendingImage(null)
       setImageMessage('Ảnh đã tải lên và được xác nhận.')
-      event.currentTarget.reset()
+      form?.reset()
       await loadImageDevice()
     } catch (error) {
       setImageError(error?.message ?? 'Không thể tải ảnh lên.')
     } finally {
       setImageBusy(false)
     }
+  }
+
+  async function handleImageUpload(event) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const file = new FormData(form).get('imageFile')
+    await uploadSelectedImage(file, form)
+  }
+
+  async function handleCameraImageSelection(event) {
+    const input = event.currentTarget
+    const file = input.files?.[0]
+    input.value = ''
+    await uploadSelectedImage(file, imageUploadForm.current)
   }
 
   async function confirmPendingImage() {
@@ -678,9 +694,9 @@ export default function DeviceOperationsPage({ role }) {
           <h1>Vận hành thiết bị</h1>
           {roleId === 'technician' ? (
             <p className="page-description">Tạo biên bản bàn giao tại đây; gửi yêu cầu thanh lý trong Task đang được giao. <Link to="/technician/work-orders">Mở danh sách Task</Link></p>
-          ) : (
+          ) : roleId !== 'equipment-user' ? (
             <p className="page-description">Quản lý cấp phát, yêu cầu trả, bàn giao, thanh lý và hình ảnh thiết bị.</p>
-          )}
+          ) : null}
         </div>
         <button className="button button--secondary" type="button" onClick={refresh} disabled={listLoading}>
           <RefreshCw size={15} /> Làm mới
@@ -730,15 +746,28 @@ export default function DeviceOperationsPage({ role }) {
               </div>
               {referenceLoading && <p className="device-operations__hint">Đang tải danh sách thiết bị…</p>}
               {referenceErrors.map((error) => <p className="device-operations__error" key={error}>{error}</p>)}
-              <form className="device-operations__upload" onSubmit={handleImageUpload}>
+              <form className="device-operations__upload" onSubmit={handleImageUpload} ref={imageUploadForm}>
                 <label className="device-operations__field">
                   <FieldTitle required>Chọn ảnh</FieldTitle>
-                  <input type="file" name="imageFile" accept="image/*" required disabled={!imageDeviceId || imageBusy} />
+                  <input type="file" name="imageFile" accept={IMAGE_UPLOAD_ACCEPT} required disabled={!imageDeviceId || imageBusy} />
                 </label>
                 <button className="button button--primary" type="submit" disabled={!imageDeviceId || imageBusy}>
                   <Upload size={15} /> {imageBusy ? 'Đang xử lý…' : 'Tải ảnh lên'}
                 </button>
+                <button className="button button--secondary" type="button" onClick={() => cameraImageInput.current?.click()} disabled={!imageDeviceId || imageBusy}>
+                  <Camera size={15} /> Chụp ảnh
+                </button>
               </form>
+              <input
+                accept={IMAGE_UPLOAD_ACCEPT}
+                capture="environment"
+                disabled={!imageDeviceId || imageBusy}
+                hidden
+                onChange={handleCameraImageSelection}
+                ref={cameraImageInput}
+                type="file"
+              />
+              <p className="device-operations__hint">Hỗ trợ JPG, PNG, WEBP; tối đa 5 MB mỗi ảnh. Mỗi lần tải lên một ảnh.</p>
               {pendingImage && (
                 <div className="device-operations__notice">
                   Ảnh đã tải lên nhưng chưa được xác nhận.
@@ -767,7 +796,7 @@ export default function DeviceOperationsPage({ role }) {
       ) : (
         <section className="device-operations__panel">
           <div className="device-operations__panel-heading">
-            <div><h2>{currentTitle}</h2><p>{currentDescription}</p></div>
+            <div><h2>{currentTitle}</h2>{roleId !== 'equipment-user' && <p>{currentDescription}</p>}</div>
             {canCreate && (
               <button className="button button--primary" type="button" onClick={() => {
                 setActionError(null)

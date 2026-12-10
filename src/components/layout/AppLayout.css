@@ -17,8 +17,7 @@
 .help-card strong { margin-bottom: 3px; font-size: 10px; }
 .help-card div span { color: #98a1ad; font-size: 9px; }
 .profile { display: flex; align-items: center; width: 100%; gap: 8px; padding: 12px 5px 3px; border-top: 1px solid #eef0f4; }
-.profile__account { display: flex; min-width: 0; flex: 1; align-items: center; gap: 9px; padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; }
-.profile__account:hover .profile__details strong { color: #3867e8; }
+.profile__account { display: flex; min-width: 0; flex: 1; align-items: center; gap: 9px; padding: 0; text-align: left; }
 .profile__logout { display: grid; width: 30px; height: 30px; flex: 0 0 auto; place-items: center; border: 0; border-radius: 7px; color: #96a0ac; background: transparent; cursor: pointer; }
 .profile__logout:hover { color: #b94d4d; background: #fff0ef; }
 .avatar { display: grid; flex: 0 0 auto; place-items: center; border-radius: 50%; font-weight: 700; }

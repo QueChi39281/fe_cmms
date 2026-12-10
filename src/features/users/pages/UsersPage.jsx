@@ -1,11 +1,11 @@
 import { useMemo, useRef, useState } from 'react'
-import { CalendarDays, Download, Plus, PowerOff, Upload, X } from 'lucide-react'
+import { CalendarDays, Download, Plus, Power, PowerOff, Upload, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
 import { useApi } from '../../../hooks/useApi.js'
 import { useAuth } from '../../../hooks/useAuth.js'
-import { createUser, deactivateUser, getUsers, updateUserRole } from '../../../services/api/users.js'
+import { createUser, getUsers, toggleUserActive, updateUserRole } from '../../../services/api/users.js'
 import { notifyRequestError, notifyToast } from '../../../services/feedback/toast.js'
 import { formatDate } from '../../../utils/formatters.js'
 
@@ -84,6 +84,8 @@ export default function UsersPage({ role }) {
   const [templateLoading, setTemplateLoading] = useState(false)
   const [showImportDialog, setShowImportDialog] = useState(false)
   const [importProgress, setImportProgress] = useState('')
+  const [pendingStatusChange, setPendingStatusChange] = useState(null)
+  const [statusChangeSubmitting, setStatusChangeSubmitting] = useState(false)
   const importInput = useRef(null)
   const canManage = role.id === 'admin' || role.id === 'manager'
 
@@ -108,15 +110,30 @@ export default function UsersPage({ role }) {
     }
   }
 
-  async function handleDeactivate(account) {
+  function openStatusChangeDialog(account) {
     if (Number(account.id) === Number(currentUser?.id)) return
-    if (!window.confirm(`Bạn có chắc chắn muốn vô hiệu hóa tài khoản ${account.username} không?`)) return
+    setPendingStatusChange(account)
+  }
+
+  function closeStatusChangeDialog() {
+    if (statusChangeSubmitting) return
+    setPendingStatusChange(null)
+  }
+
+  async function confirmStatusChange() {
+    if (!pendingStatusChange) return
+    const account = pendingStatusChange
+    const action = account.isActive ? 'khóa' : 'mở khóa'
+    setStatusChangeSubmitting(true)
     try {
-      await deactivateUser(account.id)
-      notifyToast('success', `Đã vô hiệu hóa tài khoản ${account.username}.`)
+      await toggleUserActive(account.id)
+      notifyToast('success', `Đã ${action} tài khoản ${account.username}.`)
+      setPendingStatusChange(null)
       reload()
     } catch (requestError) {
       notifyRequestError(requestError)
+    } finally {
+      setStatusChangeSubmitting(false)
     }
   }
 
@@ -303,15 +320,15 @@ export default function UsersPage({ role }) {
       render: (account) => (
         <div className="user-status-cell">
           <span className={`status-label ${account.isActive ? 'status-label--green' : ''}`}>{account.isActive ? 'Đang hoạt động' : 'Đã vô hiệu hóa'}</span>
-          {role.id === 'admin' && account.isActive && Number(account.id) !== Number(currentUser?.id) && (
+          {role.id === 'admin' && Number(account.id) !== Number(currentUser?.id) && (
             <button
-              aria-label={`Vô hiệu hóa tài khoản ${account.username}`}
-              className="user-status-action"
-              onClick={() => handleDeactivate(account)}
-              title="Vô hiệu hóa tài khoản"
+              aria-label={`${account.isActive ? 'Khóa' : 'Mở khóa'} tài khoản ${account.username}`}
+              className={`user-status-action${account.isActive ? '' : ' is-activating'}`}
+              onClick={() => openStatusChangeDialog(account)}
+              title={`${account.isActive ? 'Khóa' : 'Mở khóa'} tài khoản`}
               type="button"
             >
-              <PowerOff aria-hidden="true" size={14} />
+              {account.isActive ? <PowerOff aria-hidden="true" size={14} /> : <Power aria-hidden="true" size={14} />}
             </button>
           )}
         </div>
@@ -419,6 +436,47 @@ export default function UsersPage({ role }) {
             <span>Trang {data.page} / {Math.max(1, Math.ceil(data.total / data.limit))}</span>
             <button className="button button--secondary" disabled={page >= Math.ceil(data.total / data.limit) || loading} onClick={() => setPage((current) => current + 1)} type="button">Sau</button>
           </div>
+        </div>
+      )}
+      {pendingStatusChange && (
+        <div
+          className="reference-modal-backdrop"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) closeStatusChangeDialog()
+          }}
+          role="presentation"
+        >
+          <section
+            aria-labelledby="user-status-dialog-title"
+            aria-modal="true"
+            className="reference-modal"
+            onClick={(event) => event.stopPropagation()}
+            role="dialog"
+          >
+            <div className="reference-modal__header">
+              <h2 id="user-status-dialog-title">
+                Xác nhận {pendingStatusChange.isActive ? 'khóa' : 'mở khóa'} tài khoản
+              </h2>
+              <button
+                aria-label="Đóng xác nhận"
+                className="reference-modal__close"
+                disabled={statusChangeSubmitting}
+                onClick={closeStatusChangeDialog}
+                type="button"
+              ><X size={18} /></button>
+            </div>
+            <p>
+              Bạn có chắc chắn muốn {pendingStatusChange.isActive ? 'khóa' : 'mở khóa'} tài khoản {pendingStatusChange.username} không?
+            </p>
+            <div className="users-status-modal__footer">
+              <button className="button button--secondary" disabled={statusChangeSubmitting} onClick={closeStatusChangeDialog} type="button">Hủy</button>
+              <button className="button button--primary" disabled={statusChangeSubmitting} onClick={confirmStatusChange} type="button">
+                {statusChangeSubmitting
+                  ? 'Đang cập nhật...'
+                  : pendingStatusChange.isActive ? 'Khóa tài khoản' : 'Mở khóa tài khoản'}
+              </button>
+            </div>
+          </section>
         </div>
       )}
     </section>

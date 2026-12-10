@@ -69,6 +69,7 @@
 .user-status-cell { display: inline-flex; align-items: center; gap: 5px; }
 .user-status-action { display: inline-grid; width: 25px; height: 25px; place-items: center; border: 0; border-radius: 5px; color: #788493; background: transparent; cursor: pointer; }
 .user-status-action:hover { color: #a64343; background: #fff0ef; }
+.user-status-action.is-activating:hover { color: #338064; background: #eaf7f0; }
 .user-status-action:focus-visible { outline: 2px solid #7897ee; outline-offset: 1px; }
 .inventory-toolbar { flex-wrap: wrap; justify-content: flex-end; }
 .equipment-excel-toolbar { flex-wrap: wrap; justify-content: flex-end; }
@@ -80,6 +81,7 @@
 .users-import-modal > .page-description { margin-bottom: 16px; }
 .users-import-modal__actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .users-import-modal__footer { display: flex; justify-content: flex-end; margin-top: 18px; }
+.users-status-modal__footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 .api-feedback p { margin: 0 0 6px; }
 .api-feedback p:last-child { margin-bottom: 0; }
 .api-feedback ul { margin: 5px 0; padding-left: 20px; }

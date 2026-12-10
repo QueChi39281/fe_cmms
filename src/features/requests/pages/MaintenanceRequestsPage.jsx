@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Check, CheckCircle2, Eye, Plus, X } from 'lucide-react'
+import { Check, CheckCircle2, Eye, Plus, Trash2, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import ImageThumbnail from '../../../components/common/ImageThumbnail.jsx'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
@@ -602,7 +602,16 @@ export default function MaintenanceRequestsPage({ role }) {
                 type="button"
               ><Eye aria-hidden="true" size={14} /></button>
               {canEdit && <button className="button button--secondary" disabled={pendingTicketId !== null} onClick={() => { setShowForm(false); setEditingTicket(ticket) }} type="button">Sửa</button>}
-              {canDelete && <button className="button button--secondary" disabled={pendingTicketId !== null} onClick={() => handleTicketAction(ticket, 'delete')} type="button">Xóa</button>}
+              {canDelete && (
+                <button
+                  aria-label={`Xóa yêu cầu sửa chữa ${ticket.id}`}
+                  className="button button--secondary"
+                  disabled={pendingTicketId !== null}
+                  onClick={() => handleTicketAction(ticket, 'delete')}
+                  title="Xóa yêu cầu sửa chữa"
+                  type="button"
+                ><Trash2 aria-hidden="true" size={14} /></button>
+              )}
               {canConfirm && !ticket.isConfirmed && (
                 <button
                   aria-label="Xác nhận yêu cầu"

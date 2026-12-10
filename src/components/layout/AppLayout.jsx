@@ -159,6 +159,7 @@ export default function AppLayout({ role }) {
   const location = useLocation()
   const { user, signOut } = useAuth()
   const links = navigationByRole[role.id]
+  const menuLinks = links.filter((item) => item.path !== 'settings')
   const breadcrumbItems = getBreadcrumbItems(location.pathname, role, links)
   const initials = (user?.fullname || user?.username || 'U')
     .split(/\s+/)
@@ -462,7 +463,7 @@ export default function AppLayout({ role }) {
         </a>
         <div className="workspace-label">KHÔNG GIAN LÀM VIỆC</div>
         <nav className="side-nav" aria-label="Điều hướng chính">
-          {links.map((item) => (
+          {menuLinks.map((item) => (
             <NavLink
               aria-label={item.label}
               key={item.path}
@@ -485,15 +486,10 @@ export default function AppLayout({ role }) {
             <div><strong>Cần trợ giúp?</strong><span>Liên hệ bộ phận hỗ trợ</span></div>
           </div>
           <div className="profile">
-            <button
-              className="profile__account"
-              onClick={() => navigate(`/${role.id}/settings`)}
-              title="Cài đặt cá nhân"
-              type="button"
-            >
+            <div className="profile__account">
               <span className="avatar avatar--profile">{initials}</span>
               <span className="profile__details"><strong>{user?.fullname || user?.username || 'Tài khoản'}</strong><small>{role.label}</small></span>
-            </button>
+            </div>
             <button aria-label="Đăng xuất" className="profile__logout" onClick={handleSignOut} title="Đăng xuất" type="button">
               <LogOut size={17} />
             </button>
