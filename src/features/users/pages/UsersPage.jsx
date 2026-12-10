@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { Download, Eye, EyeOff, Plus, PowerOff, Upload, X } from 'lucide-react'
+import { CalendarDays, Download, Plus, PowerOff, Upload, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
@@ -18,13 +18,66 @@ const roleLabels = {
 
 const initialFilters = { search: '', roleCode: '' }
 
+function formatDobInput(digits) {
+  if (digits.length === 8) return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`
+  return digits
+}
+
+function dateToInputValue(date) {
+  return getDateKey(date.getFullYear(), date.getMonth() + 1, date.getDate())
+}
+
+function getDobBounds() {
+  const today = new Date()
+  const earliest = new Date(today.getFullYear() - 100, today.getMonth(), today.getDate())
+  return { min: dateToInputValue(earliest), max: dateToInputValue(today) }
+}
+
+function getDateKey(year, month, day) {
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}
+
+function getDobError(value) {
+  const digits = value.replace(/\D/g, '').slice(0, 8)
+  if (digits.length !== 8) return 'Nhập đủ 8 chữ số ngày sinh theo định dạng DDMMYYYY.'
+
+  const day = Number(digits.slice(0, 2))
+  const month = Number(digits.slice(2, 4))
+  const year = Number(digits.slice(4))
+  const dob = new Date(0)
+  dob.setHours(0, 0, 0, 0)
+  dob.setFullYear(year, month - 1, day)
+
+  if (dob.getFullYear() !== year || dob.getMonth() !== month - 1 || dob.getDate() !== day) {
+    return 'Ngày sinh không hợp lệ.'
+  }
+
+  const now = new Date()
+  const todayKey = getDateKey(now.getFullYear(), now.getMonth() + 1, now.getDate())
+  const earliest = new Date(now.getFullYear() - 100, now.getMonth(), now.getDate())
+  const earliestKey = getDateKey(earliest.getFullYear(), earliest.getMonth() + 1, earliest.getDate())
+  const dobKey = getDateKey(year, month, day)
+  if (dobKey > todayKey) return 'Ngày sinh không được ở tương lai.'
+  if (dobKey < earliestKey) return 'Ngày sinh không được trước 100 năm.'
+  return ''
+}
+
+function dobToIso(value) {
+  const digits = value.replace(/\D/g, '')
+  return `${digits.slice(4)}-${digits.slice(2, 4)}-${digits.slice(0, 2)}`
+}
+
 export default function UsersPage({ role }) {
   const { user: currentUser } = useAuth()
   const [filters, setFilters] = useState(initialFilters)
   const [appliedFilters, setAppliedFilters] = useState(initialFilters)
   const [page, setPage] = useState(1)
   const [showForm, setShowForm] = useState(false)
-  const [showNewUserPassword, setShowNewUserPassword] = useState(false)
+  const [dobDigits, setDobDigits] = useState('')
+  const [dobEditing, setDobEditing] = useState(false)
+  const [phoneInput, setPhoneInput] = useState('')
+  const dobTextInput = useRef(null)
+  const dobPickerInput = useRef(null)
   const [submitting, setSubmitting] = useState(false)
   const [importing, setImporting] = useState(false)
   const [exporting, setExporting] = useState(false)
@@ -71,20 +124,30 @@ export default function UsersPage({ role }) {
     event.preventDefault()
     const form = event.currentTarget
     const formData = new FormData(form)
+    const dob = String(formData.get('dob'))
+    const dobError = getDobError(dob)
+    const dobField = form.elements.namedItem('dob')
+    dobField.setCustomValidity(dobError)
+    if (dobError) {
+      dobField.reportValidity()
+      return
+    }
+
     setSubmitting(true)
     try {
       await createUser({
         username: String(formData.get('username')).trim(),
-        password: formData.get('password'),
         email: String(formData.get('email')).trim(),
         roleCode: formData.get('roleCode'),
         fullname: String(formData.get('fullname')).trim(),
-        dob: formData.get('dob'),
+        dob: dobToIso(dob),
         phone: String(formData.get('phone')).trim(),
       })
       form.reset()
+      setDobDigits('')
+      setDobEditing(false)
+      setPhoneInput('')
       setShowForm(false)
-      setShowNewUserPassword(false)
       notifyToast('success', 'Đã tạo tài khoản người dùng.')
       setPage(1)
       reload()
@@ -93,6 +156,26 @@ export default function UsersPage({ role }) {
     } finally {
       setSubmitting(false)
     }
+  }
+
+  function handleDobInputChange(event) {
+    const digits = event.target.value.replace(/\D/g, '').slice(0, 8)
+    setDobDigits(digits)
+    event.target.setCustomValidity(getDobError(digits))
+  }
+
+  function handleDobPickerChange(event) {
+    const [year, month, day] = event.target.value.split('-')
+    const digits = year && month && day ? `${day}${month}${year}` : ''
+    setDobDigits(digits)
+    setDobEditing(false)
+    dobTextInput.current?.setCustomValidity(getDobError(digits))
+  }
+
+  function openDobPicker() {
+    const picker = dobPickerInput.current
+    if (typeof picker?.showPicker === 'function') picker.showPicker()
+    else picker?.click()
   }
 
   async function handleImportFile(event) {
@@ -236,6 +319,8 @@ export default function UsersPage({ role }) {
     },
     { key: 'createdAt', label: 'Ngày tạo', sortable: true, sortValue: (account) => new Date(account.createdAt).getTime(), render: (account) => formatDate(account.createdAt) },
   ]
+  const dobBounds = getDobBounds()
+  const dobPickerValue = dobDigits.length === 8 && !getDobError(dobDigits) ? dobToIso(dobDigits) : ''
 
   return (
     <section className="resource-page">
@@ -258,7 +343,7 @@ export default function UsersPage({ role }) {
               <h2 id="user-import-title">Nhập người dùng từ Excel</h2>
               <button aria-label="Đóng cửa sổ" className="reference-modal__close" disabled={importing} onClick={closeImportDialog} type="button"><X size={18} /></button>
             </div>
-            <p className="page-description">Tải file mẫu trước khi nhập. File có chứa mật khẩu người dùng, hãy lưu trữ an toàn.</p>
+            <p className="page-description">Tải file mẫu trước khi nhập. Hệ thống tự gán mật khẩu mặc định cho người dùng mới.</p>
             <div className="users-import-modal__actions">
               <button className="button button--secondary" disabled={templateLoading || importing} onClick={handleDownloadTemplate} type="button"><Download size={15} />{templateLoading ? 'Đang tạo file mẫu...' : 'Tải file mẫu'}</button>
               <button className="button button--primary" disabled={templateLoading || importing} onClick={() => importInput.current?.click()} type="button"><Upload size={15} />Chọn file Excel</button>
@@ -276,25 +361,26 @@ export default function UsersPage({ role }) {
           <h2>Tạo tài khoản</h2>
           <label><FieldTitle required>Họ và tên</FieldTitle><input autoComplete="name" name="fullname" required /></label>
           <label><FieldTitle required>Tên đăng nhập</FieldTitle><input autoComplete="username" minLength="3" maxLength="32" name="username" pattern="[A-Za-z0-9_.]+" required /></label>
-          <label><FieldTitle required>Email</FieldTitle><input autoComplete="email" name="email" required type="email" /></label>
-          <label><FieldTitle required>Mật khẩu</FieldTitle>
-            <span className="password-input-wrap">
-              <input autoComplete="new-password" maxLength="72" minLength="8" name="password" required type={showNewUserPassword ? 'text' : 'password'} />
-              <button aria-label={showNewUserPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} aria-pressed={showNewUserPassword} className="password-visibility" onClick={() => setShowNewUserPassword((visible) => !visible)} type="button">
-                {showNewUserPassword ? <EyeOff aria-hidden="true" size={17} /> : <Eye aria-hidden="true" size={17} />}
-              </button>
+          <label><FieldTitle required>Email</FieldTitle><input autoComplete="email" name="email" pattern="[^ @]+@[^ @]+[.][^ @]+" required title="Nhập email theo định dạng ten@domain.com." type="email" /></label>
+          <label><FieldTitle required>Vai trò</FieldTitle><select defaultValue="EMPLOYEE" name="roleCode" required>{Object.entries(roleLabels).map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select></label>
+          <label><FieldTitle required>Ngày sinh</FieldTitle>
+            <span className="user-dob-control">
+              <input autoComplete="bday" inputMode="numeric" maxLength={dobEditing ? 8 : 10} name="dob" onBlur={() => setDobEditing(false)} onChange={handleDobInputChange} onFocus={() => setDobEditing(true)} placeholder="DDMMYYYY" ref={dobTextInput} required type="text" value={dobEditing ? dobDigits : formatDobInput(dobDigits)} />
+              <button aria-label="Chọn ngày sinh từ lịch" className="user-dob-control__button" onClick={openDobPicker} title="Chọn ngày sinh từ lịch" type="button"><CalendarDays aria-hidden="true" size={16} /></button>
+              <input aria-hidden="true" max={dobBounds.max} min={dobBounds.min} onChange={handleDobPickerChange} ref={dobPickerInput} tabIndex={-1} type="date" value={dobPickerValue} />
             </span>
           </label>
-          <label><FieldTitle required>Vai trò</FieldTitle><select defaultValue="EMPLOYEE" name="roleCode" required>{Object.entries(roleLabels).map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select></label>
-          <label><FieldTitle required>Ngày sinh</FieldTitle><input name="dob" required type="date" /></label>
-          <label><FieldTitle required>Số điện thoại</FieldTitle><input autoComplete="tel" name="phone" required /></label>
+          <label><FieldTitle required>Số điện thoại</FieldTitle><input autoComplete="tel" inputMode="numeric" name="phone" onChange={(event) => setPhoneInput(event.target.value.replace(/\D/g, ''))} pattern="[0-9]+" required value={phoneInput} /></label>
           <div className="api-form__actions">
             <button className="button button--primary" disabled={submitting} type="submit">{submitting ? 'Đang tạo...' : 'Tạo người dùng'}</button>
             <button className="button button--secondary" onClick={() => {
+              setDobDigits('')
+              setDobEditing(false)
+              setPhoneInput('')
               setShowForm(false)
-              setShowNewUserPassword(false)
             }} type="button">Hủy</button>
           </div>
+          <p className="page-description user-create-email-notice">Mật khẩu mặc định sẽ được gửi đến email người dùng.</p>
         </form>
       )}
       <form className="filter-grid users-filter-grid" onSubmit={applyFilters}>

@@ -5,7 +5,6 @@ const allowedRoles = ['ADMIN', 'MANAGER', 'EMPLOYEE', 'TECHNICIAN']
 
 const importHeaderAliases = {
   username: ['ten_dang_nhap', 'username'],
-  password: ['mat_khau', 'password'],
   email: ['email'],
   roleCode: ['ma_vai_tro', 'role_code', 'rolecode'],
   fullname: ['ho_va_ten', 'fullname'],
@@ -59,7 +58,6 @@ export async function downloadUserTemplate() {
   const sheet = workbook.addWorksheet('NguoiDung')
   sheet.columns = [
     { header: 'Tên đăng nhập', key: 'username', width: 24 },
-    { header: 'Mật khẩu', key: 'password', width: 24 },
     { header: 'Email', key: 'email', width: 32 },
     { header: 'Mã vai trò', key: 'roleCode', width: 18 },
     { header: 'Họ và tên', key: 'fullname', width: 28 },
@@ -72,11 +70,10 @@ export async function downloadUserTemplate() {
   instructions.addRows([
     ['Hướng dẫn nhập người dùng'],
     ['Nhập dữ liệu ở sheet NguoiDung, bắt đầu từ dòng 2. Không sửa tên các cột.'],
-    ['Tất cả cột đều bắt buộc. Mật khẩu phải dài từ 8 đến 72 ký tự.'],
+    ['Tất cả cột trong sheet NguoiDung đều bắt buộc. Hệ thống tự gán mật khẩu mặc định cho người dùng mới.'],
     ['Tên đăng nhập dài 3-32 ký tự, chỉ gồm chữ, số, dấu gạch dưới và dấu chấm.'],
     ['Mã vai trò hợp lệ: ADMIN, MANAGER, EMPLOYEE, TECHNICIAN.'],
     ['Ngày sinh nhập theo định dạng YYYY-MM-DD.'],
-    ['File có chứa mật khẩu; hãy lưu trữ an toàn và xóa sau khi nhập.'],
   ])
   instructions.getColumn(1).width = 110
   instructions.getRow(1).font = { bold: true, size: 14 }
@@ -144,7 +141,6 @@ export async function readUserImport(file) {
 
     const errors = []
     if (!/^[a-zA-Z0-9_.]{3,32}$/.test(values.username)) errors.push('tên đăng nhập phải dài 3-32 ký tự và chỉ gồm chữ, số, dấu _ hoặc .')
-    if (values.password.length < 8 || values.password.length > 72) errors.push('mật khẩu phải dài 8-72 ký tự')
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) errors.push('email không hợp lệ')
     if (!allowedRoles.includes(values.roleCode.toUpperCase())) errors.push('mã vai trò không hợp lệ')
     if (!values.fullname) errors.push('thiếu họ và tên')
@@ -160,7 +156,6 @@ export async function readUserImport(file) {
       errors,
       payload: {
         username: values.username,
-        password: values.password,
         email: values.email,
         roleCode: values.roleCode.toUpperCase(),
         fullname: values.fullname,
