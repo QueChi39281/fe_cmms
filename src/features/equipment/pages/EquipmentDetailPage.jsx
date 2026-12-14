@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { List, Save, UserPlus } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
-import ImageThumbnail from '../../../components/common/ImageThumbnail.jsx'
 import SearchableSelect from '../../../components/forms/SearchableSelect.jsx'
 import { useApi } from '../../../hooks/useApi.js'
 import { getEmployeeById, getEmployees } from '../../../services/api/employees.js'
@@ -631,11 +630,22 @@ export default function EquipmentDetailPage({ role }) {
             </div>
           ) : <p>Chưa có thông số kỹ thuật.</p>}
         </section>
-        {device.images?.length > 0 && (
-          <div className="device-images">
-            {device.images.map((image, index) => <ImageThumbnail alt={image.fileName || `Ảnh thiết bị ${index + 1}`} key={image.id} src={image.url} />)}
-          </div>
-        )}
+        <section aria-label="Hình ảnh thiết bị" className="equipment-images-section">
+          <h3>Hình ảnh thiết bị</h3>
+          {device.images?.length > 0 ? (
+            <div className="equipment-image-gallery">
+              {device.images.map((image, index) => {
+                const alt = image.fileName || `Ảnh thiết bị ${index + 1}`
+                return (
+                  <a aria-label={`Mở ${alt}`} className="equipment-image" href={image.url} key={image.id} title={image.url}>
+                    <img alt={alt} loading="lazy" src={image.url} />
+                    <span className="equipment-image__link">{image.url}</span>
+                  </a>
+                )
+              })}
+            </div>
+          ) : <p className="equipment-images-section__empty">Không có ảnh.</p>}
+        </section>
       </section>
       <section className="equipment-history-section">
         <div className="page-heading equipment-history-heading">

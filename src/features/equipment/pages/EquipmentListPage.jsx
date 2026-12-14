@@ -4,7 +4,6 @@ import { CalendarDays, Download, Plus, Upload, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import SearchableSelect from '../../../components/forms/SearchableSelect.jsx'
 import { useApi } from '../../../hooks/useApi.js'
-import { getEmployeeById } from '../../../services/api/employees.js'
 import { changeEquipmentState, createDeviceCategory, createDeviceSource, createEquipment, deleteDeviceCategory, deleteDeviceSource, getDeviceCategories, getDeviceCategoryById, getDeviceEmployeeAssignments, getDeviceSourceById, getDeviceSources, getEquipment, getEquipmentById, updateDeviceCategory, updateDeviceSource } from '../../../services/api/equipment.js'
 import { notifyRequestError, notifyToast } from '../../../services/feedback/toast.js'
 import { equipmentStateSortValue, equipmentStates, stateTransitions } from '../equipment.constants.js'
@@ -81,6 +80,13 @@ function normalizeEquipmentPrice(value, previousValue) {
   return fraction === undefined ? normalizedInteger : `${normalizedInteger}.${fraction.slice(0, 2)}`
 }
 
+function formatEquipmentPrice(value) {
+  if (!value) return ''
+  const [integer, fraction] = value.split('.')
+  const groupedInteger = integer.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
+  return fraction === undefined ? groupedInteger : `${groupedInteger}.${fraction}`
+}
+
 async function getAllDeviceEmployeeAssignments(firstPage) {
   if (!Array.isArray(firstPage?.items) || !Number.isFinite(Number(firstPage.total))) {
     throw new Error('Dữ liệu thiết bị được cấp phát trả về không đúng định dạng.')
@@ -149,6 +155,7 @@ export default function EquipmentListPage({ role }) {
   const [createDates, setCreateDates] = useState({ manufactureDate: '', purchaseDate: '' })
   const [createDateEditing, setCreateDateEditing] = useState({ manufactureDate: false, purchaseDate: false })
   const [createPrices, setCreatePrices] = useState({ purchasePrice: '', originalCost: '' })
+  const [priceFilterEditing, setPriceFilterEditing] = useState({ above: false, below: false })
   const [submitting, setSubmitting] = useState(false)
   const [referenceData, setReferenceData] = useState({ categories: [], manufacturers: [], suppliers: [] })
   const [referenceErrors, setReferenceErrors] = useState({})
@@ -175,7 +182,6 @@ export default function EquipmentListPage({ role }) {
   const [employeeDevices, setEmployeeDevices] = useState([])
   const [employeeDevicesLoading, setEmployeeDevicesLoading] = useState(isEquipmentUser)
   const [employeeDevicesError, setEmployeeDevicesError] = useState(null)
-  const [assignedEmployeeNames, setAssignedEmployeeNames] = useState({})
 
   const listUrl = useMemo(() => {
     if (isEquipmentUser) return '/devices/employees?page=1&limit=100'
@@ -244,25 +250,6 @@ export default function EquipmentListPage({ role }) {
   const loading = isEquipmentUser ? responseLoading || (!responseError && employeeDevicesLoading) : responseLoading
   const error = isEquipmentUser ? responseError || employeeDevicesError : responseError
   const reload = isEquipmentUser ? reloadEmployeeDevices : reloadResponse
-
-  useEffect(() => {
-    let active = true
-    Promise.all(rows.map(async (device) => {
-      if (!device.currentUsage?.employeeId) return [device.id, 'Chưa được giao']
-      try {
-        const employee = await getEmployeeById(device.currentUsage.employeeId)
-        return [
-          device.id,
-          employee.user?.fullname || employee.user?.username || 'Chưa được giao',
-        ]
-      } catch {
-        return [device.id, 'Không tải được']
-      }
-    })).then((entries) => {
-      if (active) setAssignedEmployeeNames(Object.fromEntries(entries))
-    })
-    return () => { active = false }
-  }, [rows])
 
   useEffect(() => {
     let active = true
@@ -751,13 +738,64 @@ export default function EquipmentListPage({ role }) {
   function applyFilters(event) {
     event.preventDefault()
     setPage(1)
+    setPriceFilterEditing({ above: false, below: false })
     setAppliedFilters({ ...filters })
   }
 
   function clearFilters() {
     setFilters(initialFilters)
     setAppliedFilters(initialFilters)
+    setPriceFilterEditing({ above: false, below: false })
     setPage(1)
+  }
+
+  function handlePriceFilterChange(field, event) {
+    const value = event.target.value
+    setFilters((current) => ({
+      ...current,
+      [field]: normalizeEquipmentPrice(value, current[field]),
+    }))
+  }
+
+  function addPriceFilterZeros(field, zeroCount) {
+    setFilters((current) => {
+      const value = current[field]
+      if (!/^\d+$/.test(value) || value.length + zeroCount > 16) return current
+      return { ...current, [field]: `${value}${'0'.repeat(zeroCount)}` }
+    })
+  }
+
+  function renderPriceFilter(field, label) {
+    const zeroOptions = [
+      { count: 5, label: '×100.000' },
+      { count: 6, label: '×1.000.000' },
+    ]
+    return (
+      <label key={field}>{label}
+        <div className="equipment-price-filter">
+          <input
+            inputMode="decimal"
+            onBlur={() => setPriceFilterEditing((current) => ({ ...current, [field]: false }))}
+            onChange={(event) => handlePriceFilterChange(field, event)}
+            onFocus={() => setPriceFilterEditing((current) => ({ ...current, [field]: true }))}
+            type="text"
+            value={priceFilterEditing[field] ? filters[field] : formatEquipmentPrice(filters[field])}
+          />
+          <div aria-label={`Gợi ý nhanh cho ${label.toLowerCase()}`} className="equipment-price-filter__quick">
+            {zeroOptions.map(({ count, label: optionLabel }) => (
+              <button
+                aria-label={`Thêm nhanh ${count} số 0 vào ${label.toLowerCase()}`}
+                disabled={!/^\d+$/.test(filters[field]) || filters[field].length + count > 16}
+                key={count}
+                onClick={() => addPriceFilterZeros(field, count)}
+                title={`Thêm nhanh ${count} số 0`}
+                type="button"
+              >{optionLabel}</button>
+            ))}
+          </div>
+        </div>
+      </label>
+    )
   }
 
   const columns = [
@@ -766,12 +804,9 @@ export default function EquipmentListPage({ role }) {
     { key: 'category', label: 'Danh mục', sortable: true, sortValue: (device) => device.category?.name, render: (device) => device.category?.id ? <button className="device-reference-link" onClick={() => openReferenceDetails('category', device.category, device.id)} type="button">{[device.category.code, device.category.name].filter(Boolean).join(' — ')}</button> : '—' },
     { key: 'manufacturer', label: 'Nhà sản xuất', sortable: true, sortValue: (device) => device.manufacturer?.name, render: (device) => device.manufacturer?.id ? <button className="device-reference-link" onClick={() => openReferenceDetails('source', device.manufacturer, device.id)} type="button">{[device.manufacturer.code, device.manufacturer.name].filter(Boolean).join(' — ')}</button> : '—' },
     { key: 'supplier', label: 'Nhà cung cấp', sortable: true, sortValue: (device) => device.supplier?.name, render: (device) => device.supplier?.id ? <button className="device-reference-link" onClick={() => openReferenceDetails('source', device.supplier, device.id)} type="button">{[device.supplier.code, device.supplier.name].filter(Boolean).join(' — ')}</button> : '—' },
-    { key: 'installLocation', label: 'Vị trí lắp đặt', sortable: true, render: (device) => device.installLocation || '—' },
     { key: 'serialNumber', label: 'Số serial', sortable: true, render: (device) => device.serialNumber || '—' },
-    { key: 'manufactureDate', label: 'Ngày sản xuất', sortable: true, sortValue: (device) => device.manufactureDate ? new Date(device.manufactureDate).getTime() : null, render: (device) => formatDate(device.manufactureDate) },
     { key: 'purchaseDate', label: 'Ngày mua', sortable: true, sortValue: (device) => device.purchaseDate ? new Date(device.purchaseDate).getTime() : null, render: (device) => formatDate(device.purchaseDate) },
     { key: 'purchasePrice', label: 'Giá mua', sortable: true, sortValue: (device) => Number(device.purchasePrice), render: (device) => device.purchasePrice ? `${new Intl.NumberFormat('vi-VN').format(Number(device.purchasePrice))} đ` : '—' },
-    { key: 'assignedEmployee', label: 'Nhân viên được giao', sortable: true, sortValue: (device) => assignedEmployeeNames[device.id] ?? '', render: (device) => assignedEmployeeNames[device.id] ?? (device.currentUsage ? 'Đang tải...' : 'Chưa được giao') },
     { key: 'state', label: 'Trạng thái', sortable: true, sortValue: (device) => equipmentStateSortValue(device.state), render: (device) => canManage ? (
       <select
         aria-label={`Trạng thái thiết bị ${device.code}`}
@@ -1006,17 +1041,40 @@ export default function EquipmentListPage({ role }) {
           </section>
         </div>
       )}
-      <form className="filter-grid" onSubmit={applyFilters}>
-        <label>Từ khóa (mã/model/serial/vị trí)<input onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))} value={filters.search} /></label>
-        <label>Danh mục<SearchableSelect onChange={(categoryId) => setFilters((current) => ({ ...current, categoryId }))} options={makeReferenceOptions(referenceData.categories, 'Tất cả danh mục')} value={filters.categoryId} /></label>
-        <label>Nhà sản xuất<SearchableSelect onChange={(manufacturerId) => setFilters((current) => ({ ...current, manufacturerId }))} options={makeReferenceOptions(referenceData.manufacturers, 'Tất cả nhà sản xuất')} value={filters.manufacturerId} /></label>
-        <label>Nhà cung cấp<SearchableSelect onChange={(supplierId) => setFilters((current) => ({ ...current, supplierId }))} options={makeReferenceOptions(referenceData.suppliers, 'Tất cả nhà cung cấp')} value={filters.supplierId} /></label>
-        <label>Trạng thái<select onChange={(event) => setFilters((current) => ({ ...current, state: event.target.value }))} value={filters.state}><option value="">Tất cả trạng thái</option>{Object.entries(equipmentStates).map(([state, label]) => <option key={state} value={state}>{label}</option>)}</select></label>
-        <label>Giá mua từ<input min="0" onChange={(event) => setFilters((current) => ({ ...current, above: event.target.value }))} step="0.01" type="number" value={filters.above} /></label>
-        <label>Giá mua đến<input min="0" onChange={(event) => setFilters((current) => ({ ...current, below: event.target.value }))} step="0.01" type="number" value={filters.below} /></label>
-        <label>Ngày mua từ<input onChange={(event) => setFilters((current) => ({ ...current, from: event.target.value }))} type="date" value={filters.from} /></label>
-        <label>Ngày mua đến<input onChange={(event) => setFilters((current) => ({ ...current, to: event.target.value }))} type="date" value={filters.to} /></label>
-        <div className="filter-grid__actions"><button className="button button--primary" type="submit">Lọc thiết bị</button><button className="button button--secondary" onClick={clearFilters} type="button">Xóa lọc</button></div>
+      <form className="equipment-filter-groups" onSubmit={applyFilters}>
+        <section className="equipment-filter-group">
+          <h3>Tìm kiếm và trạng thái</h3>
+          <div className="equipment-filter-group__fields">
+            <label>Từ khóa<input onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))} value={filters.search} /></label>
+            <label>Trạng thái<select onChange={(event) => setFilters((current) => ({ ...current, state: event.target.value }))} value={filters.state}><option value="">Tất cả trạng thái</option>{Object.entries(equipmentStates).map(([state, label]) => <option key={state} value={state}>{label}</option>)}</select></label>
+          </div>
+        </section>
+        <section className="equipment-filter-group">
+          <h3>Thông tin thiết bị</h3>
+          <div className="equipment-filter-group__fields">
+            <label>Danh mục<SearchableSelect onChange={(categoryId) => setFilters((current) => ({ ...current, categoryId }))} options={makeReferenceOptions(referenceData.categories, 'Tất cả danh mục')} value={filters.categoryId} /></label>
+            <label>Nhà sản xuất<SearchableSelect onChange={(manufacturerId) => setFilters((current) => ({ ...current, manufacturerId }))} options={makeReferenceOptions(referenceData.manufacturers, 'Tất cả nhà sản xuất')} value={filters.manufacturerId} /></label>
+            <label>Nhà cung cấp<SearchableSelect onChange={(supplierId) => setFilters((current) => ({ ...current, supplierId }))} options={makeReferenceOptions(referenceData.suppliers, 'Tất cả nhà cung cấp')} value={filters.supplierId} /></label>
+          </div>
+        </section>
+        <section className="equipment-filter-group">
+          <h3>Giá trị</h3>
+          <div className="equipment-filter-group__fields">
+            {renderPriceFilter('above', 'Từ')}
+            {renderPriceFilter('below', 'Đến')}
+          </div>
+        </section>
+        <section className="equipment-filter-group">
+          <h3>Thời gian mua</h3>
+          <div className="equipment-filter-group__fields">
+            <label>Từ ngày<input onChange={(event) => setFilters((current) => ({ ...current, from: event.target.value }))} type="date" value={filters.from} /></label>
+            <label>Đến ngày<input onChange={(event) => setFilters((current) => ({ ...current, to: event.target.value }))} type="date" value={filters.to} /></label>
+          </div>
+        </section>
+        <div className="equipment-filter-actions">
+          <button className="button button--primary" type="submit">Lọc thiết bị</button>
+          <button className="button button--secondary" onClick={clearFilters} type="button">Xóa lọc</button>
+        </div>
       </form>
       <ApiTable columns={columns} error={error} loading={loading} onRetry={reload} rows={rows} />
       {data && !error && (
