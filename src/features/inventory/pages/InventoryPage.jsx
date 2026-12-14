@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Camera, Download, Eye, Pencil, Plus, Save, Trash2, Upload, X } from 'lucide-react'
+import { CalendarDays, Camera, Download, Eye, Pencil, Plus, Save, Trash2, Upload, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import ImageThumbnail from '../../../components/common/ImageThumbnail.jsx'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
@@ -20,6 +20,54 @@ import { formatDate } from '../../../utils/formatters.js'
 import { getImageUploadError, IMAGE_UPLOAD_ACCEPT } from '../../../utils/imageUploadConstraints.js'
 
 const initialFilters = { search: '', unit: '' }
+
+function formatImportDateInput(digits) {
+  return digits.length === 8 ? `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}` : digits
+}
+
+function importDateToIso(value) {
+  const digits = value.replace(/\D/g, '')
+  return `${digits.slice(4)}-${digits.slice(2, 4)}-${digits.slice(0, 2)}`
+}
+
+function importDateFromIso(value) {
+  const [year, month, day] = value.split('-')
+  return year && month && day ? `${day}${month}${year}` : ''
+}
+
+function importDateKey(year, month, day) {
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}
+
+function getImportDateBounds() {
+  const today = new Date()
+  const earliest = new Date(today.getFullYear() - 100, today.getMonth(), today.getDate())
+  return {
+    min: importDateKey(earliest.getFullYear(), earliest.getMonth() + 1, earliest.getDate()),
+    max: importDateKey(today.getFullYear(), today.getMonth() + 1, today.getDate()),
+  }
+}
+
+function getImportDateError(value) {
+  const digits = value.replace(/\D/g, '').slice(0, 8)
+  if (digits.length !== 8) return 'Nhập đủ 8 chữ số ngày theo định dạng DDMMYYYY.'
+
+  const day = Number(digits.slice(0, 2))
+  const month = Number(digits.slice(2, 4))
+  const year = Number(digits.slice(4))
+  const date = new Date(0)
+  date.setHours(0, 0, 0, 0)
+  date.setFullYear(year, month - 1, day)
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+    return 'Ngày nhập không hợp lệ.'
+  }
+
+  const bounds = getImportDateBounds()
+  const dateKey = importDateKey(year, month, day)
+  if (dateKey > bounds.max) return 'Ngày nhập không được ở tương lai.'
+  if (dateKey < bounds.min) return 'Ngày nhập không được trước 100 năm.'
+  return ''
+}
 
 async function fetchAllInventoryItems() {
   const items = []
@@ -46,6 +94,10 @@ export default function InventoryPage({ role }) {
   const [showForm, setShowForm] = useState(false)
   const [showBatchForm, setShowBatchForm] = useState(false)
   const [batchItems, setBatchItems] = useState([])
+  const [importDateDigits, setImportDateDigits] = useState('')
+  const [importDateEditing, setImportDateEditing] = useState(false)
+  const importDateTextInput = useRef(null)
+  const importDatePickerInput = useRef(null)
   const [batchItemsLoading, setBatchItemsLoading] = useState(false)
   const [batchItemsError, setBatchItemsError] = useState(null)
   const [batchItemsReload, setBatchItemsReload] = useState(0)
@@ -86,6 +138,10 @@ export default function InventoryPage({ role }) {
   }, [appliedFilters, page])
   const { data, loading, error, reload } = useApi(listUrl)
   const rows = data?.items ?? []
+  const importDateBounds = getImportDateBounds()
+  const importDatePickerValue = importDateDigits.length === 8 && !getImportDateError(importDateDigits)
+    ? importDateToIso(importDateDigits)
+    : ''
 
   useEffect(() => {
     if (!showBatchForm || !canManage) return undefined
@@ -187,16 +243,28 @@ export default function InventoryPage({ role }) {
 
   async function handleBatchCreate(event) {
     event.preventDefault()
+    const form = event.currentTarget
     const formData = new FormData(event.currentTarget)
+    const importDate = String(formData.get('importDate') ?? '')
+    const importDateError = getImportDateError(importDate)
+    const importDateField = form.elements.namedItem('importDate')
+    importDateField.setCustomValidity(importDateError)
+    if (importDateError) {
+      importDateField.reportValidity()
+      return
+    }
+
     setBatchSubmitting(true)
     try {
       await createInventoryBatch({
         itemId: Number(formData.get('itemId')),
         quantity: Number(formData.get('quantity')),
         unitPrice: String(formData.get('unitPrice') ?? '').trim(),
-        importDate: String(formData.get('importDate') ?? ''),
+        importDate: importDateToIso(importDate),
       })
       setShowBatchForm(false)
+      setImportDateDigits('')
+      setImportDateEditing(false)
       notifyToast('success', 'Đã nhập linh kiện vào kho.')
       setPage(1)
       reload()
@@ -210,11 +278,32 @@ export default function InventoryPage({ role }) {
   function toggleBatchForm() {
     setShowForm(false)
     setEditingItem(null)
+    setImportDateDigits('')
+    setImportDateEditing(false)
     if (!showBatchForm) {
       setBatchItemsLoading(true)
       setBatchItemsError(null)
     }
     setShowBatchForm((visible) => !visible)
+  }
+
+  function handleImportDateInputChange(event) {
+    const digits = event.target.value.replace(/\D/g, '').slice(0, 8)
+    setImportDateDigits(digits)
+    event.target.setCustomValidity(getImportDateError(digits))
+  }
+
+  function handleImportDatePickerChange(event) {
+    const digits = importDateFromIso(event.target.value)
+    setImportDateDigits(digits)
+    setImportDateEditing(false)
+    importDateTextInput.current?.setCustomValidity(getImportDateError(digits))
+  }
+
+  function openImportDatePicker() {
+    const picker = importDatePickerInput.current
+    if (typeof picker?.showPicker === 'function') picker.showPicker()
+    else picker?.click()
   }
 
   async function handleUpdate(event) {
@@ -536,7 +625,34 @@ export default function InventoryPage({ role }) {
           </label>
           <label><FieldTitle required>Số lượng nhập</FieldTitle><input min="1" name="quantity" required step="1" type="number" /></label>
           <label><FieldTitle required>Đơn giá</FieldTitle><input min="0" name="unitPrice" required step="0.01" type="number" /></label>
-          <label><FieldTitle required>Ngày nhập</FieldTitle><input name="importDate" required type="date" /></label>
+          <label><FieldTitle required>Ngày nhập</FieldTitle>
+            <span className="date-input-control">
+              <input
+                inputMode="numeric"
+                maxLength={importDateEditing ? 8 : 10}
+                name="importDate"
+                onBlur={() => setImportDateEditing(false)}
+                onChange={handleImportDateInputChange}
+                onFocus={() => setImportDateEditing(true)}
+                placeholder="DDMMYYYY"
+                ref={importDateTextInput}
+                required
+                type="text"
+                value={importDateEditing ? importDateDigits : formatImportDateInput(importDateDigits)}
+              />
+              <button aria-label="Chọn ngày nhập từ lịch" className="date-input-control__button" onClick={openImportDatePicker} title="Chọn ngày nhập từ lịch" type="button"><CalendarDays aria-hidden="true" size={16} /></button>
+              <input
+                aria-hidden="true"
+                max={importDateBounds.max}
+                min={importDateBounds.min}
+                onChange={handleImportDatePickerChange}
+                ref={importDatePickerInput}
+                tabIndex={-1}
+                type="date"
+                value={importDatePickerValue}
+              />
+            </span>
+          </label>
           {batchItemsError && (
             <div className="api-feedback api-feedback--error api-form__wide" role="alert">
               <span>Không tải được danh sách linh kiện.</span>

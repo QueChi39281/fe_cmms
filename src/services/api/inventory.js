@@ -10,7 +10,7 @@ export const updateInventoryItem = (id, payload) => apiRequest(`/items/${encodeU
   method: 'PATCH',
   body: JSON.stringify(payload),
 })
-export const createInventoryBatch = (payload) => apiRequest('/batches', {
+export const createInventoryBatch = (payload) => apiRequest('/inventory/batches', {
   method: 'POST',
   body: JSON.stringify(payload),
 })
