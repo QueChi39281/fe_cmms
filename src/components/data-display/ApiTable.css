@@ -43,7 +43,7 @@
 .date-input-control { position: relative; display: block; }
 .date-input-control input[type="text"] { padding-right: 42px; }
 .date-input-control input[type="date"] { position: absolute; top: 0; right: 0; width: 1px; height: 1px; min-height: 1px; padding: 0; opacity: 0; pointer-events: none; }
-.date-input-control__button { position: absolute; top: 0; right: 0; display: grid; width: 38px; height: 37px; place-items: center; padding: 0; border: 1px solid #e1e6ed; border-radius: 6px; color: #788493; background: #fff; cursor: pointer; }
+.date-input-control__button { position: absolute; top: 50%; right: 4px; display: grid; width: 30px; height: 30px; transform: translateY(-50%); place-items: center; padding: 0; border: 0; border-radius: 5px; color: #788493; background: transparent; cursor: pointer; }
 .date-input-control__button:hover { color: #3867e8; background: #f2f5fc; }
 .date-input-control__button:focus-visible { outline: 2px solid #7897ee; outline-offset: 1px; }
 .reference-modal-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 20px; background: rgb(22 31 45 / 48%); }
@@ -109,6 +109,11 @@
 .reference-modal__error { margin: 0 0 16px; color: #a64343; font-size: 12px; }
 .reference-modal__footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 18px; }
 .filter-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; padding: 14px; border: 1px solid #e9edf2; border-radius: 9px; background: #fff; }
+.filter-grid.requests-filter-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); }
+.filter-grid.requests-filter-grid > label, .filter-grid.requests-filter-grid .filter-grid__actions { min-width: 0; }
+.requests-filter-grid .date-input-control input[type="text"] { display: block; width: 100%; min-width: 0; height: 37px; min-height: 37px; padding: 8px 42px 8px 10px; font-size: 11px; }
+.filter-grid.requests-filter-grid .filter-grid__actions { flex-wrap: wrap; }
+.filter-grid.requests-filter-grid .filter-grid__actions .button { min-width: 0; max-width: 100%; white-space: normal; }
 .filter-grid label { display: grid; gap: 5px; color: #677386; font-size: 9px; font-weight: 600; }
 .filter-grid input, .filter-grid select { min-width: 0; height: 35px; padding: 0 8px; border: 1px solid #e1e6ed; border-radius: 6px; color: #344154; background: #fff; font: inherit; font-size: 10px; }
 .filter-grid__actions { display: flex; align-items: flex-end; gap: 7px; }

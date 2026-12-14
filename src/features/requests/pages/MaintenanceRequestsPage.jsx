@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Check, CheckCircle2, Eye, Plus, Trash2, X } from 'lucide-react'
+import { CalendarDays, Check, CheckCircle2, Eye, Plus, Trash2, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import ImageThumbnail from '../../../components/common/ImageThumbnail.jsx'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
@@ -22,6 +22,60 @@ const EMPTY_TICKETS = []
 const REQUEST_PAGE_SIZE = 20
 const priorityLabels = { low: 'Thấp', medium: 'Trung bình', high: 'Cao' }
 const priorityOrder = { low: 1, medium: 2, high: 3 }
+
+function formatFilterDate(digits) {
+  return digits.length === 8 ? `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}` : digits
+}
+
+function filterDateToIso(value) {
+  const digits = value.replace(/\D/g, '')
+  return `${digits.slice(4)}-${digits.slice(2, 4)}-${digits.slice(0, 2)}`
+}
+
+function filterDateFromIso(value) {
+  const [year, month, day] = value.split('-')
+  return year && month && day ? `${day}${month}${year}` : ''
+}
+
+function filterDateKey(year, month, day) {
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}
+
+function getFilterDateBounds() {
+  const today = new Date()
+  return {
+    max: filterDateKey(today.getFullYear(), today.getMonth() + 1, today.getDate()),
+  }
+}
+
+function getFilterDateError(value) {
+  const digits = value.replace(/\D/g, '').slice(0, 8)
+  if (!digits) return ''
+  if (digits.length !== 8) return 'Nhập đủ 8 chữ số ngày theo định dạng DDMMYYYY.'
+
+  const day = Number(digits.slice(0, 2))
+  const month = Number(digits.slice(2, 4))
+  const year = Number(digits.slice(4))
+  const date = new Date(0)
+  date.setHours(0, 0, 0, 0)
+  date.setFullYear(year, month - 1, day)
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+    return 'Ngày không hợp lệ.'
+  }
+
+  if (filterDateToIso(digits) > getFilterDateBounds().max) return 'Ngày không được ở tương lai.'
+  return ''
+}
+
+function getFilterDateRangeErrors(filters) {
+  const fromError = getFilterDateError(filters.from)
+  const toError = getFilterDateError(filters.to)
+  if (fromError || toError) return { from: fromError, to: toError }
+  if (filters.from && filters.to && filterDateToIso(filters.from) > filterDateToIso(filters.to)) {
+    return { from: 'Từ ngày phải nhỏ hơn hoặc bằng Đến ngày.', to: '' }
+  }
+  return { from: '', to: '' }
+}
 
 function getEmployeeIdFromToken() {
   try {
@@ -103,6 +157,9 @@ async function getAllAssignedDevices() {
 export default function MaintenanceRequestsPage({ role }) {
   const navigate = useNavigate()
   const [filters, setFilters] = useState({ priority: '', from: '', to: '' })
+  const [dateEditing, setDateEditing] = useState({ from: false, to: false })
+  const dateInputRefs = useRef({ from: null, to: null })
+  const datePickerRefs = useRef({ from: null, to: null })
   const [appliedFilters, setAppliedFilters] = useState({ priority: '', from: '', to: '' })
   const [page, setPage] = useState(1)
   const [data, setData] = useState(null)
@@ -128,6 +185,7 @@ export default function MaintenanceRequestsPage({ role }) {
   const employeeId = useMemo(() => getEmployeeIdFromToken(), [])
   const canCreate = role.id === 'equipment-user'
   const canConfirm = role.id === 'admin' || role.id === 'manager'
+  const filterDateBounds = getFilterDateBounds()
   const query = useMemo(() => ({
     ...(canConfirm ? { me: 'false' } : {}),
     ...Object.fromEntries(Object.entries(appliedFilters).filter(([, value]) => value)),
@@ -351,21 +409,110 @@ export default function MaintenanceRequestsPage({ role }) {
 
   function applyFilters(event) {
     event.preventDefault()
+    const dateErrors = getFilterDateRangeErrors(filters)
+    dateInputRefs.current.from?.setCustomValidity(dateErrors.from)
+    dateInputRefs.current.to?.setCustomValidity(dateErrors.to)
+    if (dateErrors.from) {
+      dateInputRefs.current.from?.reportValidity()
+      return
+    }
+    if (dateErrors.to) {
+      dateInputRefs.current.to?.reportValidity()
+      return
+    }
+
     setPage(1)
     setLoading(true)
     setError(null)
     setReferenceError(null)
-    setAppliedFilters({ ...filters })
+    setAppliedFilters({
+      ...filters,
+      from: filters.from ? filterDateToIso(filters.from) : '',
+      to: filters.to ? filterDateToIso(filters.to) : '',
+    })
   }
 
   function clearFilters() {
     const empty = { priority: '', from: '', to: '' }
+    dateInputRefs.current.from?.setCustomValidity('')
+    dateInputRefs.current.to?.setCustomValidity('')
     setFilters(empty)
+    setDateEditing({ from: false, to: false })
     setAppliedFilters(empty)
     setPage(1)
     setLoading(true)
     setError(null)
     setReferenceError(null)
+  }
+
+  function updateFilterDate(field, value) {
+    const digits = value.replace(/\D/g, '').slice(0, 8)
+    const nextFilters = { ...filters, [field]: digits }
+    const dateErrors = getFilterDateRangeErrors(nextFilters)
+    dateInputRefs.current.from?.setCustomValidity(dateErrors.from)
+    dateInputRefs.current.to?.setCustomValidity(dateErrors.to)
+    setFilters(nextFilters)
+  }
+
+  function handleFilterDateInputChange(field, event) {
+    updateFilterDate(field, event.target.value)
+  }
+
+  function handleFilterDatePickerChange(field, event) {
+    updateFilterDate(field, filterDateFromIso(event.target.value))
+    setDateEditing((current) => ({ ...current, [field]: false }))
+  }
+
+  function openFilterDatePicker(field) {
+    const picker = datePickerRefs.current[field]
+    if (typeof picker?.showPicker === 'function') picker.showPicker()
+    else picker?.click()
+  }
+
+  function renderFilterDateField(field, label) {
+    const digits = filters[field]
+    const pickerValue = digits.length === 8 && !getFilterDateError(digits) ? filterDateToIso(digits) : ''
+    return (
+      <label key={field}>{label}
+        <span className="date-input-control">
+          <input
+            autoComplete="off"
+            inputMode="numeric"
+            maxLength={dateEditing[field] ? 8 : 10}
+            name={field}
+            onBlur={() => setDateEditing((current) => ({ ...current, [field]: false }))}
+            onChange={(event) => handleFilterDateInputChange(field, event)}
+            onFocus={() => setDateEditing((current) => ({ ...current, [field]: true }))}
+            placeholder="DDMMYYYY"
+            ref={(element) => {
+              if (element) dateInputRefs.current[field] = element
+              else dateInputRefs.current[field] = null
+            }}
+            type="text"
+            value={dateEditing[field] ? digits : formatFilterDate(digits)}
+          />
+          <button
+            aria-label={`Chọn ${label.toLowerCase()} từ lịch`}
+            className="date-input-control__button"
+            onClick={() => openFilterDatePicker(field)}
+            title="Chọn ngày từ lịch"
+            type="button"
+          ><CalendarDays aria-hidden="true" size={16} /></button>
+          <input
+            aria-hidden="true"
+            max={filterDateBounds.max}
+            onChange={(event) => handleFilterDatePickerChange(field, event)}
+            ref={(element) => {
+              if (element) datePickerRefs.current[field] = element
+              else datePickerRefs.current[field] = null
+            }}
+            tabIndex={-1}
+            type="date"
+            value={pickerValue}
+          />
+        </span>
+      </label>
+    )
   }
 
   const columns = [
@@ -529,14 +676,14 @@ export default function MaintenanceRequestsPage({ role }) {
       <form className="filter-grid requests-filter-grid" onSubmit={applyFilters}>
         <label>Mức độ ưu tiên
           <select onChange={(event) => setFilters((current) => ({ ...current, priority: event.target.value }))} value={filters.priority}>
-            <option value="">Tất cả mức độ</option>
+            <option value="">Tất cả</option>
             <option value="low">Thấp</option>
             <option value="medium">Trung bình</option>
             <option value="high">Cao</option>
           </select>
         </label>
-        <label>Tạo từ ngày<input onChange={(event) => setFilters((current) => ({ ...current, from: event.target.value }))} type="date" value={filters.from} /></label>
-        <label>Đến ngày<input onChange={(event) => setFilters((current) => ({ ...current, to: event.target.value }))} type="date" value={filters.to} /></label>
+        {renderFilterDateField('from', 'Từ ngày')}
+        {renderFilterDateField('to', 'Đến ngày')}
         <div className="filter-grid__actions">
           <button className="button button--primary" type="submit">Lọc yêu cầu</button>
           <button className="button button--secondary" onClick={clearFilters} type="button">Xóa lọc</button>
