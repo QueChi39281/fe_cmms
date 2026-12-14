@@ -159,6 +159,15 @@
 .equipment-image__link { position: absolute; right: 0; bottom: 0; left: 0; max-height: 36%; overflow: auto; transform: translateY(100%); padding: 8px 10px; color: #fff; background: rgb(22 31 45 / 82%); font-size: 10px; overflow-wrap: anywhere; transition: transform .15s ease; }
 .equipment-image:hover .equipment-image__link, .equipment-image:focus-visible .equipment-image__link { transform: translateY(0); }
 .equipment-image:focus-visible { outline: 2px solid #7897ee; outline-offset: 2px; }
+.inventory-detail-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; }
+.inventory-detail-information { min-width: 0; }
+.inventory-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.inventory-detail-images { min-width: 0; margin: 20px 20px 20px 0; padding-left: 20px; border-left: 1px solid #eef1f5; }
+.inventory-detail-images h3 { margin: 0 0 10px; color: #354254; font-size: 13px; }
+.inventory-detail-images .inventory-image-manager__item { display: block; }
+.inventory-detail-images .inventory-image-manager__preview { display: block; width: 100%; }
+.inventory-detail-images .image-thumbnail, .inventory-detail-images .image-thumbnail__button { width: 100%; }
+.inventory-detail-images .image-thumbnail__button { height: auto; aspect-ratio: 1 / 1; }
 .equipment-specifications__table { border: 1px solid #e8ecf1; }
 .equipment-specifications__table tbody th[scope="row"] { min-width: 180px; border-bottom: 1px solid #f0f2f5; color: #536071; background: #f8faff; font-size: 10px; letter-spacing: 0; text-transform: none; }
 .equipment-specifications__table tbody td { color: #394555; font-size: 11px; overflow-wrap: anywhere; }
@@ -173,6 +182,8 @@
   .filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .equipment-filter-groups { grid-template-columns: 1fr; }
   .equipment-filter-actions { grid-column: auto; }
+  .inventory-detail-layout { grid-template-columns: 1fr; }
+  .inventory-detail-images { margin: 0 20px 20px; padding: 16px 0 0; border-top: 1px solid #eef1f5; border-left: 0; }
   .detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 14px; }
   .pagination-bar { align-items: stretch; flex-direction: column; }
   .pagination-bar__actions { width: 100%; }

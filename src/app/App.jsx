@@ -6,6 +6,7 @@ import EquipmentListPage from '../features/equipment/pages/EquipmentListPage.jsx
 import EquipmentDetailPage from '../features/equipment/pages/EquipmentDetailPage.jsx'
 import DeviceOperationsPage from '../features/device-operations/pages/DeviceOperationsPage.jsx'
 import InventoryPage from '../features/inventory/pages/InventoryPage.jsx'
+import InventoryDetailPage from '../features/inventory/pages/InventoryDetailPage.jsx'
 import MaintenanceRequestsPage from '../features/requests/pages/MaintenanceRequestsPage.jsx'
 import AiKnowledgePage from '../features/ai/pages/AiKnowledgePage.jsx'
 import WorkforcePage from '../features/workforce/pages/WorkforcePage.jsx'
@@ -63,6 +64,7 @@ function RoleRoutes() {
       <Route index element={<Navigate to="dashboard" replace />} />
       <Route path="dashboard" element={<DashboardPage role={role} />} />
       <Route path="equipment/:deviceId" element={<EquipmentDetailPage role={role} />} />
+      <Route path="inventory/:itemId" element={<InventoryDetailPage role={role} />} />
       <Route path="work-orders/:taskId" element={<WorkOrderDetailPage role={role} />} />
       <Route path="users/:userId" element={<UserDetailPage role={role} />} />
       {navigationByRole[role.id]

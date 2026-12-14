@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CalendarDays, Camera, Download, Eye, Pencil, Plus, Save, Trash2, Upload, X } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { CalendarDays, Camera, Download, Pencil, Plus, Save, Trash2, Upload, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import ImageThumbnail from '../../../components/common/ImageThumbnail.jsx'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
@@ -103,11 +104,6 @@ export default function InventoryPage({ role }) {
   const [batchItemsReload, setBatchItemsReload] = useState(0)
   const [batchSubmitting, setBatchSubmitting] = useState(false)
   const [editingItem, setEditingItem] = useState(null)
-  const [detailsId, setDetailsId] = useState(null)
-  const [detailsData, setDetailsData] = useState(null)
-  const [detailsLoading, setDetailsLoading] = useState(false)
-  const [detailsError, setDetailsError] = useState(null)
-  const [detailsReloadKey, setDetailsReloadKey] = useState(0)
   const [referenceData, setReferenceData] = useState({ manufacturers: [], suppliers: [] })
   const [referencesLoading, setReferencesLoading] = useState(true)
   const [referencesError, setReferencesError] = useState(null)
@@ -181,22 +177,6 @@ export default function InventoryPage({ role }) {
       .finally(() => active && setReferencesLoading(false))
     return () => { active = false }
   }, [])
-
-  useEffect(() => {
-    if (detailsId === null) return undefined
-    let active = true
-    getInventoryItemById(detailsId)
-      .then((result) => {
-        if (active) setDetailsData(result)
-      })
-      .catch((requestError) => {
-        if (active) setDetailsError(requestError)
-      })
-      .finally(() => {
-        if (active) setDetailsLoading(false)
-      })
-    return () => { active = false }
-  }, [detailsId, detailsReloadKey])
 
   useEffect(() => {
     if (!sourceDetails) return undefined
@@ -492,19 +472,6 @@ export default function InventoryPage({ role }) {
     setSourceDetailsError(null)
   }
 
-  function openItemDetails(itemId) {
-    setDetailsId(itemId)
-    setDetailsData(null)
-    setDetailsError(null)
-    setDetailsLoading(true)
-  }
-
-  function closeItemDetails() {
-    setDetailsId(null)
-    setDetailsData(null)
-    setDetailsError(null)
-  }
-
   function renderSourceLink(source, type) {
     if (!source?.id) return source?.name || '—'
     return (
@@ -527,7 +494,7 @@ export default function InventoryPage({ role }) {
   }
 
   const columns = [
-    { key: 'code', label: 'Mã vật tư', sortable: true, render: (item) => <strong>{item.code}</strong> },
+    { key: 'code', label: 'Mã vật tư', sortable: true, sticky: true, render: (item) => <Link className="device-code-link" to={`${item.id}`}>{item.code}</Link> },
     { key: 'name', label: 'Tên vật tư', sortable: true, render: (item) => item.name || '—' },
     { key: 'manufacturer', label: 'Nhà sản xuất', sortable: true, sortValue: (item) => item.manufacturer?.name, render: (item) => renderSourceLink(item.manufacturer, 'manufacturer') },
     { key: 'supplier', label: 'Nhà cung cấp', sortable: true, sortValue: (item) => item.supplier?.name, render: (item) => renderSourceLink(item.supplier, 'supplier') },
@@ -535,10 +502,6 @@ export default function InventoryPage({ role }) {
     { key: 'stock', label: 'Tồn kho', sortable: true, sortValue: (item) => item.stock, render: (item) => `${item.stock ?? 0} ${item.unit ?? ''}`.trim() },
     { key: 'minimum', label: 'Tồn tối thiểu', sortable: true, render: (item) => item.minimum },
     { key: 'isLow', label: 'Tình trạng', sortable: true, sortValue: (item) => Number(item.isLow), render: (item) => <span className={`status-label ${item.isLow ? 'status-label--amber' : 'status-label--green'}`}>{item.isLow ? 'Sắp hết' : 'Đủ hàng'}</span> },
-    { key: 'description', label: 'Mô tả', sortable: true, render: (item) => item.description || '—' },
-    { key: 'images', label: 'Hình ảnh', sortable: false, render: (item) => item.images?.length
-      ? item.images.map((image, index) => <ImageThumbnail alt={image.fileName || `Ảnh vật tư ${index + 1}`} key={image.id} openOnClick src={image.url} />)
-      : '—' },
   ]
 
   return (
@@ -725,64 +688,6 @@ export default function InventoryPage({ role }) {
           </section>
         </div>
       )}
-      {detailsId !== null && (
-        <div className="reference-modal-backdrop" onClick={(event) => { if (event.target === event.currentTarget) closeItemDetails() }} role="presentation">
-          <section aria-labelledby="inventory-details-title" aria-modal="true" className="reference-modal" onClick={(event) => event.stopPropagation()} role="dialog">
-            <div className="reference-modal__header">
-              <h2 id="inventory-details-title">Chi tiết vật tư</h2>
-              <button aria-label="Đóng cửa sổ" className="reference-modal__close" onClick={closeItemDetails} type="button"><X size={18} /></button>
-            </div>
-            {detailsLoading && <p className="api-table-state">Đang tải thông tin...</p>}
-            {detailsError && (
-              <div className="reference-modal__error" role="status">
-                <span>Không thể tải thông tin chi tiết.</span>
-                <button className="button button--secondary" onClick={() => {
-                  setDetailsLoading(true)
-                  setDetailsError(null)
-                  setDetailsReloadKey((key) => key + 1)
-                }} type="button">Thử lại</button>
-              </div>
-            )}
-            {detailsData && (
-              <>
-                <dl className="reference-detail-list">
-                  {[
-                    ['Mã vật tư', detailsData.code],
-                    ['Tên vật tư', detailsData.name],
-                    ['Nhà sản xuất', [detailsData.manufacturer?.code, detailsData.manufacturer?.name].filter(Boolean).join(' — ')],
-                    ['Nhà cung cấp', [detailsData.supplier?.code, detailsData.supplier?.name].filter(Boolean).join(' — ')],
-                    ['Đơn vị tính', detailsData.unit],
-                    ['Tồn kho', detailsData.stock],
-                    ['Tồn tối thiểu', detailsData.minimum],
-                    ['Mô tả', detailsData.description],
-                  ].map(([label, value]) => (
-                    <div key={label}>
-                      <dt>{label}</dt>
-                      <dd>{value === null || value === undefined || value === '' ? '—' : value}</dd>
-                    </div>
-                  ))}
-                </dl>
-                {detailsData.images?.length > 0 && (
-                  <div className="inventory-image-manager">
-                    <h3>Ảnh vật tư</h3>
-                    {detailsData.images.map((image, index) => (
-                      <div className="inventory-image-manager__item" key={image.id}>
-                        <span className="inventory-image-manager__preview">
-                          <ImageThumbnail alt={image.fileName || `Ảnh vật tư ${index + 1}`} openOnClick src={image.url} />
-                          <span>{image.fileName || `Ảnh ${index + 1}`}</span>
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </>
-            )}
-            <div className="reference-modal__footer">
-              <button className="button button--secondary" onClick={closeItemDetails} type="button">Đóng</button>
-            </div>
-          </section>
-        </div>
-      )}
       {sourceDetails && (
         <div className="reference-modal-backdrop" onClick={(event) => { if (event.target === event.currentTarget) closeSourceDetails() }} role="presentation">
           <section aria-labelledby="inventory-source-title" aria-modal="true" className="reference-modal" onClick={(event) => event.stopPropagation()} role="dialog">
@@ -835,13 +740,6 @@ export default function InventoryPage({ role }) {
         actions={canManage ? (item) => (
           <div className="row-actions">
             <button
-              aria-label={`Chi tiết vật tư ${item.code}`}
-              className="button button--secondary"
-              onClick={() => openItemDetails(item.id)}
-              title="Chi tiết"
-              type="button"
-            ><Eye aria-hidden="true" size={14} /></button>
-            <button
               aria-label={`Chỉnh sửa vật tư ${item.code}`}
               className="button button--secondary"
               onClick={() => { setShowForm(false); setShowBatchForm(false); setEditingItem(item) }}
@@ -849,15 +747,7 @@ export default function InventoryPage({ role }) {
               type="button"
             ><Pencil aria-hidden="true" size={14} /></button>
           </div>
-        ) : (item) => (
-          <button
-            aria-label={`Chi tiết vật tư ${item.code}`}
-            className="button button--secondary"
-            onClick={() => openItemDetails(item.id)}
-            title="Chi tiết"
-            type="button"
-          ><Eye aria-hidden="true" size={14} /></button>
-        )}
+        ) : undefined}
         columns={columns}
         error={error}
         loading={loading}
