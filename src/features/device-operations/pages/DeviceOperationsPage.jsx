@@ -160,7 +160,14 @@ const resourceDefinitions = {
     canCreate: () => true,
     canEdit: () => true,
     canDelete: () => true,
-    confirm: (id) => handoverRequestsApi.confirm(id),
+    confirm: async (id, _status, record) => {
+      const handover = await handoverRequestsApi.detail(id)
+      const updatedAt = new Date(handover?.updatedAt ?? record?.updatedAt)
+      if (Number.isNaN(updatedAt.getTime())) {
+        throw new Error('Biên bản chưa có thời gian cập nhật hợp lệ. Vui lòng tải lại danh sách rồi thử lại.')
+      }
+      return handoverRequestsApi.confirm(id, { updatedAt: updatedAt.toISOString() })
+    },
     fields: (options) => [
       { name: 'deviceId', label: 'Thiết bị', type: 'select', required: true, valueAsNumber: true, options: options.devices },
       { name: 'deliverId', label: 'Mã nhân viên giao', type: 'select', required: true, valueAsNumber: true, options: options.employees },

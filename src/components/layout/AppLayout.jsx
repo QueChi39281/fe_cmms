@@ -375,7 +375,8 @@ export default function AppLayout({ role }) {
   }, [])
 
   useEffect(() => {
-    if (role.id !== 'admin' && role.id !== 'manager') return undefined
+    const isRequestsPage = location.pathname.split('/')[2] === 'requests'
+    if ((role.id !== 'admin' && role.id !== 'manager') || !isRequestsPage) return undefined
     let active = true
     let errorReported = false
     const loadPendingRequestCount = () => {
@@ -404,7 +405,7 @@ export default function AppLayout({ role }) {
       window.clearInterval(intervalId)
       window.removeEventListener('cmms:requests-updated', loadPendingRequestCount)
     }
-  }, [role.id])
+  }, [role.id, location.pathname])
 
   function handleSignOut() {
     signOut()

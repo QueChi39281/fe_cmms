@@ -33,7 +33,7 @@ export const retrievalRequestsApi = {
 
 export const handoverRequestsApi = {
   ...resource('/devices/handover'),
-  confirm: (id) => jsonRequest(`/devices/handover/${encodeURIComponent(id)}/confirm`, 'PATCH'),
+  confirm: (id, payload) => jsonRequest(`/devices/handover/${encodeURIComponent(id)}/confirm`, 'PATCH', payload),
 }
 
 export const deviceDisposalsApi = {
