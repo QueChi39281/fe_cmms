@@ -461,10 +461,9 @@ export default function WorkOrdersPage({ role }) {
     if (!detailTask || (role.id === 'technician' && !assignedTaskIds.has(Number(detailTask.id)))) return undefined
 
     let active = true
-    fetchAllPages(getWorkOrderProposals, canCreate ? { me: false } : {}, 'đề xuất chỉnh sửa')
-      .then((proposals) => active && setWorkOrderProposals(
-        proposals.filter((proposal) => Number(proposal.taskId) === Number(detailTask.id)),
-      ))
+    const proposalQuery = { taskId: String(detailTask.id), ...(canCreate ? { me: 'false' } : {}) }
+    fetchAllPages(getWorkOrderProposals, proposalQuery, 'đề xuất chỉnh sửa')
+      .then((proposals) => active && setWorkOrderProposals(proposals))
       .catch((error) => active && setWorkOrderProposalsError(error))
       .finally(() => active && setWorkOrderProposalsLoading(false))
     return () => { active = false }
@@ -473,9 +472,11 @@ export default function WorkOrdersPage({ role }) {
   useEffect(() => {
     if (!canCreate || !detailTask) return undefined
     let active = true
-    fetchAllPages(getWorkOrderAssignees, {}, 'phân công')
-      .then(async (allAssignees) => {
-        const assignments = allAssignees.filter((assignee) => Number(assignee.taskId) === Number(detailTask.id))
+    fetchAllPages(getWorkOrderAssignees, {
+      taskId: String(detailTask.id),
+      me: 'false',
+    }, 'phân công')
+      .then(async (assignments) => {
         const details = await Promise.allSettled(assignments.map((assignee) => getWorkOrderAssigneeById(assignee.id)))
         return Promise.all(assignments.map(async (assignee, index) => {
           if (details[index].status !== 'fulfilled') {

@@ -265,7 +265,7 @@ export default function WorkOrderDetailPage({ role }) {
   useEffect(() => {
     if (!validTaskId || role.id !== 'technician') return undefined
     let active = true
-    fetchAllPages(getWorkOrderAssignees, 'phân công Task')
+    fetchAllPages(getWorkOrderAssignees, 'phân công Task', { taskId: String(taskId) })
       .then((assignees) => {
         if (active) setAssignmentResult({
           id: taskId,
