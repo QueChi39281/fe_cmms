@@ -188,7 +188,7 @@ export function TaskRetrieveHandoverPanel({ task, employeeId }) {
   )
 }
 
-export function TaskInventoryUsagePanel({ task, enabled }) {
+export function TaskInventoryUsagePanel({ task, enabled, readOnly = false }) {
   const [usageLists, setUsageLists] = useState([])
   const [usageLoading, setUsageLoading] = useState(true)
   const [usageError, setUsageError] = useState(false)
@@ -366,20 +366,21 @@ export function TaskInventoryUsagePanel({ task, enabled }) {
   }
 
   return (
-    <section aria-label="Linh kiện đã sử dụng" className="work-order-action">
+    <section aria-label="Linh kiện đã sử dụng" className="work-order-action work-order-action--inventory">
       <header className="work-order-action__heading">
         <div>
           <h3>Linh kiện đã sử dụng</h3>
-          <p>Ghi nhận linh kiện được cấp cho Task và cập nhật số lượng đã dùng.</p>
         </div>
-        <button
-          className="button button--secondary"
-          disabled={!enabled || submitting}
-          onClick={toggleUsageForm}
-          type="button"
-        >{formOpen ? 'Đóng biểu mẫu' : 'Nhập linh kiện đã dùng'}</button>
+        {!readOnly && (
+          <button
+            className="button button--secondary"
+            disabled={!enabled || submitting}
+            onClick={toggleUsageForm}
+            type="button"
+          >{formOpen ? 'Đóng biểu mẫu' : 'Nhập linh kiện đã dùng'}</button>
+        )}
       </header>
-      {!enabled && <p className="work-order-action__notice">Chỉ có thể nhập hoặc chỉnh sửa linh kiện khi Task đang thực hiện.</p>}
+      {!enabled && !readOnly && <p className="work-order-action__notice">Chỉ có thể nhập hoặc chỉnh sửa linh kiện khi Task đang thực hiện.</p>}
       {usageLoading && <p className="work-order-action__notice">Đang tải danh sách linh kiện...</p>}
       {usageError && (
         <div className="api-feedback api-feedback--error" role="alert">
@@ -387,7 +388,9 @@ export function TaskInventoryUsagePanel({ task, enabled }) {
           <button className="button button--secondary" onClick={retryUsageLists} type="button">Thử lại</button>
         </div>
       )}
-      {!usageLoading && !usageError && usageLists.length === 0 && <p className="work-order-action__notice">Task chưa có linh kiện được ghi nhận.</p>}
+      {!usageLoading && !usageError && usageLists.length === 0 && (
+        <p className="work-order-action__notice work-order-action__empty">Task chưa có linh kiện được ghi nhận.</p>
+      )}
       {formOpen && (
         <form className="work-order-action__form" onSubmit={handleCreateUsage}>
           <h4>Thêm linh kiện đã dùng</h4>

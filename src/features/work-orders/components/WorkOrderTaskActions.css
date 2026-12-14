@@ -1,4 +1,5 @@
 .work-order-action { display: grid; gap: 12px; min-width: 0; padding: 14px; border: 1px solid #e3e8ef; border-radius: 10px; background: #fff; }
+.work-order-action--inventory { padding: 0; border: 0; border-radius: 0; background: transparent; }
 .work-order-action__heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .work-order-action__heading h3, .work-order-action__form h4 { margin: 0; color: #394555; font-size: 15px; }
 .work-order-action__heading p { margin: 4px 0 0; color: #758092; font-size: 11px; line-height: 1.5; }
@@ -11,6 +12,7 @@
 .work-order-action__draft-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(120px, .55fr) auto; align-items: end; gap: 10px; }
 .work-order-action__draft-row > label { display: grid; gap: 6px; min-width: 0; }
 .work-order-action__notice { margin: 0; color: #758092; font-size: 11px; line-height: 1.5; }
+.work-order-action--inventory > .work-order-action__empty { padding: 14px; border: 1px dashed #dfe5ed; border-radius: 8px; background: #fbfcfe; }
 .work-order-action__lists { display: grid; gap: 10px; }
 .work-order-action__list { display: grid; gap: 10px; padding: 12px; border: 1px solid #e8ecf1; border-radius: 8px; }
 .work-order-action__list > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #394555; font-size: 12px; }

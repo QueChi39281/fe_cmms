@@ -765,7 +765,7 @@ export default function WorkOrdersPage({ role }) {
     setPendingTaskId(Number(task.id))
     try {
       if (transition.action === 'pass' || transition.action === 'fail') {
-        const acceptancePages = await Promise.all(['pending', 'approved', 'rejected'].map((status) => (
+        const acceptancePages = await Promise.all(['pending', 'pass', 'fail'].map((status) => (
           fetchAllPages(
             getWorkOrderAcceptances,
             { taskId: String(task.id), status, me: 'false' },
@@ -773,12 +773,11 @@ export default function WorkOrdersPage({ role }) {
           )
         )))
         const acceptances = acceptancePages.flat()
-        const latestAcceptance = [...acceptances].sort(
-          (left, right) => new Date(right.createdAt ?? 0) - new Date(left.createdAt ?? 0),
-        )[0]
-        const hasApprovedAcceptance = latestAcceptance?.status === 'approved'
-          && Number(latestAcceptance.approver_id) > 0
-        if (!hasApprovedAcceptance) {
+        const hasConfirmedAcceptance = acceptances.some((acceptance) => (
+          ['pass', 'fail'].includes(acceptance.status)
+          && Number(acceptance.approver_id) > 0
+        ))
+        if (!hasConfirmedAcceptance) {
           setAcceptanceGate({
             task,
             message: acceptances.length
@@ -1117,6 +1116,11 @@ export default function WorkOrdersPage({ role }) {
                   <TaskInventoryUsagePanel enabled={detailTask.stage === 'in_progress'} key={detailTask.id} task={detailTask} />
                 </div>
               )}
+            {detailTask && canCreate && editingTask?.id !== detailTask.id && (
+              <div className="task-detail-tools">
+                <TaskInventoryUsagePanel enabled={false} key={`inventory-${detailTask.id}`} readOnly task={detailTask} />
+              </div>
+            )}
             {detailTask && canCreate && (
               <section aria-label="Phân công Task" className="task-proposals">
                 <div className="task-proposals__header">

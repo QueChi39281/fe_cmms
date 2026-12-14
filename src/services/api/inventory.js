@@ -14,12 +14,12 @@ export const createInventoryBatch = (payload) => apiRequest('/batches', {
   method: 'POST',
   body: JSON.stringify(payload),
 })
-export const getInventoryUsageLists = (params = '') => apiRequest(`/usage${params}`)
-export const createInventoryUsageList = (payload) => apiRequest('/usage', {
+export const getInventoryUsageLists = (params = '') => apiRequest(`/inventory/usage${params}`)
+export const createInventoryUsageList = (payload) => apiRequest('/inventory/usage', {
   method: 'POST',
   body: JSON.stringify(payload),
 })
-export const updateInventoryUsageList = (id, payload) => apiRequest(`/usage/${encodeURIComponent(id)}`, {
+export const updateInventoryUsageList = (id, payload) => apiRequest(`/inventory/usage/${encodeURIComponent(id)}`, {
   method: 'PATCH',
   body: JSON.stringify(payload),
 })

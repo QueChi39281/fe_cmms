@@ -62,6 +62,12 @@ const proposalStatuses = {
   rejected: 'Từ chối',
 }
 
+const acceptanceStatuses = {
+  pending: 'Chờ xác nhận',
+  pass: 'Đã xác nhận',
+  fail: 'Không đạt',
+}
+
 function positiveIdOrNull(value) {
   const id = Number(value)
   return Number.isSafeInteger(id) && id > 0 ? id : null
@@ -195,7 +201,8 @@ export default function WorkOrderDetailPage({ role }) {
   const [reportSubmittingId, setReportSubmittingId] = useState(null)
   const [recordConfirmationSubmitting, setRecordConfirmationSubmitting] = useState(false)
   const [confirmingRecordId, setConfirmingRecordId] = useState(null)
-  const [recordType, setRecordType] = useState('acceptance')
+  const [recordType, setRecordType] = useState('all')
+  const [recordFilterId, setRecordFilterId] = useState('')
   const [recordOptionsResult, setRecordOptionsResult] = useState({
     taskId: null,
     acceptances: [],
@@ -230,8 +237,16 @@ export default function WorkOrderDetailPage({ role }) {
   const detailCreatorId = task?.creatorId
   const detailDeviceId = task?.deviceId
   const detailTicketId = task?.ticketId
-  const pendingAcceptances = (recordOptions?.acceptances ?? []).filter((record) => record.status === 'pending')
-  const pendingDisposeProposals = (recordOptions?.disposeProposals ?? []).filter((record) => record.status === 'pending')
+  const maintenanceRecords = [
+    ...(recordOptions?.acceptances ?? []).map((record) => ({ ...record, recordType: 'acceptance' })),
+    ...(recordOptions?.disposeProposals ?? []).map((record) => ({ ...record, recordType: 'disposeProposal' })),
+  ].sort((left, right) => new Date(right.createdAt ?? 0) - new Date(left.createdAt ?? 0))
+  const typeFilteredRecords = recordType === 'all'
+    ? maintenanceRecords
+    : maintenanceRecords.filter((record) => record.recordType === recordType)
+  const filteredMaintenanceRecords = recordFilterId
+    ? typeFilteredRecords.filter((record) => `${record.recordType}:${record.id}` === recordFilterId)
+    : typeFilteredRecords
 
   useEffect(() => {
     if (!validTaskId) return undefined
@@ -289,9 +304,9 @@ export default function WorkOrderDetailPage({ role }) {
     if (!validTaskId || (role.id === 'technician' && !isAssigned)) return undefined
     let active = true
     const query = { taskId: String(taskId), me: 'false' }
-    const acceptanceStatuses = ['pending', 'approved', 'rejected']
+    const acceptanceStatusValues = ['pending', 'pass', 'fail']
     Promise.all([
-      Promise.all(acceptanceStatuses.map((status) => fetchAllPages(
+      Promise.all(acceptanceStatusValues.map((status) => fetchAllPages(
         getWorkOrderAcceptances,
         'biên bản nghiệm thu',
         { ...query, status },
@@ -352,7 +367,7 @@ export default function WorkOrderDetailPage({ role }) {
     }
   }
 
-  async function confirmMaintenanceRecord(recordType, record, form) {
+  async function confirmMaintenanceRecord(recordType, record) {
     if (!record?.updatedAt) {
       notifyToast('error', 'Không thể xác nhận hồ sơ vì thiếu thời điểm cập nhật. Hãy tải lại trang và thử lại.')
       return
@@ -362,12 +377,10 @@ export default function WorkOrderDetailPage({ role }) {
     setConfirmingRecordId(Number(record.id))
     try {
       const result = recordType === 'acceptance'
-        ? await confirmWorkOrderAcceptance(record.id, { updatedAt: record.updatedAt, status: 'approved' })
+        ? await confirmWorkOrderAcceptance(record.id, { updatedAt: record.updatedAt, status: 'pass' })
         : await confirmWorkOrderDisposeProposal(record.id, { updatedAt: record.updatedAt, status: 'approved' })
       if (!result?.id) throw new Error('Không nhận được thông tin hồ sơ đã xác nhận.')
-      notifyToast('success', 'Đã gửi xác nhận hồ sơ.')
-      form?.reset()
-      setRecordType('acceptance')
+      notifyToast('success', recordType === 'acceptance' ? 'Đã xác nhận biên bản nghiệm thu.' : 'Đã duyệt đề xuất thanh lý.')
       setReloadKey((key) => key + 1)
     } catch (error) {
       notifyRequestError(error)
@@ -375,29 +388,6 @@ export default function WorkOrderDetailPage({ role }) {
       setRecordConfirmationSubmitting(false)
       setConfirmingRecordId(null)
     }
-  }
-
-  async function handleConfirmMaintenanceRecord(event) {
-    event.preventDefault()
-    const form = event.currentTarget
-    const formData = new FormData(form)
-    const recordId = positiveIdOrNull(formData.get('recordId'))
-    const selectedRecordType = String(formData.get('recordType') ?? '')
-    const canConfirmType = selectedRecordType === 'acceptance'
-      ? ['admin', 'manager'].includes(role.id)
-      : selectedRecordType === 'disposeProposal' && ['admin', 'manager'].includes(role.id)
-    if (!recordId || !canConfirmType) {
-      notifyToast('error', 'Hãy chọn hồ sơ hợp lệ để xác nhận.')
-      return
-    }
-    const record = (selectedRecordType === 'acceptance'
-      ? pendingAcceptances
-      : pendingDisposeProposals).find((item) => Number(item.id) === recordId)
-    if (!record) {
-      notifyToast('error', 'Hồ sơ không còn chờ xác nhận. Hãy tải lại trang và thử lại.')
-      return
-    }
-    await confirmMaintenanceRecord(selectedRecordType, record, form)
   }
 
   async function handleConfirmOwnAcceptance(record) {
@@ -740,7 +730,6 @@ export default function WorkOrderDetailPage({ role }) {
       <div className="page-heading">
         <div>
           <h1>{task.title || 'Chi tiết công việc'}</h1>
-          <p className="page-description">Chi tiết công việc và các thao tác dành cho vai trò của bạn.</p>
         </div>
         <Link className="button button--secondary" to={`/${role.id}/work-orders`}><ArrowLeft size={14} /> Về danh sách Task</Link>
       </div>
@@ -760,7 +749,6 @@ export default function WorkOrderDetailPage({ role }) {
             <header className="work-order-detail__section-heading">
               <div>
                 <h2>Thao tác kỹ thuật viên</h2>
-                <p>Theo dõi tiến độ, gửi đề xuất và cập nhật báo cáo cho Task này.</p>
               </div>
             </header>
             {(canStart || canEnd || availableActions.length > 0) && (
@@ -807,7 +795,7 @@ export default function WorkOrderDetailPage({ role }) {
                     <header>
                       <strong>Biên bản #{record.id}</strong>
                       <span className={`work-order-detail__report-status work-order-detail__report-status--${record.status}`}>
-                        {proposalStatuses[record.status] ?? record.status}
+                        {acceptanceStatuses[record.status] ?? record.status}
                       </span>
                     </header>
                     <p>{record.content || 'Không có nội dung mô tả.'}</p>
@@ -856,10 +844,15 @@ export default function WorkOrderDetailPage({ role }) {
             <TaskInventoryUsagePanel enabled={task.stage === 'in_progress'} key={task.id} task={task} />
           </div>
         )}
+        {['admin', 'manager'].includes(role.id) && (
+          <div className="work-order-detail__task-tools">
+            <TaskInventoryUsagePanel enabled={false} key={`inventory-${task.id}`} readOnly task={task} />
+          </div>
+        )}
         {role.id !== 'technician' && (
           <section aria-label="Báo cáo hư hỏng" className="work-order-detail__damage-reports">
             <header className="work-order-detail__report-heading">
-              <div><h3>Báo cáo hư hỏng</h3><p>Báo cáo liên quan đến Task này.</p></div>
+              <div><h3>Báo cáo hư hỏng</h3></div>
               <span className="work-order-detail__report-count">{damageReportsLoading ? '…' : damageReports.length}</span>
             </header>
             {damageReportsLoading && <p className="work-order-detail__notice">Đang tải báo cáo...</p>}
@@ -899,10 +892,10 @@ export default function WorkOrderDetailPage({ role }) {
         {['admin', 'manager', 'equipment-user'].includes(role.id) && (
           <section aria-label="Xác nhận hồ sơ bảo trì" className="work-order-detail__maintenance-records" id="maintenance-acceptance">
             <header className="work-order-detail__report-heading">
-              <div>
-                <h3>Xác nhận hồ sơ bảo trì</h3>
-                <p>Biên bản nghiệm thu cần được phê duyệt trước khi đánh giá Task đạt hoặc không đạt.</p>
-              </div>
+              <h3>Xác nhận hồ sơ bảo trì</h3>
+              {recordOptions && !recordOptions.error && (
+                <span className="work-order-detail__report-count">{maintenanceRecords.length}</span>
+              )}
             </header>
             {recordOptions?.error && (
               <div className="api-feedback api-feedback--error" role="status">
@@ -910,72 +903,97 @@ export default function WorkOrderDetailPage({ role }) {
                 <button className="button button--secondary" onClick={retryLoad} type="button">Thử lại</button>
               </div>
             )}
-            {recordOptions && !recordOptions.error && recordOptions.acceptances.length > 0 && (
-              <div className="work-order-detail__record-list">
-                <h4>Biên bản nghiệm thu</h4>
-                {recordOptions.acceptances.map((record) => (
-                  <article className="work-order-detail__record" key={record.id}>
-                    <header>
-                      <strong>Biên bản #{record.id}</strong>
-                      <span className={`work-order-detail__report-status work-order-detail__report-status--${record.status}`}>
-                        {proposalStatuses[record.status] ?? record.status}
-                      </span>
-                    </header>
-                    <p>{record.content || 'Không có nội dung mô tả.'}</p>
-                    <small>
-                      Tạo lúc: {formatDate(record.createdAt)}
-                      {record.approver_id ? ` · Người xác nhận: nhân viên #${record.approver_id}` : ''}
-                    </small>
-                    {role.id === 'equipment-user' && record.status === 'pending' && (
-                      <footer>
-                        <button
-                          className="button button--primary"
-                          disabled={recordConfirmationSubmitting}
-                          onClick={() => handleConfirmOwnAcceptance(record)}
-                          type="button"
-                        >{confirmingRecordId === Number(record.id) ? 'Đang xác nhận...' : 'Xác nhận'}</button>
-                      </footer>
-                    )}
-                  </article>
-                ))}
-              </div>
-            )}
-            {role.id === 'equipment-user' && recordOptions && !recordOptions.error && recordOptions.acceptances.length === 0 && (
-              <p className="work-order-detail__notice">Bạn chưa tạo biên bản nghiệm thu cho Task này.</p>
-            )}
-            {['admin', 'manager'].includes(role.id) && (
-            <form className="work-order-detail__confirmation-form" onSubmit={handleConfirmMaintenanceRecord}>
-              <label><FieldTitle required>Loại hồ sơ</FieldTitle><select aria-label="Loại hồ sơ" name="recordType" onChange={(event) => setRecordType(event.target.value)} value={recordType}>
-                {['admin', 'manager'].includes(role.id) && <option value="disposeProposal">Đề xuất thanh lý</option>}
-                <option value="acceptance">Biên bản nghiệm thu</option>
-              </select></label>
-              <label><FieldTitle required>Hồ sơ</FieldTitle>
-                <select
-                  aria-label="Hồ sơ cần xác nhận"
-                  disabled={!recordOptions || Boolean(recordOptions.error) || recordConfirmationSubmitting}
-                  name="recordId"
-                  required
-                >
-                  <option value="">
-                    {!recordOptions ? 'Đang tải hồ sơ...' : recordOptions.error ? 'Không tải được hồ sơ' : 'Chọn hồ sơ'}
-                  </option>
-                  {(recordType === 'acceptance' ? pendingAcceptances : pendingDisposeProposals).map((record) => (
-                    <option key={record.id} value={record.id}>
-                      {[record.content, formatDate(record.createdAt)].filter(Boolean).join(' — ')
-                        || (recordType === 'acceptance' ? 'Biên bản nghiệm thu' : 'Đề xuất thanh lý')}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {!recordOptions?.error && recordOptions && !(recordType === 'acceptance' ? pendingAcceptances : pendingDisposeProposals).length && (
-                <p className="work-order-detail__notice">Không có hồ sơ đang chờ xác nhận.</p>
-              )}
-              <div className="api-form__actions">
-                <button className="button button--primary" disabled={recordConfirmationSubmitting || !recordOptions || Boolean(recordOptions.error) || !(recordType === 'acceptance' ? pendingAcceptances : pendingDisposeProposals).length} type="submit">
-                  {recordConfirmationSubmitting ? 'Đang phê duyệt...' : 'Phê duyệt hồ sơ'}
-                </button>
-              </div>
-            </form>
+            {!recordOptions && <p className="work-order-detail__notice">Đang tải hồ sơ bảo trì...</p>}
+            {recordOptions && !recordOptions.error && (
+              <>
+                <div className="filter-grid work-order-detail__record-filters">
+                  <label>Loại hồ sơ
+                    <select onChange={(event) => {
+                      setRecordType(event.target.value)
+                      setRecordFilterId('')
+                    }} value={recordType}>
+                      <option value="all">Tất cả hồ sơ</option>
+                      <option value="acceptance">Biên bản nghiệm thu</option>
+                      {['admin', 'manager'].includes(role.id) && <option value="disposeProposal">Đề xuất thanh lý</option>}
+                    </select>
+                  </label>
+                  <label>Hồ sơ
+                    <select
+                      aria-label="Lọc theo hồ sơ"
+                      disabled={!typeFilteredRecords.length}
+                      onChange={(event) => setRecordFilterId(event.target.value)}
+                      value={recordFilterId}
+                    >
+                      <option value="">Tất cả hồ sơ</option>
+                      {typeFilteredRecords.map((record) => (
+                        <option key={`${record.recordType}-${record.id}`} value={`${record.recordType}:${record.id}`}>
+                          {record.recordType === 'acceptance' ? 'Biên bản nghiệm thu' : 'Đề xuất thanh lý'} #{record.id}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                {filteredMaintenanceRecords.length > 0 ? (
+                  <div className="work-order-detail__records-scroll">
+                    <table className="work-order-detail__records-table">
+                      <thead>
+                        <tr>
+                          <th>STT</th>
+                          <th>Loại hồ sơ</th>
+                          <th>Nội dung</th>
+                          <th>Trạng thái</th>
+                          <th>Ngày tạo</th>
+                          <th>Thao tác</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredMaintenanceRecords.map((record, index) => {
+                          const isAcceptance = record.recordType === 'acceptance'
+                          const isConfirming = recordConfirmationSubmitting
+                            && confirmingRecordId === Number(record.id)
+                          const canConfirm = record.status === 'pending'
+                            && (['admin', 'manager'].includes(role.id) || (role.id === 'equipment-user' && isAcceptance))
+                          return (
+                            <tr key={`${record.recordType}-${record.id}`}>
+                              <td>{index + 1}</td>
+                              <td>{isAcceptance ? 'Biên bản nghiệm thu' : 'Đề xuất thanh lý'}</td>
+                              <td>{record.content || '—'}</td>
+                              <td>
+                                <span className={`work-order-detail__report-status work-order-detail__report-status--${record.status}`}>
+                                  {isAcceptance
+                                    ? acceptanceStatuses[record.status] ?? record.status
+                                    : proposalStatuses[record.status] ?? record.status}
+                                </span>
+                              </td>
+                              <td>{formatDate(record.createdAt)}</td>
+                              <td>
+                                {canConfirm ? (
+                                  <button
+                                    aria-label={`${isAcceptance ? 'Xác nhận' : 'Phê duyệt'} hồ sơ #${record.id}`}
+                                    className="work-order-detail__approve-button"
+                                    disabled={recordConfirmationSubmitting}
+                                    onClick={() => isAcceptance && role.id === 'equipment-user'
+                                      ? handleConfirmOwnAcceptance(record)
+                                      : confirmMaintenanceRecord(record.recordType, record)}
+                                    title={isConfirming
+                                      ? 'Đang xử lý xác nhận'
+                                      : isAcceptance ? 'Xác nhận biên bản nghiệm thu' : 'Phê duyệt đề xuất thanh lý'}
+                                    type="button"
+                                  ><CheckCircle2 aria-hidden="true" size={17} /></button>
+                                ) : <span aria-label="Không có thao tác">—</span>}
+                              </td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className="work-order-detail__notice">
+                    {maintenanceRecords.length ? 'Không có hồ sơ phù hợp với bộ lọc.' : 'Chưa có hồ sơ bảo trì cho Task này.'}
+                  </p>
+                )}
+              </>
             )}
           </section>
         )}
@@ -1034,7 +1052,6 @@ export default function WorkOrderDetailPage({ role }) {
                   <header className="work-order-detail__report-heading">
                     <div>
                       <h3>Báo cáo hư hỏng</h3>
-                      <p>Các báo cáo đã gửi cho Task này, sắp xếp mới nhất trước.</p>
                     </div>
                     <span
                       aria-label={damageReportsError ? 'Lỗi tải báo cáo' : `${damageReports.length} báo cáo`}
@@ -1086,7 +1103,7 @@ export default function WorkOrderDetailPage({ role }) {
               </div>
               <section aria-label="Chatbot AI hỗ trợ sửa chữa" className="work-order-detail__ai">
                 <header className="work-order-detail__ai-header">
-                  <div><h3><Bot size={16} /> AI hỗ trợ sửa chữa</h3><p>AI tham khảo thiết bị và yêu cầu sửa chữa liên kết với Task nếu có.</p></div>
+                  <div><h3><Bot size={16} /> AI hỗ trợ sửa chữa</h3></div>
                   {(aiChat.messages.length > 0 || aiChat.error) && (
                     <button className="button button--secondary" disabled={aiSubmitting || aiHistoryLoading} onClick={startNewAiConversation} type="button">Chat mới</button>
                   )}
