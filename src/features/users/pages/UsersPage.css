@@ -1,0 +1,13 @@
+.users-table { --users-stt-width: 42px; --users-fullname-width: 180px; }
+.users-table .api-table-scroll { max-height: calc(100vh - 250px); overflow: auto; }
+.users-table .api-table { min-width: 1050px; }
+.users-table .api-table th { position: sticky; top: 0; z-index: 3; }
+.users-table .api-table th.api-table__sticky-column { z-index: 4; }
+.users-table .api-table th:nth-child(1),
+.users-table .api-table td:nth-child(1) { width: var(--users-stt-width); min-width: var(--users-stt-width); max-width: var(--users-stt-width); }
+.users-table .api-table th:nth-child(2),
+.users-table .api-table td:nth-child(2) { width: var(--users-fullname-width); min-width: var(--users-fullname-width); max-width: var(--users-fullname-width); }
+.users-table .api-table th:nth-child(3),
+.users-table .api-table td:nth-child(3) { width: 140px; min-width: 140px; max-width: 140px; }
+.users-table .api-table td:nth-child(2),
+.users-table .api-table td:nth-child(3) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

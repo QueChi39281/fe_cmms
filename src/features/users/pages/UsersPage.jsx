@@ -8,6 +8,7 @@ import { useAuth } from '../../../hooks/useAuth.js'
 import { createUser, getUsers, toggleUserActive, updateUserRole } from '../../../services/api/users.js'
 import { notifyRequestError, notifyToast } from '../../../services/feedback/toast.js'
 import { formatDate } from '../../../utils/formatters.js'
+import './UsersPage.css'
 
 const roleLabels = {
   ADMIN: 'Quản trị viên',
@@ -304,12 +305,31 @@ export default function UsersPage({ role }) {
       key: 'stt',
       label: 'STT',
       compact: true,
+      sticky: true,
       render: (_, rowIndex) => (page - 1) * (data?.limit ?? 20) + rowIndex + 1,
     },
-    { key: 'fullname', label: 'Họ và tên', sortable: true, render: (account) => account.fullname === 'No name' ? 'Chưa cập nhật' : account.fullname },
-    { key: 'username', label: 'Tên đăng nhập', sortable: true, render: (account) => <Link className="device-code-link" to={`/${role.id}/users/${account.id}`}>{account.username}</Link> },
+    { key: 'fullname', label: 'Họ và tên', sticky: true, stickyOffset: 'var(--users-stt-width)', sortable: true, render: (account) => account.fullname === 'No name' ? 'Chưa cập nhật' : account.fullname },
+    { key: 'username', label: 'Mã nhân viên', sticky: true, stickyOffset: 'calc(var(--users-stt-width) + var(--users-fullname-width))', sortable: true, render: (account) => <Link className="device-code-link" to={`/${role.id}/users/${account.id}`}>{account.username}</Link> },
     { key: 'email', label: 'Email', sortable: true },
-    { key: 'role', label: 'Vai trò', sortable: true, sortValue: (account) => roleLabels[account.role?.code] ?? account.role?.name, render: (account) => roleLabels[account.role?.code] ?? account.role?.name ?? '—' },
+    {
+      key: 'role',
+      label: 'Vai trò',
+      sortable: true,
+      sortValue: (account) => roleLabels[account.role?.code] ?? account.role?.name,
+      render: (account) => role.id === 'admin'
+        ? (
+          <select
+            aria-label={`Vai trò của ${account.fullname}`}
+            className="inline-select"
+            disabled={Number(account.id) === Number(currentUser?.id)}
+            onChange={(event) => handleRoleChange(account, event.target.value)}
+            value={account.role?.code}
+          >
+            {Object.entries(roleLabels).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+          </select>
+        )
+        : roleLabels[account.role?.code] ?? account.role?.name ?? '—',
+    },
     { key: 'dob', label: 'Ngày sinh', sortable: true, sortValue: (account) => new Date(account.dob).getTime(), render: (account) => formatDate(account.dob) },
     { key: 'phone', label: 'Số điện thoại', sortable: true, render: (account) => account.phone === 'Missing' ? 'Chưa cập nhật' : account.phone },
     {
@@ -408,26 +428,15 @@ export default function UsersPage({ role }) {
           <button className="button button--secondary" onClick={clearFilters} type="button">Xóa lọc</button>
         </div>
       </form>
-      <ApiTable
-        actions={role.id === 'admin' ? (account) => (
-          <div className="row-actions">
-            <select
-              aria-label={`Vai trò của ${account.fullname}`}
-              className="inline-select"
-              disabled={Number(account.id) === Number(currentUser?.id)}
-              onChange={(event) => handleRoleChange(account, event.target.value)}
-              value={account.role?.code}
-            >
-              {Object.entries(roleLabels).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-            </select>
-          </div>
-        ) : undefined}
-        columns={columns}
-        error={error}
-        loading={loading}
-        onRetry={reload}
-        rows={rows}
-      />
+      <div className="users-table">
+        <ApiTable
+          columns={columns}
+          error={error}
+          loading={loading}
+          onRetry={reload}
+          rows={rows}
+        />
+      </div>
       {data && !error && (
         <div className="pagination-bar">
           <span>Hiển thị {rows.length ? (page - 1) * data.limit + 1 : 0}–{(page - 1) * data.limit + rows.length} / {data.total} người dùng</span>

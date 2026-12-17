@@ -58,7 +58,7 @@ export default function ApiTable({ columns, rows, loading, error, onRetry, actio
                 <th className={[
                   column.sticky && 'api-table__sticky-column',
                   column.compact && 'api-table__compact-column',
-                ].filter(Boolean).join(' ') || undefined} key={column.key}>
+                ].filter(Boolean).join(' ') || undefined} key={column.key} style={column.sticky ? { left: column.stickyOffset ?? 0 } : undefined}>
                   {column.sortable !== false && column.key !== 'actions' ? (
                     <button className="table-sort" onClick={() => toggleSort(column.key)} type="button">
                       {column.label}
@@ -90,7 +90,7 @@ export default function ApiTable({ columns, rows, loading, error, onRetry, actio
                   <td className={[
                     column.sticky && 'api-table__sticky-column',
                     column.compact && 'api-table__compact-column',
-                  ].filter(Boolean).join(' ') || undefined} key={column.key}>
+                  ].filter(Boolean).join(' ') || undefined} key={column.key} style={column.sticky ? { left: column.stickyOffset ?? 0 } : undefined}>
                     {column.render ? column.render(row, rowIndex) : row[column.key] ?? '—'}
                   </td>
                 ))}
