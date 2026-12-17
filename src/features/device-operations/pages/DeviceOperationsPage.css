@@ -21,7 +21,9 @@
 .device-operations__select-wrap { position: relative; display: block; }
 .device-operations__select-wrap select { appearance: none; padding-right: 30px; }
 .device-operations__select-wrap svg { position: absolute; top: 12px; right: 10px; color: #8792a2; pointer-events: none; }
-.device-operations__clear-filter { min-height: 35px; border: 0; color: #3867e8; background: transparent; font-size: 11px; font-weight: 600; cursor: pointer; }
+.device-operations__clear-filter { min-height: 36px; padding: 0 12px; border: 1px solid #cbd9f2; border-radius: 7px; color: #315dc5; background: #edf3ff; font-size: 11px; font-weight: 700; cursor: pointer; transition: background-color .15s, border-color .15s, box-shadow .15s; }
+.device-operations__clear-filter:hover { border-color: #9fb6eb; background: #e1ebff; box-shadow: 0 2px 6px rgb(49 93 197 / 12%); }
+.device-operations__clear-filter:focus-visible { outline: 2px solid #7897ee; outline-offset: 2px; }
 .device-operations__table-wrap { width: 100%; max-height: calc(100vh - 250px); overflow: auto; border-top: 1px solid #edf0f4; }
 .device-operations__table { width: 100%; border-collapse: collapse; text-align: left; }
 .device-operations__table th { position: sticky; z-index: 2; top: 0; padding: 12px 15px; color: #85909f; background: #fafbfc; font-size: 10px; font-weight: 700; white-space: nowrap; }

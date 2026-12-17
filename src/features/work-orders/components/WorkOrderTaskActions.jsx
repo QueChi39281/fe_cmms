@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Check, Pencil, X } from 'lucide-react'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
 import SearchableSelect from '../../../components/forms/SearchableSelect.jsx'
-import { getEmployees } from '../../../services/api/employees.js'
 import {
+  blockInventoryUsageList,
   createInventoryUsageList,
+  createInventoryRequirement,
   getInventoryItems,
   getInventoryUsageLists,
   updateInventoryUsageList,
 } from '../../../services/api/inventory.js'
 import { handoverRequestsApi } from '../../../services/api/deviceOperations.js'
+import { getDeviceEmployeeAssignmentById, getEquipmentById } from '../../../services/api/equipment.js'
 import { notifyRequestError, notifyToast } from '../../../services/feedback/toast.js'
 import './WorkOrderTaskActions.css'
 
@@ -45,12 +49,6 @@ function getEmployeeIdFromToken() {
   }
 }
 
-function employeeLabel(employee) {
-  const name = employee.user?.fullname ?? employee.user?.username ?? employee.fullname ?? employee.fullName ?? employee.name
-  const code = employee.code ?? employee.employeeCode
-  return [code, name].filter(Boolean).join(' — ') || 'Nhân viên chưa có tên'
-}
-
 function groupUsageDetails(details = []) {
   const groups = new Map()
   details.forEach((detail) => {
@@ -70,120 +68,119 @@ function groupUsageDetails(details = []) {
 }
 
 function itemLabel(item) {
-  return [item.code, item.name].filter(Boolean).join(' — ') || 'Linh kiện chưa có tên'
+  return [item.code, item.name].filter(Boolean).join(' — ') || 'Vật tư chưa có tên'
 }
 
-export function TaskRetrieveHandoverPanel({ task, employeeId }) {
-  const [open, setOpen] = useState(false)
-  const [currentEmployeeId] = useState(() => employeeId ?? getEmployeeIdFromToken())
-  const [receivers, setReceivers] = useState([])
-  const [receiversLoading, setReceiversLoading] = useState(false)
-  const [receiversError, setReceiversError] = useState(false)
-  const [reloadKey, setReloadKey] = useState(0)
-  const [receiverId, setReceiverId] = useState('')
-  const [submitting, setSubmitting] = useState(false)
+export function TaskHandoverPanel({ task, employeeId, roleId }) {
+  const navigate = useNavigate()
+  const [loadingReceiver, setLoadingReceiver] = useState(false)
+  const currentEmployeeId = employeeId ?? getEmployeeIdFromToken()
 
-  useEffect(() => {
-    if (!open) return undefined
-    let active = true
-    fetchAllPages(getEmployees, 'nhân viên')
-      .then((items) => {
-        if (active) setReceivers(items)
-      })
-      .catch(() => {
-        if (active) setReceiversError(true)
-      })
-      .finally(() => active && setReceiversLoading(false))
-    return () => { active = false }
-  }, [open, reloadKey])
-
-  function toggleForm() {
-    if (open) {
-      setOpen(false)
-      return
-    }
-    setReceiversLoading(true)
-    setReceiversError(false)
-    setOpen(true)
-  }
-
-  function retryReceivers() {
-    setReceiversLoading(true)
-    setReceiversError(false)
-    setReloadKey((key) => key + 1)
-  }
-
-  async function handleSubmit(event) {
-    event.preventDefault()
-    if (!currentEmployeeId) {
-      notifyToast('error', 'Không xác định được nhân viên đang đăng nhập. Vui lòng đăng nhập lại.')
-      return
-    }
-    const selectedReceiverId = Number(receiverId)
-    if (!Number.isSafeInteger(selectedReceiverId) || selectedReceiverId <= 0) {
-      notifyToast('error', 'Vui lòng chọn người nhận bàn giao.')
-      return
-    }
-    setSubmitting(true)
+  async function openHandoverForm() {
+    setLoadingReceiver(true)
     try {
-      await handoverRequestsApi.create({
-        deviceId: Number(task.deviceId),
-        deliverId: currentEmployeeId,
-        receiverId: selectedReceiverId,
-        type: 'retrieve',
-        taskId: Number(task.id),
+      const device = await getEquipmentById(task.deviceId)
+      const assignmentId = Number(device?.currentUsage?.id)
+      if (!Number.isSafeInteger(assignmentId) || assignmentId <= 0) {
+        throw new Error('Thiết bị hiện chưa được cấp phát cho nhân viên nào.')
+      }
+
+      const assignment = await getDeviceEmployeeAssignmentById(assignmentId)
+      const receiverId = Number(assignment?.employeeId)
+      if (
+        !assignment
+        || Number(assignment.device?.id) !== Number(task.deviceId)
+        || assignment.isReturned
+        || !Number.isSafeInteger(receiverId)
+        || receiverId <= 0
+      ) {
+        throw new Error('Không tìm thấy nhân viên đang sử dụng thiết bị này.')
+      }
+
+      navigate(`/${roleId}/device-operations`, {
+        state: {
+          createHandover: {
+            deviceId: Number(task.deviceId),
+            deliverId: currentEmployeeId,
+            receiverId,
+            type: 'maintenance',
+            taskId: Number(task.id),
+          },
+        },
       })
-      notifyToast('success', 'Đã tạo biên bản thu hồi cho Task.')
-      setOpen(false)
-      setReceiverId('')
     } catch (error) {
       notifyRequestError(error)
     } finally {
-      setSubmitting(false)
+      setLoadingReceiver(false)
     }
   }
 
   return (
-    <section aria-label="Biên bản thu hồi" className="work-order-action">
+    <section aria-label="Biên bản bàn giao" className="work-order-action">
       <button
-        className="button button--secondary"
-        disabled={!task.deviceId || submitting}
-        onClick={toggleForm}
+        className="button button--secondary work-order-action__trigger"
+        disabled={!task.deviceId || loadingReceiver}
+        onClick={openHandoverForm}
         type="button"
-      >{open ? 'Đóng biểu mẫu thu hồi' : 'Tạo biên bản thu hồi'}</button>
-      {task.deviceId && <p className="work-order-action__notice">Thiết bị và Task được điền tự động; người giao là bạn.</p>}
-      {!task.deviceId && <p className="work-order-action__notice">Task chưa liên kết thiết bị để lập biên bản thu hồi.</p>}
-      {open && (
-        <form className="work-order-action__form" onSubmit={handleSubmit}>
-          <label><FieldTitle required>Người nhận</FieldTitle>
-            <SearchableSelect
-              disabled={receiversLoading || receiversError || !receivers.length}
-              name="receiverId"
-              onChange={setReceiverId}
-              options={receivers.map((employee) => ({
-                value: String(employee.id),
-                label: employeeLabel(employee),
-                searchText: `${employee.code ?? employee.employeeCode ?? ''} ${employee.user?.fullname ?? employee.user?.username ?? employee.fullname ?? employee.fullName ?? employee.name ?? ''}`,
-              }))}
-              placeholder={receiversLoading ? 'Đang tải nhân viên...' : receivers.length ? 'Chọn người nhận' : 'Chưa có nhân viên'}
-              required
-              value={receiverId}
-            />
-          </label>
-          <div className="work-order-action__form-actions">
-            {receiversError && (
-              <div className="api-feedback api-feedback--error" role="alert">
-                Không tải được danh sách nhân viên.
-                <button className="button button--secondary" onClick={retryReceivers} type="button">Thử lại</button>
-              </div>
-            )}
-            <button className="button button--primary" disabled={submitting || receiversLoading || receiversError || !receivers.length} type="submit">
-              {submitting ? 'Đang tạo...' : 'Tạo biên bản'}
-            </button>
-            <button className="button button--secondary" disabled={submitting} onClick={() => setOpen(false)} type="button">Hủy</button>
-          </div>
-        </form>
+      >{loadingReceiver ? 'Đang tải người sử dụng thiết bị...' : 'Tạo biên bản bàn giao'}</button>
+      {task.deviceId
+        ? <p className="work-order-action__notice">Thiết bị, Task, người giao và nhân viên đang sử dụng thiết bị sẽ được điền sẵn trong Nghiệp vụ thiết bị.</p>
+        : <p className="work-order-action__notice">Task chưa liên kết thiết bị để lập biên bản bàn giao.</p>}
+    </section>
+  )
+}
+
+export function TaskHandoverRecords({ taskId }) {
+  const [requests, setRequests] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    fetchAllPages(handoverRequestsApi.list, 'biên bản bàn giao', { taskId: String(taskId) })
+      .then((items) => {
+        if (active) {
+          setRequests(items.filter((item) => item.type === 'maintenance'))
+          setError(null)
+        }
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError)
+      })
+      .finally(() => active && setLoading(false))
+    return () => { active = false }
+  }, [reloadKey, taskId])
+
+  return (
+    <section aria-label="Biên bản bàn giao" className="work-order-action__records">
+      <h3>Biên bản bàn giao</h3>
+      {loading && <p className="work-order-action__notice">Đang tải biên bản bàn giao...</p>}
+      {error && (
+        <div className="api-feedback api-feedback--error" role="alert">
+          Không thể tải biên bản bàn giao.
+          <button className="button button--secondary" onClick={() => {
+            setLoading(true)
+            setError(null)
+            setReloadKey((key) => key + 1)
+          }} type="button">Thử lại</button>
+        </div>
       )}
+      {!loading && !error && requests.length === 0 && (
+        <p className="work-order-action__notice">Chưa có biên bản bàn giao cho Task này.</p>
+      )}
+      {requests.map((request) => (
+        <article className="work-order-detail__record work-order-detail__handover-record" key={request.id}>
+          <header>
+            <strong>Biên bản bàn giao #{request.id}</strong>
+            <span className={`work-order-detail__report-status work-order-detail__report-status--${request.isHandoverd ? 'approved' : 'pending'}`}>
+              {request.isHandoverd ? 'Đã bàn giao' : 'Chờ xác nhận'}
+            </span>
+          </header>
+          <p>Người nhận: {request.receiverId ? `Nhân viên #${request.receiverId}` : '—'}</p>
+          {request.createdAt && <small>Tạo lúc: {new Date(request.createdAt).toLocaleString('vi-VN')}</small>}
+        </article>
+      ))}
     </section>
   )
 }
@@ -194,19 +191,25 @@ export function TaskInventoryUsagePanel({ task, enabled, readOnly = false }) {
   const [usageError, setUsageError] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
   const [formOpen, setFormOpen] = useState(false)
+  const [requireFormOpen, setRequireFormOpen] = useState(false)
   const [items, setItems] = useState([])
   const [itemsLoading, setItemsLoading] = useState(false)
   const [itemsError, setItemsError] = useState(false)
   const [itemsReloadKey, setItemsReloadKey] = useState(0)
-  const [draftRows, setDraftRows] = useState([{ key: 'first', itemId: '', quantity: '1' }])
+  const [draftRows, setDraftRows] = useState([{ key: 'first', itemId: '', quantity: '1', used: '0' }])
   const draftKey = useRef(1)
-  const [editingListId, setEditingListId] = useState(null)
-  const [usedValues, setUsedValues] = useState({})
+  const [editingRow, setEditingRow] = useState(null)
+  const [usedValue, setUsedValue] = useState('0')
+  const [quantityToAddValue, setQuantityToAddValue] = useState('0')
   const [submitting, setSubmitting] = useState(false)
+  const [requireSubmitting, setRequireSubmitting] = useState(false)
+  const [lockSubmitting, setLockSubmitting] = useState(false)
+  const inventoryLocked = usageLists.some((list) => list.isBlocked)
+  const hasUnlockedUsageList = usageLists.some((list) => !list.isBlocked)
 
   useEffect(() => {
     let active = true
-    fetchAllPages(getInventoryUsageLists, 'danh sách linh kiện đã dùng', { taskId: String(task.id) })
+    fetchAllPages(getInventoryUsageLists, 'danh sách vật tư', { taskId: String(task.id) })
       .then((lists) => {
         if (active) setUsageLists(lists)
       })
@@ -218,9 +221,9 @@ export function TaskInventoryUsagePanel({ task, enabled, readOnly = false }) {
   }, [reloadKey, task.id])
 
   useEffect(() => {
-    if (!formOpen) return undefined
+    if (!formOpen && !requireFormOpen) return undefined
     let active = true
-    fetchAllPages(getInventoryItems, 'linh kiện')
+    fetchAllPages(getInventoryItems, 'vật tư')
       .then((loadedItems) => {
         if (active) setItems(loadedItems)
       })
@@ -229,11 +232,11 @@ export function TaskInventoryUsagePanel({ task, enabled, readOnly = false }) {
       })
       .finally(() => active && setItemsLoading(false))
     return () => { active = false }
-  }, [formOpen, itemsReloadKey])
+  }, [formOpen, itemsReloadKey, requireFormOpen])
 
   function addDraftRow() {
     draftKey.current += 1
-    setDraftRows((rows) => [...rows, { key: String(draftKey.current), itemId: '', quantity: '1' }])
+    setDraftRows((rows) => [...rows, { key: String(draftKey.current), itemId: '', quantity: '1', used: '0' }])
   }
 
   function retryUsageLists() {
@@ -253,9 +256,22 @@ export function TaskInventoryUsagePanel({ task, enabled, readOnly = false }) {
       setFormOpen(false)
       return
     }
+    if (!enabled || readOnly || inventoryLocked) return
     setItemsLoading(true)
     setItemsError(false)
+    setRequireFormOpen(false)
     setFormOpen(true)
+  }
+
+  function toggleRequireForm() {
+    if (requireFormOpen) {
+      setRequireFormOpen(false)
+      return
+    }
+    setItemsLoading(true)
+    setItemsError(false)
+    setFormOpen(false)
+    setRequireFormOpen(true)
   }
 
   function replaceUsageList(view) {
@@ -269,61 +285,137 @@ export function TaskInventoryUsagePanel({ task, enabled, readOnly = false }) {
 
   function notifyAllocationIssues(result) {
     if (result.shortageItems?.length) {
-      notifyToast('error', `${result.shortageItems.length} loại linh kiện không đủ số lượng tồn kho yêu cầu.`)
+      notifyToast('error', `${result.shortageItems.length} loại vật tư không đủ số lượng tồn kho yêu cầu.`)
     }
     if (result.notFoundItemIds?.length) {
-      notifyToast('error', 'Một số linh kiện không còn tồn tại. Vui lòng tải lại danh sách và thử lại.')
+      notifyToast('error', 'Một số vật tư không còn tồn tại. Vui lòng tải lại danh sách và thử lại.')
+    }
+  }
+
+  async function handleCreateRequireItem(event) {
+    event.preventDefault()
+    const formData = new FormData(event.currentTarget)
+    const itemIdValue = String(formData.get('itemId') ?? '')
+    const quantityValue = String(formData.get('quantity') ?? '')
+    const reason = String(formData.get('reason') ?? '').trim()
+    const requires = String(formData.get('requires') ?? '').trim()
+    if (!itemIdValue && !requires) {
+      notifyToast('error', 'Chọn vật tư hoặc mô tả vật tư cần yêu cầu.')
+      return
+    }
+
+    const payload = {}
+    if (itemIdValue) {
+      const itemId = Number(itemIdValue)
+      if (!Number.isSafeInteger(itemId) || itemId <= 0) {
+        notifyToast('error', 'Vật tư được chọn không hợp lệ.')
+        return
+      }
+      payload.itemId = itemId
+    }
+    if (quantityValue) {
+      const quantity = Number(quantityValue)
+      if (!Number.isSafeInteger(quantity) || quantity <= 0) {
+        notifyToast('error', 'Số lượng yêu cầu phải là số nguyên lớn hơn 0.')
+        return
+      }
+      payload.quantity = quantity
+    }
+    if (reason) payload.reason = reason
+    if (requires) payload.requires = requires
+
+    setRequireSubmitting(true)
+    try {
+      const result = await createInventoryRequirement(payload)
+      if (!Number.isSafeInteger(Number(result?.id)) || Number(result.id) <= 0) {
+        throw new Error('Không nhận được thông tin yêu cầu vật tư vừa tạo.')
+      }
+      setRequireFormOpen(false)
+      notifyToast('success', `Đã gửi yêu cầu vật tư #${result.id}.`)
+    } catch (error) {
+      notifyRequestError(error)
+    } finally {
+      setRequireSubmitting(false)
+    }
+  }
+
+  async function handleBlockMaterials() {
+    const unlockedLists = usageLists.filter((list) => !list.isBlocked)
+    if (!unlockedLists.length || lockSubmitting) return
+    const confirmed = window.confirm(
+      'Bạn có chắc chắn muốn khóa vật tư? Sau khi khóa, bạn sẽ không thể chỉnh sửa hoặc nhập thêm vật tư vào Task này.',
+    )
+    if (!confirmed) return
+
+    setLockSubmitting(true)
+    try {
+      for (const list of unlockedLists) {
+        const result = await blockInventoryUsageList(list.id)
+        if (!result?.isBlocked) throw new Error('Không nhận được xác nhận khóa danh sách vật tư.')
+        replaceUsageList(result)
+      }
+      setFormOpen(false)
+      setRequireFormOpen(false)
+      setEditingRow(null)
+      notifyToast('success', 'Đã khóa vật tư. Không thể chỉnh sửa hoặc nhập thêm vật tư vào Task này.')
+    } catch (error) {
+      notifyRequestError(error)
+      setReloadKey((key) => key + 1)
+    } finally {
+      setLockSubmitting(false)
     }
   }
 
   async function handleCreateUsage(event) {
     event.preventDefault()
-    if (!enabled) return
+    if (!enabled || readOnly || inventoryLocked || lockSubmitting) return
     const requestedItems = draftRows.map((row) => ({
       itemId: Number(row.itemId),
       requestedQuantity: Number(row.quantity),
+      used: Number(row.used),
     }))
     if (requestedItems.some((item) => !Number.isSafeInteger(item.itemId) || item.itemId <= 0
       || !Number.isSafeInteger(item.requestedQuantity) || item.requestedQuantity <= 0)
+      || requestedItems.some((item) => !Number.isSafeInteger(item.used) || item.used < 0 || item.used > item.requestedQuantity)
       || new Set(requestedItems.map((item) => item.itemId)).size !== requestedItems.length) {
-      notifyToast('error', 'Chọn linh kiện khác nhau và nhập số lượng hợp lệ cho từng loại.')
+      notifyToast('error', 'Kiểm tra mã vật tư, số lượng đã lấy và số lượng đã dùng.')
       return
     }
     setSubmitting(true)
     try {
       const result = await createInventoryUsageList({
         taskId: Number(task.id),
-        requestedItems,
+        requestedItems: requestedItems.map(({ itemId, requestedQuantity }) => ({ itemId, requestedQuantity })),
       })
       if (!result?.view) {
         notifyAllocationIssues(result ?? {})
         if (!result?.shortageItems?.length && !result?.notFoundItemIds?.length) {
-          notifyToast('error', 'Chưa thể tạo danh sách linh kiện đã dùng.')
+          notifyToast('error', 'Chưa thể tạo danh sách vật tư.')
         }
         return
       }
 
       replaceUsageList(result.view)
       setFormOpen(false)
-      setDraftRows([{ key: 'first', itemId: '', quantity: '1' }])
+      setDraftRows([{ key: 'first', itemId: '', quantity: '1', used: '0' }])
       notifyAllocationIssues(result)
       if (result.successfulItems?.length) {
         try {
           const update = await updateInventoryUsageList(result.view.id, {
             items: result.successfulItems.map((item) => ({
               itemId: item.itemId,
-              used: item.allocatedQuantity,
+              used: requestedItems.find((requested) => requested.itemId === item.itemId)?.used ?? 0,
             })),
           })
-          if (!update?.view) throw new Error('Không nhận được danh sách linh kiện đã cập nhật.')
+          if (!update?.view) throw new Error('Không nhận được danh sách vật tư đã cập nhật.')
           replaceUsageList(update.view)
-          notifyToast('success', 'Đã ghi nhận linh kiện đã dùng cho Task.')
+          notifyToast('success', 'Đã thêm vật tư vào Task.')
         } catch (error) {
           notifyRequestError(error)
           setReloadKey((key) => key + 1)
         }
       } else {
-        notifyToast('error', 'Không có linh kiện nào được cấp cho Task.')
+        notifyToast('error', 'Không có vật tư nào được cấp cho Task.')
       }
     } catch (error) {
       notifyRequestError(error)
@@ -332,31 +424,39 @@ export function TaskInventoryUsagePanel({ task, enabled, readOnly = false }) {
     }
   }
 
-  function startEditing(list) {
-    const groups = groupUsageDetails(list.details)
-    setEditingListId(Number(list.id))
-    setUsedValues(Object.fromEntries(groups.map((group) => [String(group.itemId), String(group.used)])))
+  function startEditing(list, group) {
+    setEditingRow({ listId: Number(list.id), itemId: Number(group.itemId) })
+    setUsedValue(String(group.used))
+    setQuantityToAddValue('0')
   }
 
-  async function handleUpdateUsage(event, list) {
-    event.preventDefault()
-    if (!enabled || list.isBlocked) return
-    const groups = groupUsageDetails(list.details)
-    const updatedItems = groups.map((group) => ({
-      itemId: group.itemId,
-      used: Number(usedValues[group.itemId]),
-    }))
-    if (updatedItems.some((item, index) => !Number.isSafeInteger(item.used) || item.used < 0 || item.used > groups[index].take)) {
-      notifyToast('error', 'Số lượng đã dùng phải là số nguyên từ 0 đến số lượng đã cấp.')
+  async function handleUpdateUsage(list, group) {
+    if (!enabled || readOnly || inventoryLocked || list.isBlocked || lockSubmitting) return
+    const quantityToAdd = Number(quantityToAddValue)
+    const used = Number(usedValue)
+    if (
+      !Number.isSafeInteger(quantityToAdd)
+      || quantityToAdd < 0
+      || !Number.isSafeInteger(used)
+      || used < 0
+      || used > group.take + quantityToAdd
+    ) {
+      notifyToast('error', 'Số lượng đã lấy chỉ được tăng thêm; số lượng đã dùng phải từ 0 đến tổng số lượng đã lấy.')
       return
     }
     setSubmitting(true)
     try {
-      const result = await updateInventoryUsageList(list.id, { items: updatedItems })
-      if (!result?.view) throw new Error('Không nhận được danh sách linh kiện đã cập nhật.')
+      const result = await updateInventoryUsageList(list.id, {
+        items: [{
+          itemId: group.itemId,
+          used,
+          ...(quantityToAdd > 0 ? { quantityToAdd } : {}),
+        }],
+      })
+      if (!result?.view) throw new Error('Không nhận được danh sách vật tư đã cập nhật.')
       replaceUsageList(result.view)
-      setEditingListId(null)
-      notifyToast('success', 'Đã cập nhật số lượng linh kiện đã dùng.')
+      setEditingRow(null)
+      notifyToast('success', 'Đã cập nhật vật tư.')
       notifyAllocationIssues(result)
     } catch (error) {
       notifyRequestError(error)
@@ -365,137 +465,279 @@ export function TaskInventoryUsagePanel({ task, enabled, readOnly = false }) {
     }
   }
 
+  const usageRows = usageLists.flatMap((list) => groupUsageDetails(list.details)
+    .map((group) => ({ list, group })))
+
   return (
-    <section aria-label="Linh kiện đã sử dụng" className="work-order-action work-order-action--inventory">
+    <section aria-label="Vật tư của Task" className="work-order-action work-order-action--inventory">
       <header className="work-order-action__heading">
         <div>
-          <h3>Linh kiện đã sử dụng</h3>
+          <h3>Vật tư của Task</h3>
         </div>
         {!readOnly && (
-          <button
-            className="button button--secondary"
-            disabled={!enabled || submitting}
-            onClick={toggleUsageForm}
-            type="button"
-          >{formOpen ? 'Đóng biểu mẫu' : 'Nhập linh kiện đã dùng'}</button>
+          <div className="work-order-action__heading-actions">
+            <button
+              className="button button--secondary"
+              disabled={!usageLists.length || !hasUnlockedUsageList || lockSubmitting || submitting}
+              onClick={handleBlockMaterials}
+              title={!usageLists.length ? 'Cần có danh sách vật tư trước khi khóa.' : undefined}
+              type="button"
+            >{usageLists.length > 0 && !hasUnlockedUsageList ? 'Đã khóa vật tư' : lockSubmitting ? 'Đang khóa...' : 'Khóa vật tư'}</button>
+            <button
+              className="button button--secondary"
+              disabled={requireSubmitting}
+              onClick={toggleRequireForm}
+              type="button"
+            >{requireFormOpen ? 'Đóng biểu mẫu' : 'Yêu cầu vật tư'}</button>
+            <button
+              className="button button--secondary"
+              disabled={!enabled || inventoryLocked || submitting || lockSubmitting}
+              onClick={toggleUsageForm}
+              type="button"
+            >{formOpen ? 'Đóng biểu mẫu' : 'Nhập vật tư'}</button>
+          </div>
         )}
       </header>
-      {!enabled && !readOnly && <p className="work-order-action__notice">Chỉ có thể nhập hoặc chỉnh sửa linh kiện khi Task đang thực hiện.</p>}
-      {usageLoading && <p className="work-order-action__notice">Đang tải danh sách linh kiện...</p>}
+      {!enabled && !readOnly && !inventoryLocked && <p className="work-order-action__notice">Chỉ có thể nhập hoặc chỉnh sửa vật tư khi Task đang thực hiện.</p>}
+      {inventoryLocked && <p className="work-order-action__notice">Vật tư đã khóa. Không thể chỉnh sửa hoặc nhập thêm vật tư vào Task này.</p>}
+      {usageLoading && <p className="work-order-action__notice">Đang tải danh sách vật tư...</p>}
       {usageError && (
         <div className="api-feedback api-feedback--error" role="alert">
-          Không tải được danh sách linh kiện đã dùng.
+          Không tải được danh sách vật tư.
           <button className="button button--secondary" onClick={retryUsageLists} type="button">Thử lại</button>
         </div>
       )}
       {!usageLoading && !usageError && usageLists.length === 0 && (
-        <p className="work-order-action__notice work-order-action__empty">Task chưa có linh kiện được ghi nhận.</p>
+        <p className="work-order-action__notice work-order-action__empty">Task chưa có vật tư được ghi nhận.</p>
       )}
-      {formOpen && (
-        <form className="work-order-action__form" onSubmit={handleCreateUsage}>
-          <h4>Thêm linh kiện đã dùng</h4>
-          {draftRows.map((row) => {
-            const otherSelectedItems = new Set(draftRows.filter((item) => item.key !== row.key).map((item) => item.itemId))
-            const availableItems = items.filter((item) => Number(item.stock) > 0 && !otherSelectedItems.has(String(item.id)))
-            return (
-              <div className="work-order-action__draft-row" key={row.key}>
-                <label><FieldTitle required>Linh kiện</FieldTitle>
-                  <SearchableSelect
-                    disabled={!enabled || itemsLoading || itemsError || !availableItems.length}
-                    name={`item-${row.key}`}
-                    onChange={(itemId) => setDraftRows((rows) => rows.map((draft) => draft.key === row.key ? { ...draft, itemId } : draft))}
-                    options={availableItems.map((item) => ({
-                      value: String(item.id),
-                      label: itemLabel(item),
-                      searchText: `${item.code ?? ''} ${item.name ?? ''}`,
-                    }))}
-                    placeholder={itemsLoading ? 'Đang tải linh kiện...' : availableItems.length ? 'Chọn linh kiện' : 'Không còn linh kiện phù hợp'}
-                    required
-                    value={row.itemId}
-                  />
-                </label>
-                <label><FieldTitle required>Số lượng đã dùng</FieldTitle>
-                  <input
-                    disabled={!enabled}
-                    min="1"
-                    onChange={(event) => setDraftRows((rows) => rows.map((draft) => draft.key === row.key ? { ...draft, quantity: event.target.value } : draft))}
-                    required
-                    step="1"
-                    type="number"
-                    value={row.quantity}
-                  />
-                </label>
-                {draftRows.length > 1 && <button aria-label="Xóa linh kiện khỏi danh sách" className="button button--secondary" disabled={!enabled || submitting} onClick={() => setDraftRows((rows) => rows.filter((draft) => draft.key !== row.key))} type="button">Xóa</button>}
-              </div>
-            )
-          })}
+      {!usageLoading && !usageError && usageLists.length > 0 && usageRows.length === 0 && (
+        <p className="work-order-action__notice">Chưa có vật tư trong danh sách.</p>
+      )}
+      {usageRows.length > 0 && (
+        <div className="work-order-action__table-wrap">
+          <table className="work-order-action__table">
+            <thead><tr>
+              <th scope="col">Mã vật tư</th>
+              <th scope="col">Số lượng đã lấy</th>
+              <th scope="col">Số lượng đã dùng</th>
+              <th scope="col">Thao tác</th>
+            </tr></thead>
+            <tbody>
+              {usageRows.map(({ list, group }) => {
+                const editing = editingRow?.listId === Number(list.id)
+                  && editingRow?.itemId === Number(group.itemId)
+                const canEdit = enabled && !readOnly && !inventoryLocked && !list.isBlocked && !lockSubmitting
+                const canStartEditing = canEdit && (!editingRow || editing)
+                return (
+                  <tr key={`${list.id}-${group.itemId}`}>
+                    <td>
+                      <strong>{group.code || `#${group.itemId}`}</strong>
+                      {group.name && <small>{group.name}</small>}
+                    </td>
+                    <td>
+                      {editing ? (
+                        <div className="work-order-action__quantity-edit">
+                          <span>{group.take}</span>
+                          <label>
+                            <span>Thêm</span>
+                            <input
+                              aria-label={`Số lượng lấy thêm cho ${group.code || group.itemId}`}
+                              disabled={!canEdit || submitting}
+                              min="0"
+                              onChange={(event) => setQuantityToAddValue(event.target.value)}
+                              step="1"
+                              type="number"
+                              value={quantityToAddValue}
+                            />
+                          </label>
+                        </div>
+                      ) : group.take}
+                    </td>
+                    <td>
+                      {editing ? (
+                        <input
+                          aria-label={`Số lượng đã dùng của ${group.code || group.itemId}`}
+                          disabled={!canEdit || submitting}
+                          min="0"
+                          onChange={(event) => setUsedValue(event.target.value)}
+                          step="1"
+                          type="number"
+                          value={usedValue}
+                        />
+                      ) : group.used}
+                    </td>
+                    <td className="work-order-action__table-action-cell">
+                      <div className="work-order-action__table-actions">
+                        {editing ? (
+                          <>
+                            <button
+                              aria-label={`Lưu vật tư ${group.code || group.itemId}`}
+                              className="work-order-action__icon-button"
+                              disabled={!canEdit || submitting}
+                              onClick={() => handleUpdateUsage(list, group)}
+                              title="Lưu thay đổi"
+                              type="button"
+                            ><Check size={16} /></button>
+                            <button
+                              aria-label={`Hủy chỉnh sửa vật tư ${group.code || group.itemId}`}
+                              className="work-order-action__icon-button"
+                              disabled={submitting}
+                              onClick={() => setEditingRow(null)}
+                              title="Hủy chỉnh sửa"
+                              type="button"
+                            ><X size={16} /></button>
+                          </>
+                        ) : canStartEditing ? (
+                          <button
+                            aria-label={`Chỉnh sửa vật tư ${group.code || group.itemId}`}
+                            className="work-order-action__icon-button"
+                            disabled={submitting}
+                            onClick={() => startEditing(list, group)}
+                            title="Chỉnh sửa vật tư"
+                            type="button"
+                          ><Pencil size={15} /></button>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {requireFormOpen && (
+        <form className="work-order-action__form" onSubmit={handleCreateRequireItem}>
+          <h4>Yêu cầu vật tư</h4>
+          <label><FieldTitle optional>Vật tư trong danh mục</FieldTitle>
+            <SearchableSelect
+              disabled={itemsLoading || itemsError}
+              name="itemId"
+              options={items.map((item) => ({
+                value: String(item.id),
+                label: itemLabel(item),
+                searchText: `${item.code ?? ''} ${item.name ?? ''}`,
+              }))}
+              placeholder={itemsLoading ? 'Đang tải vật tư...' : 'Chọn vật tư (không bắt buộc)'}
+            />
+          </label>
+          <label><FieldTitle optional>Số lượng</FieldTitle>
+            <input min="1" name="quantity" step="1" type="number" />
+          </label>
+          <label><FieldTitle optional>Lý do</FieldTitle>
+            <input name="reason" type="text" />
+          </label>
+          <label><FieldTitle optional>Mô tả vật tư cần yêu cầu</FieldTitle>
+            <textarea name="requires" rows={3} />
+          </label>
           {itemsError && (
             <div className="api-feedback api-feedback--error" role="alert">
-              Không tải được danh sách linh kiện.
+              Không tải được danh sách vật tư.
               <button className="button button--secondary" onClick={retryInventoryItems} type="button">Thử lại</button>
             </div>
           )}
-          {!itemsLoading && !itemsError && !items.some((item) => Number(item.stock) > 0) && <p className="work-order-action__notice">Không còn linh kiện trong kho để cấp cho Task.</p>}
+          <div className="work-order-action__form-actions">
+            <button className="button button--primary" disabled={requireSubmitting} type="submit">
+              {requireSubmitting ? 'Đang gửi...' : 'Gửi yêu cầu'}
+            </button>
+            <button className="button button--secondary" disabled={requireSubmitting} onClick={() => setRequireFormOpen(false)} type="button">Hủy</button>
+          </div>
+        </form>
+      )}
+      {formOpen && (
+        <form className="work-order-action__form" onSubmit={handleCreateUsage}>
+          <h4>Thêm vật tư</h4>
+          <div className="work-order-action__table-wrap">
+            <table className="work-order-action__table">
+              <thead><tr>
+                <th scope="col">Mã vật tư</th>
+                <th scope="col">Số lượng đã lấy</th>
+                <th scope="col">Số lượng đã dùng</th>
+                <th scope="col">Thao tác</th>
+              </tr></thead>
+              <tbody>
+                {draftRows.map((row) => {
+                  const otherSelectedItems = new Set(draftRows.filter((item) => item.key !== row.key).map((item) => item.itemId))
+                  const availableItems = items.filter((item) => Number(item.stock) > 0 && !otherSelectedItems.has(String(item.id)))
+                  const selectedItem = items.find((item) => String(item.id) === row.itemId)
+                  const selectedLabel = selectedItem ? itemLabel(selectedItem) : 'vật tư'
+                  return (
+                    <tr key={row.key}>
+                      <td>
+                        <label className="work-order-action__table-select">
+                          <span className="sr-only">Tìm và chọn mã vật tư</span>
+                          <SearchableSelect
+                            disabled={!enabled || itemsLoading || itemsError || !availableItems.length}
+                            name={`item-${row.key}`}
+                            onChange={(itemId) => setDraftRows((rows) => rows.map((draft) => draft.key === row.key ? { ...draft, itemId } : draft))}
+                            options={availableItems.map((item) => ({
+                              value: String(item.id),
+                              label: itemLabel(item),
+                              searchText: `${item.code ?? ''} ${item.name ?? ''}`,
+                            }))}
+                            portalOptions
+                            placeholder={itemsLoading ? 'Đang tải vật tư...' : availableItems.length ? 'Nhập mã hoặc tên vật tư' : 'Không còn vật tư phù hợp'}
+                            required
+                            value={row.itemId}
+                          />
+                        </label>
+                      </td>
+                      <td>
+                        <input
+                          aria-label={`Số lượng đã lấy của ${selectedLabel}`}
+                          disabled={!enabled || inventoryLocked || lockSubmitting}
+                          min="1"
+                          onChange={(event) => setDraftRows((rows) => rows.map((draft) => draft.key === row.key ? { ...draft, quantity: event.target.value } : draft))}
+                          required
+                          step="1"
+                          type="number"
+                          value={row.quantity}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          aria-label={`Số lượng đã dùng của ${selectedLabel}`}
+                          disabled={!enabled || inventoryLocked || lockSubmitting}
+                          min="0"
+                          onChange={(event) => setDraftRows((rows) => rows.map((draft) => draft.key === row.key ? { ...draft, used: event.target.value } : draft))}
+                          required
+                          step="1"
+                          type="number"
+                          value={row.used}
+                        />
+                      </td>
+                      <td className="work-order-action__table-actions">
+                        {draftRows.length > 1 && (
+                          <button
+                            aria-label={`Xóa ${selectedLabel} khỏi danh sách`}
+                            className="work-order-action__icon-button is-danger"
+                            disabled={!enabled || submitting}
+                            onClick={() => setDraftRows((rows) => rows.filter((draft) => draft.key !== row.key))}
+                            title="Xóa dòng"
+                            type="button"
+                          ><X size={15} /></button>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          {itemsError && (
+            <div className="api-feedback api-feedback--error" role="alert">
+              Không tải được danh sách vật tư.
+              <button className="button button--secondary" onClick={retryInventoryItems} type="button">Thử lại</button>
+            </div>
+          )}
+          {!itemsLoading && !itemsError && !items.some((item) => Number(item.stock) > 0) && <p className="work-order-action__notice">Không còn vật tư trong kho để cấp cho Task.</p>}
           <div className="work-order-action__form-actions">
             <button className="button button--secondary" disabled={!enabled || submitting || itemsLoading || itemsError} onClick={addDraftRow} type="button">Thêm dòng</button>
-            <button className="button button--primary" disabled={!enabled || submitting || itemsLoading || itemsError || !items.some((item) => Number(item.stock) > 0)} type="submit">{submitting ? 'Đang lưu...' : 'Lưu linh kiện'}</button>
+            <button className="button button--primary" disabled={!enabled || inventoryLocked || lockSubmitting || submitting || itemsLoading || itemsError || !items.some((item) => Number(item.stock) > 0)} type="submit">{submitting ? 'Đang lưu...' : 'Nhập vật tư'}</button>
             <button className="button button--secondary" disabled={submitting} onClick={() => setFormOpen(false)} type="button">Hủy</button>
           </div>
         </form>
       )}
-      <div className="work-order-action__lists">
-        {usageLists.map((list, index) => {
-          const groups = groupUsageDetails(list.details)
-          const editing = editingListId === Number(list.id)
-          const canEdit = enabled && !list.isBlocked
-          return (
-            <article className="work-order-action__list" key={list.id}>
-              <header>
-                <strong>{usageLists.length > 1 ? `Danh sách linh kiện đã dùng ${index + 1}` : 'Danh sách linh kiện đã dùng'}</strong>
-                {list.isBlocked && <span className="work-order-action__blocked">Đã khóa</span>}
-              </header>
-              {!groups.length && <p className="work-order-action__notice">Chưa có linh kiện trong danh sách.</p>}
-              {editing ? (
-                <form onSubmit={(event) => handleUpdateUsage(event, list)}>
-                  <div className="work-order-action__item-list">
-                    {groups.map((group) => (
-                      <label className="work-order-action__item" key={group.itemId}>
-                        <span><strong>{[group.code, group.name].filter(Boolean).join(' — ') || 'Linh kiện'}</strong><small>Đã cấp: {group.take}</small></span>
-                        <span className="work-order-action__used-input"><FieldTitle required>Đã dùng</FieldTitle><input
-                          disabled={!canEdit || submitting || list.isBlocked}
-                          max={group.take}
-                          min="0"
-                          onChange={(event) => setUsedValues((values) => ({ ...values, [group.itemId]: event.target.value }))}
-                          required
-                          step="1"
-                          type="number"
-                          value={usedValues[group.itemId] ?? '0'}
-                        /></span>
-                      </label>
-                    ))}
-                  </div>
-                  <div className="work-order-action__form-actions">
-                    <button className="button button--primary" disabled={!canEdit || submitting || list.isBlocked} type="submit">{submitting ? 'Đang lưu...' : 'Lưu thay đổi'}</button>
-                    <button className="button button--secondary" disabled={submitting} onClick={() => setEditingListId(null)} type="button">Hủy</button>
-                  </div>
-                </form>
-              ) : (
-                <>
-                  <div className="work-order-action__item-list">
-                    {groups.map((group) => (
-                      <div className="work-order-action__item" key={group.itemId}>
-                        <span><strong>{[group.code, group.name].filter(Boolean).join(' — ') || 'Linh kiện'}</strong><small>Đã cấp: {group.take}</small></span>
-                        <span>Đã dùng: {group.used}</span>
-                      </div>
-                    ))}
-                  </div>
-                  <button className="button button--secondary" disabled={!canEdit || submitting || !groups.length} onClick={() => startEditing(list)} type="button">Chỉnh sửa số lượng đã dùng</button>
-                </>
-              )}
-            </article>
-          )
-        })}
-      </div>
     </section>
   )
 }

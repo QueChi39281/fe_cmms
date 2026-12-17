@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, Bot, CheckCircle2, RefreshCw, Send, Trash2 } from 'lucide-react'
 import ClearableFilter from '../../../components/forms/ClearableFilter.jsx'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
-import { TaskInventoryUsagePanel, TaskRetrieveHandoverPanel } from '../components/WorkOrderTaskActions.jsx'
+import { TaskHandoverPanel, TaskHandoverRecords, TaskInventoryUsagePanel } from '../components/WorkOrderTaskActions.jsx'
 import { askAiAssistant, getAiConversationById } from '../../../services/api/ai.js'
 import { getEmployeeById } from '../../../services/api/employees.js'
 import { getEquipmentById } from '../../../services/api/equipment.js'
@@ -11,7 +11,6 @@ import { getMaintenanceRequestById } from '../../../services/api/requests.js'
 import {
   createWorkOrderDamageReport,
   createWorkOrderDisposeProposal,
-  createWorkOrderProposal,
   confirmWorkOrderDamageReport,
   confirmWorkOrderAcceptance,
   confirmWorkOrderDisposeProposal,
@@ -51,9 +50,8 @@ const taskTags = {
 }
 
 const actionLabels = {
-  proposal: 'Đề xuất chỉnh sửa Task',
   damageReport: 'Báo cáo hư hỏng',
-  disposeProposal: 'Yêu cầu thanh lý',
+  disposeProposal: 'Đề xuất thanh lý',
   acceptance: 'Biên bản nghiệm thu',
 }
 
@@ -498,7 +496,6 @@ export default function WorkOrderDetailPage({ role }) {
     const status = String(formData.get('status') ?? '')
     if (editingSubmission && selectedAction !== 'acceptance' && status) payload.status = status
     const createAction = {
-      proposal: createWorkOrderProposal,
       damageReport: createWorkOrderDamageReport,
       disposeProposal: createWorkOrderDisposeProposal,
       acceptance: createWorkOrderAcceptance,
@@ -515,7 +512,6 @@ export default function WorkOrderDetailPage({ role }) {
       const saved = updatingDamageReport
         ? await updateWorkOrderDamageReport(editingDamageReport.id, {
           content,
-          status: String(formData.get('status') ?? editingDamageReport.status),
         })
         : editingSubmission
           ? await updateAction(editingSubmission.id, payload)
@@ -529,7 +525,7 @@ export default function WorkOrderDetailPage({ role }) {
               ...editingDamageReport,
               ...saved,
               content: saved.content ?? content,
-              status: saved.status ?? String(formData.get('status') ?? editingDamageReport.status),
+              status: saved.status ?? editingDamageReport.status,
             }
             : saved
           return {
@@ -685,7 +681,6 @@ export default function WorkOrderDetailPage({ role }) {
 
   const canStart = role.id === 'technician' && isAssigned && task.stage === 'todo' && Boolean(task.deviceId)
   const canEnd = role.id === 'technician' && isAssigned && task.stage === 'in_progress'
-  const canCreateProposal = role.id === 'technician' && isAssigned && task.stage === 'todo'
   const canCreateDamageReport = role.id === 'technician' && isAssigned && task.stage === 'in_progress' && Boolean(task.deviceId)
   const canCreateDisposeProposal = role.id === 'technician'
     && isAssigned
@@ -693,11 +688,17 @@ export default function WorkOrderDetailPage({ role }) {
     && Boolean(task.deviceId)
   const canCreateAcceptance = role.id === 'technician' && isAssigned && ['in_progress', 'done'].includes(task.stage)
   const availableActions = [
-    ...(canCreateProposal ? ['proposal'] : []),
     ...(canCreateDamageReport ? ['damageReport'] : []),
     ...(canCreateDisposeProposal ? ['disposeProposal'] : []),
     ...(canCreateAcceptance ? ['acceptance'] : []),
   ]
+  const showTechnicianActionForm = Boolean(
+    selectedAction
+    && (availableActions.includes(selectedAction) || editingDamageReport || editingSubmission),
+  )
+  const technicianPanelClassName = role.id === 'technician' && isAssigned
+    ? 'work-order-detail__panel work-order-detail__panel--technician'
+    : 'work-order-detail__panel'
   const creatorName = creatorResult.id === Number(task.creatorId)
     ? creatorResult.error ? 'Không tải được tên người tạo' : creatorResult.name || 'Không có tên người tạo'
     : task.creatorId ? 'Đang tải...' : '—'
@@ -753,7 +754,7 @@ export default function WorkOrderDetailPage({ role }) {
         <Link className="button button--secondary" to={`/${role.id}/work-orders`}><ArrowLeft size={14} /> Về danh sách Task</Link>
       </div>
 
-      <section className="panel work-order-detail__panel">
+      <section className={`panel ${technicianPanelClassName}`}>
         {role.id === 'technician' && assignmentLoading && <p className="work-order-detail__notice">Đang kiểm tra phân công Task...</p>}
         {role.id === 'technician' && assignmentError && (
           <div className="api-feedback api-feedback--error" role="status">
@@ -770,7 +771,7 @@ export default function WorkOrderDetailPage({ role }) {
                 <h2>Thao tác kỹ thuật viên</h2>
               </div>
             </header>
-            {(canStart || canEnd || availableActions.length > 0) && (
+            {(canStart || canEnd || availableActions.length > 0 || Boolean(task.deviceId)) && (
               <div className="work-order-detail__action-list">
                 {(canStart || canEnd) && (
                   <button
@@ -794,51 +795,12 @@ export default function WorkOrderDetailPage({ role }) {
                     type="button"
                   >{action === 'acceptance' ? 'Tạo biên bản nghiệm thu' : actionLabels[action]}</button>
                 ))}
+                <TaskHandoverPanel key={`handover-${task.id}`} roleId={role.id} task={task} />
               </div>
-            )}
-            {canCreateAcceptance && (
-              <section aria-label="Biên bản nghiệm thu đã tạo" className="work-order-detail__record-list">
-                <h3>Biên bản nghiệm thu</h3>
-                {recordOptions?.error && (
-                  <div className="api-feedback api-feedback--error" role="status">
-                    Không thể tải biên bản nghiệm thu.
-                    <button className="button button--secondary" onClick={retryLoad} type="button">Thử lại</button>
-                  </div>
-                )}
-                {!recordOptions && <p className="work-order-detail__notice">Đang tải biên bản nghiệm thu...</p>}
-                {recordOptions && !recordOptions.error && recordOptions.acceptances.length === 0 && (
-                  <p className="work-order-detail__notice">Task chưa có biên bản nghiệm thu. Tạo biên bản để người phụ trách có thể phê duyệt trước khi đánh giá Task.</p>
-                )}
-                {recordOptions?.acceptances.map((record) => (
-                  <article className="work-order-detail__record" key={record.id}>
-                    <header>
-                      <strong>Biên bản #{record.id}</strong>
-                      <span className={`work-order-detail__report-status work-order-detail__report-status--${record.status}`}>
-                        {acceptanceStatuses[record.status] ?? record.status}
-                      </span>
-                    </header>
-                    <p>{record.content || 'Không có nội dung mô tả.'}</p>
-                    <small>
-                      Tạo lúc: {formatDate(record.createdAt)}
-                      {record.approver_id ? ` · Người xác nhận: nhân viên #${record.approver_id}` : ''}
-                    </small>
-                    {record.status === 'pending' && (
-                      <footer>
-                        <button className="button button--secondary" disabled={actionSubmitting} onClick={() => {
-                          setSelectedAction('acceptance')
-                          setEditingDamageReport(null)
-                          setEditingSubmission({ ...record, type: 'acceptance' })
-                        }} type="button">Sửa</button>
-                        <button className="button button--secondary" disabled={actionSubmitting} onClick={() => handleDeleteSubmission({ ...record, type: 'acceptance' })} type="button">Xóa</button>
-                      </footer>
-                    )}
-                  </article>
-                ))}
-              </section>
             )}
             {task.stage === 'todo' && !task.deviceId && <p className="work-order-detail__notice">Cần liên kết thiết bị trước khi bắt đầu Task.</p>}
             {task.stage === 'in_progress' && !task.deviceId && (
-              <p className="work-order-detail__notice">Báo cáo hư hỏng và yêu cầu thanh lý cần Task có thiết bị liên kết.</p>
+              <p className="work-order-detail__notice">Báo cáo hư hỏng và đề xuất thanh lý cần Task có thiết bị liên kết.</p>
             )}
           </section>
         )}
@@ -870,8 +832,54 @@ export default function WorkOrderDetailPage({ role }) {
           </section>
         </details>
         {role.id === 'technician' && isAssigned && (
+          <TaskHandoverRecords key={`handover-records-${task.id}`} taskId={task.id} />
+        )}
+        {role.id === 'technician' && isAssigned && (
+          <section aria-label="Biên bản nghiệm thu đã tạo" className="work-order-detail__record-list">
+            <h3>Biên bản nghiệm thu</h3>
+            {recordOptions?.error && (
+              <div className="api-feedback api-feedback--error" role="status">
+                Không thể tải biên bản nghiệm thu.
+                <button className="button button--secondary" onClick={retryLoad} type="button">Thử lại</button>
+              </div>
+            )}
+            {!recordOptions && <p className="work-order-detail__notice">Đang tải biên bản nghiệm thu...</p>}
+            {recordOptions && !recordOptions.error && recordOptions.acceptances.length === 0 && (
+              <p className="work-order-detail__notice">
+                {canCreateAcceptance
+                  ? 'Task chưa có biên bản nghiệm thu. Tạo biên bản để người phụ trách có thể phê duyệt trước khi đánh giá Task.'
+                  : 'Task chưa có biên bản nghiệm thu.'}
+              </p>
+            )}
+            {recordOptions?.acceptances.map((record) => (
+              <article className="work-order-detail__record" key={record.id}>
+                <header>
+                  <strong>Biên bản #{record.id}</strong>
+                  <span className={`work-order-detail__report-status work-order-detail__report-status--${record.status}`}>
+                    {acceptanceStatuses[record.status] ?? record.status}
+                  </span>
+                </header>
+                <p>{record.content || 'Không có nội dung mô tả.'}</p>
+                <small>
+                  Tạo lúc: {formatDate(record.createdAt)}
+                  {record.approver_id ? ` · Người xác nhận: nhân viên #${record.approver_id}` : ''}
+                </small>
+                {record.status === 'pending' && (
+                  <footer>
+                    <button className="button button--secondary" disabled={actionSubmitting} onClick={() => {
+                      setSelectedAction('acceptance')
+                      setEditingDamageReport(null)
+                      setEditingSubmission({ ...record, type: 'acceptance' })
+                    }} type="button">Sửa</button>
+                    <button className="button button--secondary" disabled={actionSubmitting} onClick={() => handleDeleteSubmission({ ...record, type: 'acceptance' })} type="button">Xóa</button>
+                  </footer>
+                )}
+              </article>
+            ))}
+          </section>
+        )}
+        {role.id === 'technician' && isAssigned && (
           <div className="work-order-detail__task-tools">
-            <TaskRetrieveHandoverPanel key={task.id} task={task} />
             <TaskInventoryUsagePanel enabled={task.stage === 'in_progress'} key={task.id} task={task} />
           </div>
         )}
@@ -1042,7 +1050,7 @@ export default function WorkOrderDetailPage({ role }) {
           <section aria-label="Báo cáo và hỗ trợ sửa chữa" className="work-order-detail__technician" id="maintenance-acceptance">
             <div className="work-order-detail__workspace">
               <div className="work-order-detail__report-area">
-                {selectedAction && (availableActions.includes(selectedAction) || editingDamageReport || editingSubmission) && (
+                {showTechnicianActionForm && (
                   <form
                     className="api-form work-order-detail__form"
                     key={editingDamageReport
@@ -1054,16 +1062,7 @@ export default function WorkOrderDetailPage({ role }) {
                     <h3>{editingDamageReport
                       ? 'Cập nhật báo cáo hư hỏng'
                       : editingSubmission ? `Cập nhật ${actionLabels[selectedAction].toLocaleLowerCase('vi')}` : actionLabels[selectedAction]}</h3>
-                    <label className="api-form__wide"><FieldTitle optional>Nội dung</FieldTitle><textarea className="work-order-detail__content-input" defaultValue={editingDamageReport?.content ?? editingSubmission?.content ?? ''} name="content" /></label>
-                    {editingDamageReport && (
-                      <label><FieldTitle optional>Trạng thái báo cáo</FieldTitle>
-                        <select defaultValue={editingDamageReport.status ?? 'pending'} name="status">
-                          <option value="pending">Chờ xác nhận</option>
-                          <option value="approved">Đã duyệt</option>
-                          <option value="rejected">Từ chối</option>
-                        </select>
-                      </label>
-                    )}
+                    <label className="api-form__wide"><FieldTitle optional>Nội dung</FieldTitle><textarea className="work-order-detail__content-input" defaultValue={editingDamageReport?.content ?? editingSubmission?.content ?? ''} name="content" rows={3} /></label>
                     {editingSubmission && editingSubmission.type !== 'acceptance' && (
                       <label><FieldTitle optional>Trạng thái</FieldTitle>
                         <select defaultValue={editingSubmission.status ?? 'pending'} name="status">
@@ -1122,21 +1121,23 @@ export default function WorkOrderDetailPage({ role }) {
                       <p>{report.content || 'Không có nội dung mô tả.'}</p>
                       <footer>
                         <small>Tạo lúc: {formatDate(report.createdAt)}</small>
-                        <button
-                          className="button button--secondary"
-                          disabled={actionSubmitting || reportSubmittingId !== null}
-                          onClick={() => {
-                            setEditingDamageReport(report)
-                            setSelectedAction('damageReport')
-                          }}
-                          type="button"
-                        >Sửa báo cáo</button>
-                        <button
-                          className="button button--secondary"
-                          disabled={actionSubmitting || reportSubmittingId !== null}
-                          onClick={() => handleDeleteDamageReport(report)}
-                          type="button"
-                        >{reportSubmittingId === report.id ? <><Trash2 size={14} /> Đang xóa...</> : <><Trash2 size={14} /> Xóa</>}</button>
+                        <div className="work-order-detail__damage-report-actions">
+                          <button
+                            className="button button--secondary"
+                            disabled={actionSubmitting || reportSubmittingId !== null}
+                            onClick={() => {
+                              setEditingDamageReport(report)
+                              setSelectedAction('damageReport')
+                            }}
+                            type="button"
+                          >Sửa báo cáo</button>
+                          <button
+                            className="button button--secondary"
+                            disabled={actionSubmitting || reportSubmittingId !== null}
+                            onClick={() => handleDeleteDamageReport(report)}
+                            type="button"
+                          >{reportSubmittingId === report.id ? <><Trash2 size={14} /> Đang xóa...</> : <><Trash2 size={14} /> Xóa</>}</button>
+                        </div>
                       </footer>
                     </article>
                   ))}
@@ -1182,16 +1183,16 @@ export default function WorkOrderDetailPage({ role }) {
                   {aiChat.error && <p className="api-feedback api-feedback--error" role="alert">Không thể tiếp tục cuộc trò chuyện: {aiChat.error.message}</p>}
                 </div>
                 <form className="work-order-detail__ai-form" onSubmit={handleAiSubmit}>
-                  <label><FieldTitle required>Câu hỏi cho AI</FieldTitle>
-                    <textarea
-                      aria-label="Câu hỏi cho AI"
-                      maxLength="2000"
-                      onChange={(event) => setAiQuestion(event.target.value)}
-                      placeholder="Nhập câu hỏi về tình trạng hoặc cách sửa chữa..."
-                      required
-                      value={aiQuestion}
-                    />
-                  </label>
+                  <label htmlFor="work-order-ai-question"><FieldTitle required>Câu hỏi cho AI</FieldTitle></label>
+                  <textarea
+                    aria-label="Câu hỏi cho AI"
+                    id="work-order-ai-question"
+                    maxLength="2000"
+                    onChange={(event) => setAiQuestion(event.target.value)}
+                    placeholder="Nhập câu hỏi về tình trạng hoặc cách sửa chữa..."
+                    required
+                    value={aiQuestion}
+                  />
                   <button aria-label="Gửi câu hỏi" className="button button--primary" disabled={aiSubmitting || aiHistoryLoading || !aiQuestion.trim()} type="submit">
                     <Send size={14} /> Gửi
                   </button>

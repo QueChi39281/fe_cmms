@@ -565,7 +565,7 @@ export default function EquipmentDetailPage({ role }) {
               )}
             </label>
             <label>
-              Thời điểm phân công (không bắt buộc)
+              Thời điểm phân công
               <input name="assignedAt" type="datetime-local" />
             </label>
             <div className="api-form__actions">

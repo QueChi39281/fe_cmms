@@ -54,6 +54,7 @@ const backendErrorTranslations = {
   'Can only reopen a CANCELLED task': 'Chỉ có thể mở lại công việc đã bị hủy.',
   'Can only evaluate a DONE task': 'Chỉ có thể đánh giá công việc đã hoàn thành.',
   'A task can only be evaluated as PASS or FAIL.': 'Chỉ có thể đánh giá công việc là đạt hoặc không đạt.',
+  'This task has not been reviewed yet': 'Công việc này chưa được nghiệm thu.',
   'You do not have permission to create ticket on this device': 'Bạn không có quyền tạo phiếu cho thiết bị này.',
   'Wrong username or password.': 'Tên đăng nhập hoặc mật khẩu không đúng. Vui lòng kiểm tra lại.',
   'Missing assign device request status': 'Vui lòng chọn trạng thái yêu cầu cấp thiết bị.',

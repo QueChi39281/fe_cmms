@@ -14,6 +14,10 @@ export const createInventoryBatch = (payload) => apiRequest('/inventory/batches'
   method: 'POST',
   body: JSON.stringify(payload),
 })
+export const createInventoryRequirement = (payload) => apiRequest('/inventory/require', {
+  method: 'POST',
+  body: JSON.stringify(payload),
+})
 export const getInventoryUsageLists = (params = '') => apiRequest(`/inventory/usage${params}`)
 export const createInventoryUsageList = (payload) => apiRequest('/inventory/usage', {
   method: 'POST',
@@ -22,6 +26,9 @@ export const createInventoryUsageList = (payload) => apiRequest('/inventory/usag
 export const updateInventoryUsageList = (id, payload) => apiRequest(`/inventory/usage/${encodeURIComponent(id)}`, {
   method: 'PATCH',
   body: JSON.stringify(payload),
+})
+export const blockInventoryUsageList = (id) => apiRequest(`/inventory/usage/${encodeURIComponent(id)}/block`, {
+  method: 'POST',
 })
 
 export async function uploadInventoryImage(itemId, file) {

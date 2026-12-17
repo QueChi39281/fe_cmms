@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Check, ExternalLink, Eye, LayoutGrid, Play, Plus, RefreshCw, RotateCcw, Table, ThumbsDown, ThumbsUp, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import ClearableFilter from '../../../components/forms/ClearableFilter.jsx'
-import { TaskInventoryUsagePanel, TaskRetrieveHandoverPanel } from '../components/WorkOrderTaskActions.jsx'
+import { TaskHandoverPanel, TaskInventoryUsagePanel } from '../components/WorkOrderTaskActions.jsx'
 import { getEmployeeById, getEmployees } from '../../../services/api/employees.js'
 import { getEquipment, getEquipmentById } from '../../../services/api/equipment.js'
 import { getMaintenanceRequestById, getMaintenanceRequests } from '../../../services/api/requests.js'
@@ -13,11 +13,8 @@ import {
   cancelWorkOrder,
   createWorkOrderAssignee,
   createWorkOrder,
-  createWorkOrderProposal,
-  confirmWorkOrderProposal,
   deleteWorkOrder,
   deleteWorkOrderAssignee,
-  deleteWorkOrderProposal,
   endWorkOrder,
   evaluateWorkOrder,
   getWorkOrderAssignees,
@@ -25,11 +22,9 @@ import {
   getWorkOrderById,
   getWorkOrderAcceptances,
   getWorkOrders,
-  getWorkOrderProposals,
   reopenWorkOrder,
   startWorkOrder,
   updateWorkOrder,
-  updateWorkOrderProposal,
 } from '../../../services/api/workOrders.js'
 import { notifyRequestError, notifyToast } from '../../../services/feedback/toast.js'
 import { formatDate as formatDateValue } from '../../../utils/formatters.js'
@@ -67,12 +62,6 @@ const transitionIcons = {
   reopen: RotateCcw,
   pass: ThumbsUp,
   fail: ThumbsDown,
-}
-
-const proposalStatusLabels = {
-  pending: 'Chờ xác nhận',
-  approved: 'Đã duyệt',
-  rejected: 'Từ chối',
 }
 
 async function fetchAllPages(fetchPage, query, resourceName = 'Task') {
@@ -217,13 +206,6 @@ export default function WorkOrdersPage({ role }) {
   const [detailCreatorError, setDetailCreatorError] = useState(null)
   const [detailDeviceCode, setDetailDeviceCode] = useState(null)
   const [detailDeviceError, setDetailDeviceError] = useState(null)
-  const [workOrderProposals, setWorkOrderProposals] = useState([])
-  const [workOrderProposalsLoading, setWorkOrderProposalsLoading] = useState(false)
-  const [workOrderProposalsError, setWorkOrderProposalsError] = useState(null)
-  const [workOrderProposalsReloadKey, setWorkOrderProposalsReloadKey] = useState(0)
-  const [proposalFormOpen, setProposalFormOpen] = useState(false)
-  const [editingWorkOrderProposal, setEditingWorkOrderProposal] = useState(null)
-  const [proposalSubmitting, setProposalSubmitting] = useState(false)
   const [taskAssignees, setTaskAssignees] = useState([])
   const [taskAssigneesLoading, setTaskAssigneesLoading] = useState(false)
   const [taskAssigneesError, setTaskAssigneesError] = useState(null)
@@ -236,23 +218,6 @@ export default function WorkOrdersPage({ role }) {
   const [dragOverStage, setDragOverStage] = useState(null)
   const employeeId = useMemo(() => getEmployeeIdFromToken(), [])
   const canCreate = role.id === 'admin' || role.id === 'manager'
-  const isEmployeeTaskInList = detailTask
-    && tasks.some((task) => Number(task.id) === Number(detailTask.id))
-  const isTechnicianAssignedToDetailTask = detailTask
-    && assignedTaskIds.has(Number(detailTask.id))
-  const canSubmitTaskProposal = Boolean(
-    detailTask
-    && detailTask.stage === 'todo'
-    && (
-      (role.id === 'technician' && isTechnicianAssignedToDetailTask)
-      || (role.id === 'equipment-user' && isEmployeeTaskInList)
-    ),
-  )
-  const canViewTaskProposals = Boolean(
-    canCreate
-    || (role.id === 'technician' && isTechnicianAssignedToDetailTask)
-    || (role.id === 'equipment-user' && isEmployeeTaskInList),
-  )
   const taskCodeSearch = appliedFilters.search.match(/^TASK-(\d+)$/i)?.[1] ?? ''
   const query = useMemo(() => {
     const result = Object.fromEntries(
@@ -536,18 +501,6 @@ export default function WorkOrdersPage({ role }) {
   }, [detailCreatorId, detailDeviceId, detailTask])
 
   useEffect(() => {
-    if (!detailTask || (role.id === 'technician' && !assignedTaskIds.has(Number(detailTask.id)))) return undefined
-
-    let active = true
-    const proposalQuery = { taskId: String(detailTask.id), ...(canCreate ? { me: 'false' } : {}) }
-    fetchAllPages(getWorkOrderProposals, proposalQuery, 'đề xuất chỉnh sửa')
-      .then((proposals) => active && setWorkOrderProposals(proposals))
-      .catch((error) => active && setWorkOrderProposalsError(error))
-      .finally(() => active && setWorkOrderProposalsLoading(false))
-    return () => { active = false }
-  }, [assignedTaskIds, canCreate, detailTask, role.id, workOrderProposalsReloadKey])
-
-  useEffect(() => {
     if (!canCreate || !detailTask) return undefined
     let active = true
     fetchAllPages(getWorkOrderAssignees, {
@@ -588,20 +541,15 @@ export default function WorkOrdersPage({ role }) {
     setDetailCreatorError(null)
     setDetailDeviceCode(null)
     setDetailDeviceError(null)
-    setWorkOrderProposals([])
-    setWorkOrderProposalsLoading(true)
-    setWorkOrderProposalsError(null)
     setTaskAssignees([])
     setTaskAssigneesError(null)
     setTaskAssigneesLoading(canCreate)
-    setProposalFormOpen(false)
-    setEditingWorkOrderProposal(null)
     setDetailLoading(true)
     setDetailTaskId(Number(taskId))
   }
 
   function closeTaskDetails() {
-    if (proposalSubmitting || (submitting && editingTask?.id === detailTaskId)) return
+    if (submitting && editingTask?.id === detailTaskId) return
     if (editingTask?.id === detailTaskId) setEditingTask(null)
     setDetailTaskId(null)
     setDetailTask(null)
@@ -610,13 +558,8 @@ export default function WorkOrdersPage({ role }) {
     setDetailCreatorError(null)
     setDetailDeviceCode(null)
     setDetailDeviceError(null)
-    setWorkOrderProposals([])
-    setWorkOrderProposalsLoading(false)
-    setWorkOrderProposalsError(null)
     setTaskAssignees([])
     setTaskAssigneesError(null)
-    setProposalFormOpen(false)
-    setEditingWorkOrderProposal(null)
   }
 
   function reload() {
@@ -628,7 +571,6 @@ export default function WorkOrdersPage({ role }) {
     setTaskTicketErrors({})
     setLoading(true)
     if (detailTaskId !== null) {
-      setWorkOrderProposalsLoading(true)
       setTaskAssigneesLoading(canCreate)
     }
     setReloadKey((key) => key + 1)
@@ -749,64 +691,6 @@ export default function WorkOrdersPage({ role }) {
       notifyRequestError(error)
     } finally {
       setSubmitting(false)
-    }
-  }
-
-  async function handleWorkOrderProposalSubmit(event) {
-    event.preventDefault()
-    if (!detailTask) return
-    const formData = new FormData(event.currentTarget)
-    const payload = { content: String(formData.get('content') ?? '').trim() }
-    setProposalSubmitting(true)
-    try {
-      const proposal = editingWorkOrderProposal
-        ? await updateWorkOrderProposal(editingWorkOrderProposal.id, payload)
-        : await createWorkOrderProposal({ taskId: Number(detailTask.id), ...payload })
-      if (!proposal?.id) throw new Error('Không nhận được thông tin đề xuất chỉnh sửa.')
-      setWorkOrderProposals((current) => editingWorkOrderProposal
-        ? current.map((item) => Number(item.id) === Number(proposal.id) ? proposal : item)
-        : [proposal, ...current])
-      setEditingWorkOrderProposal(null)
-      setProposalFormOpen(false)
-      notifyToast('success', editingWorkOrderProposal
-        ? 'Đã cập nhật đề xuất chỉnh sửa.'
-        : `Đã gửi đề xuất chỉnh sửa cho "${detailTask.title || 'công việc'}".`)
-    } catch (error) {
-      notifyRequestError(error)
-    } finally {
-      setProposalSubmitting(false)
-    }
-  }
-
-  async function handleDeleteWorkOrderProposal(proposal) {
-    if (!window.confirm('Bạn có chắc chắn muốn xóa đề xuất chỉnh sửa này không?')) return
-    setProposalSubmitting(true)
-    try {
-      await deleteWorkOrderProposal(proposal.id)
-      setWorkOrderProposals((current) => current.filter((item) => Number(item.id) !== Number(proposal.id)))
-      if (Number(editingWorkOrderProposal?.id) === Number(proposal.id)) {
-        setEditingWorkOrderProposal(null)
-        setProposalFormOpen(false)
-      }
-      notifyToast('success', 'Đã xóa đề xuất chỉnh sửa.')
-    } catch (error) {
-      notifyRequestError(error)
-    } finally {
-      setProposalSubmitting(false)
-    }
-  }
-
-  async function handleConfirmWorkOrderProposal(proposal) {
-    setProposalSubmitting(true)
-    try {
-      const confirmed = await confirmWorkOrderProposal(proposal.id)
-      if (!confirmed?.id) throw new Error('Không nhận được thông tin đề xuất đã duyệt.')
-      setWorkOrderProposals((current) => current.map((item) => Number(item.id) === Number(confirmed.id) ? confirmed : item))
-      notifyToast('success', 'Đã duyệt đề xuất chỉnh sửa.')
-    } catch (error) {
-      notifyRequestError(error)
-    } finally {
-      setProposalSubmitting(false)
     }
   }
 
@@ -1003,7 +887,7 @@ export default function WorkOrdersPage({ role }) {
   ]
 
   return (
-    <section className="resource-page">
+    <section className="resource-page work-orders-page">
       <div className="page-heading">
         <div>
           <h1>Task</h1>
@@ -1055,9 +939,9 @@ export default function WorkOrdersPage({ role }) {
               <option value="other">Khác</option>
             </select>
           </label>
-          <label><span className="form-label-title">Lịch bắt đầu<span className="form-field-optional"> (không bắt buộc)</span></span><input name="scheduledStartAt" type="datetime-local" /></label>
-          <label><span className="form-label-title">Lịch kết thúc<span className="form-field-optional"> (không bắt buộc)</span></span><input name="scheduledEndAt" type="datetime-local" /></label>
-          <label><span className="form-label-title">Liên kết với<span className="form-field-optional"> (không bắt buộc)</span></span>
+          <label><span className="form-label-title">Lịch bắt đầu<span className="form-field-optional"></span></span><input name="scheduledStartAt" type="datetime-local" /></label>
+          <label><span className="form-label-title">Lịch kết thúc<span className="form-field-optional"></span></span><input name="scheduledEndAt" type="datetime-local" /></label>
+          <label><span className="form-label-title">Liên kết với<span className="form-field-optional"></span></span>
             <select name="attachmentType" onChange={(event) => {
               setAttachmentType(event.target.value)
               setAttachmentId('')
@@ -1090,7 +974,7 @@ export default function WorkOrdersPage({ role }) {
             </label>
           )}
           {attachmentsError && <p className="page-description task-schedule-note">Không tải được danh sách thiết bị/yêu cầu; bạn vẫn có thể tạo Task mà không liên kết.</p>}
-          <label><span className="form-label-title">Phân công kỹ thuật viên<span className="form-field-optional"> (không bắt buộc)</span></span>
+          <label><span className="form-label-title">Phân công kỹ thuật viên<span className="form-field-optional"></span></span>
             <select disabled={techniciansLoading || Boolean(techniciansError)} defaultValue="" name="assigneeId">
               <option value="">
                 {techniciansLoading ? 'Đang tải kỹ thuật viên...' : techniciansError ? 'Không tải được danh sách' : 'Chưa phân công'}
@@ -1102,7 +986,7 @@ export default function WorkOrdersPage({ role }) {
               ))}
             </select>
           </label>
-          <label><span className="form-label-title">Hạn hoàn thành<span className="form-field-optional"> (không bắt buộc)</span></span><input disabled={techniciansLoading || Boolean(techniciansError)} name="deadline" type="datetime-local" /></label>
+          <label><span className="form-label-title">Hạn hoàn thành<span className="form-field-optional"></span></span><input disabled={techniciansLoading || Boolean(techniciansError)} name="deadline" type="datetime-local" /></label>
           {!techniciansLoading && !techniciansError && technicians.length === 0 && (
             <p className="page-description task-schedule-note">Chưa có nhân viên kỹ thuật viên đang hoạt động để phân công.</p>
           )}
@@ -1116,8 +1000,8 @@ export default function WorkOrdersPage({ role }) {
       {editingTask && detailTaskId === null && (
         <form className="api-form task-create-form" onSubmit={handleUpdate}>
           <h2>Chỉnh sửa công việc</h2>
-          <label><span className="form-label-title">Tiêu đề<span className="form-field-optional"> (không bắt buộc)</span></span><input defaultValue={editingTask.title} maxLength="160" name="title" /></label>
-          <label><span className="form-label-title">Loại công việc<span className="form-field-optional"> (không bắt buộc)</span></span>
+          <label><span className="form-label-title">Tiêu đề<span className="form-field-optional"></span></span><input defaultValue={editingTask.title} maxLength="160" name="title" /></label>
+          <label><span className="form-label-title">Loại công việc<span className="form-field-optional"></span></span>
             <select defaultValue={editingTask.tag} name="tag">
               <option value="maintenance">Bảo trì</option>
               <option value="repair">Sửa chữa</option>
@@ -1125,9 +1009,9 @@ export default function WorkOrdersPage({ role }) {
               <option value="other">Khác</option>
             </select>
           </label>
-          <label><span className="form-label-title">Lịch bắt đầu<span className="form-field-optional"> (không bắt buộc)</span></span><input defaultValue={formatDateTimeInput(editingTask.scheduledStartAt)} name="scheduledStartAt" type="datetime-local" /></label>
-          <label><span className="form-label-title">Lịch kết thúc<span className="form-field-optional"> (không bắt buộc)</span></span><input defaultValue={formatDateTimeInput(editingTask.scheduledEndAt)} name="scheduledEndAt" type="datetime-local" /></label>
-          <label className="api-form__wide"><span className="form-label-title">Nội dung<span className="form-field-optional"> (không bắt buộc)</span></span><textarea defaultValue={editingTask.content} name="content" /></label>
+          <label><span className="form-label-title">Lịch bắt đầu<span className="form-field-optional"></span></span><input defaultValue={formatDateTimeInput(editingTask.scheduledStartAt)} name="scheduledStartAt" type="datetime-local" /></label>
+          <label><span className="form-label-title">Lịch kết thúc<span className="form-field-optional"></span></span><input defaultValue={formatDateTimeInput(editingTask.scheduledEndAt)} name="scheduledEndAt" type="datetime-local" /></label>
+          <label className="api-form__wide"><span className="form-label-title">Nội dung<span className="form-field-optional"></span></span><textarea defaultValue={editingTask.content} name="content" /></label>
           <div className="api-form__actions">
             <button className="button button--primary" disabled={submitting} type="submit">{submitting ? 'Đang lưu...' : 'Lưu thay đổi'}</button>
             <button className="button button--secondary" onClick={() => setEditingTask(null)} type="button">Hủy</button>
@@ -1147,7 +1031,7 @@ export default function WorkOrdersPage({ role }) {
                   title="Mở trang chi tiết Task"
                   to={`/${role.id}/work-orders/${detailTaskId}`}
                 ><ExternalLink size={17} /></Link>
-                <button aria-label="Đóng cửa sổ" className="task-detail-modal__close" disabled={submitting || proposalSubmitting} onClick={closeTaskDetails} type="button"><X size={18} /></button>
+                <button aria-label="Đóng cửa sổ" className="task-detail-modal__close" disabled={submitting} onClick={closeTaskDetails} type="button"><X size={18} /></button>
               </div>
             </header>
             {detailLoading && <p className="task-board-state">Đang tải thông tin Task...</p>}
@@ -1165,8 +1049,8 @@ export default function WorkOrdersPage({ role }) {
             {detailTask && editingTask?.id === detailTask.id && canCreate ? (
               <form className="api-form task-create-form task-detail-edit-form" onSubmit={handleUpdate}>
                 <h2>Chỉnh sửa công việc</h2>
-                <label><span className="form-label-title">Tiêu đề<span className="form-field-optional"> (không bắt buộc)</span></span><input defaultValue={editingTask.title} maxLength="160" name="title" /></label>
-                <label><span className="form-label-title">Loại công việc<span className="form-field-optional"> (không bắt buộc)</span></span>
+                <label><span className="form-label-title">Tiêu đề<span className="form-field-optional"></span></span><input defaultValue={editingTask.title} maxLength="160" name="title" /></label>
+                <label><span className="form-label-title">Loại công việc<span className="form-field-optional"></span></span>
                   <select defaultValue={editingTask.tag} name="tag">
                     <option value="maintenance">Bảo trì</option>
                     <option value="repair">Sửa chữa</option>
@@ -1174,9 +1058,9 @@ export default function WorkOrdersPage({ role }) {
                     <option value="other">Khác</option>
                   </select>
                 </label>
-                <label><span className="form-label-title">Lịch bắt đầu<span className="form-field-optional"> (không bắt buộc)</span></span><input defaultValue={formatDateTimeInput(editingTask.scheduledStartAt)} name="scheduledStartAt" type="datetime-local" /></label>
-                <label><span className="form-label-title">Lịch kết thúc<span className="form-field-optional"> (không bắt buộc)</span></span><input defaultValue={formatDateTimeInput(editingTask.scheduledEndAt)} name="scheduledEndAt" type="datetime-local" /></label>
-                <label className="api-form__wide"><span className="form-label-title">Nội dung<span className="form-field-optional"> (không bắt buộc)</span></span><textarea defaultValue={editingTask.content} name="content" /></label>
+                <label><span className="form-label-title">Lịch bắt đầu<span className="form-field-optional"></span></span><input defaultValue={formatDateTimeInput(editingTask.scheduledStartAt)} name="scheduledStartAt" type="datetime-local" /></label>
+                <label><span className="form-label-title">Lịch kết thúc<span className="form-field-optional"></span></span><input defaultValue={formatDateTimeInput(editingTask.scheduledEndAt)} name="scheduledEndAt" type="datetime-local" /></label>
+                <label className="api-form__wide"><span className="form-label-title">Nội dung<span className="form-field-optional"></span></span><textarea defaultValue={editingTask.content} name="content" /></label>
                 <div className="api-form__actions">
                   <button className="button button--primary" disabled={submitting} type="submit">{submitting ? 'Đang lưu...' : 'Lưu thay đổi'}</button>
                   <button className="button button--secondary" disabled={submitting} onClick={() => setEditingTask(null)} type="button">Hủy</button>
@@ -1209,7 +1093,7 @@ export default function WorkOrdersPage({ role }) {
               && editingTask?.id !== detailTask.id
               && (
                 <div className="task-detail-tools">
-                  <TaskRetrieveHandoverPanel employeeId={employeeId} key={detailTask.id} task={detailTask} />
+                  <TaskHandoverPanel employeeId={employeeId} key={detailTask.id} roleId={role.id} task={detailTask} />
                   <TaskInventoryUsagePanel enabled={detailTask.stage === 'in_progress'} key={detailTask.id} task={detailTask} />
                 </div>
               )}
@@ -1255,93 +1139,6 @@ export default function WorkOrdersPage({ role }) {
                 ))}
               </section>
             )}
-            {detailTask
-              && canViewTaskProposals
-              && (
-                <section aria-label="Đề xuất chỉnh sửa Task" className="task-proposals">
-                  <div className="task-proposals__header">
-                    <h3>Đề xuất chỉnh sửa Task</h3>
-                    <p>{canCreate
-                      ? 'Xem xét và duyệt đề xuất chỉnh sửa Task.'
-                      : 'Gửi nội dung đề xuất để người quản lý xem xét thay đổi Task.'}</p>
-                  </div>
-                  {workOrderProposalsLoading && <p className="task-board-state">Đang tải đề xuất...</p>}
-                  {workOrderProposalsError && (
-                    <div className="api-feedback api-feedback--error task-load-error" role="status">
-                      <span>Không thể tải danh sách đề xuất.</span>
-                      <button className="button button--secondary" onClick={() => {
-                        setWorkOrderProposalsLoading(true)
-                        setWorkOrderProposalsError(null)
-                        setWorkOrderProposalsReloadKey((key) => key + 1)
-                      }} type="button">
-                        <RefreshCw size={14} /> Thử lại
-                      </button>
-                    </div>
-                  )}
-                  {!workOrderProposalsLoading && !workOrderProposalsError && workOrderProposals.length === 0 && (
-                    <p className="task-proposals__empty">Chưa có đề xuất đang chờ xác nhận.</p>
-                  )}
-                  {workOrderProposals.map((proposal) => (
-                    <article className="task-proposal" key={proposal.id}>
-                      <div className="task-proposal__topline">
-                        <strong>Đề xuất chỉnh sửa</strong>
-                        <span>{proposalStatusLabels[proposal.status] ?? proposal.status}</span>
-                      </div>
-                      <p>{proposal.content || 'Không có nội dung đề xuất.'}</p>
-                      <small>Gửi lúc: {formatDetailDate(proposal.createdAt)}</small>
-                      {proposal.status === 'pending' && (
-                        <div className="task-proposal__actions">
-                          {canCreate ? (
-                            <button
-                              className="button button--primary"
-                              disabled={proposalSubmitting}
-                              onClick={() => handleConfirmWorkOrderProposal(proposal)}
-                              type="button"
-                            >Duyệt đề xuất</button>
-                          ) : (
-                            <>
-                              <button
-                                className="button button--secondary"
-                                disabled={proposalSubmitting}
-                                onClick={() => {
-                                  setEditingWorkOrderProposal(proposal)
-                                  setProposalFormOpen(true)
-                                }}
-                                type="button"
-                              >Sửa đề xuất</button>
-                              <button
-                                className="button button--secondary"
-                                disabled={proposalSubmitting}
-                                onClick={() => handleDeleteWorkOrderProposal(proposal)}
-                                type="button"
-                              >Xóa đề xuất</button>
-                            </>
-                          )}
-                        </div>
-                      )}
-                    </article>
-                  ))}
-                  {proposalFormOpen && ['technician', 'equipment-user'].includes(role.id) && (
-                    <form className="api-form task-proposal-form" onSubmit={handleWorkOrderProposalSubmit}>
-                      <label><span className="form-label-title">Nội dung đề xuất<span className="form-field-optional"> (không bắt buộc)</span></span><textarea defaultValue={editingWorkOrderProposal?.content ?? ''} name="content" /></label>
-                      <div className="api-form__actions">
-                        <button className="button button--primary" disabled={proposalSubmitting} type="submit">
-                          {proposalSubmitting ? 'Đang gửi...' : editingWorkOrderProposal ? 'Lưu đề xuất' : 'Gửi đề xuất'}
-                        </button>
-                        <button
-                          className="button button--secondary"
-                          disabled={proposalSubmitting}
-                          onClick={() => {
-                            setProposalFormOpen(false)
-                            setEditingWorkOrderProposal(null)
-                          }}
-                          type="button"
-                        >Hủy</button>
-                      </div>
-                    </form>
-                  )}
-                </section>
-              )}
             <footer className="task-detail-modal__footer">
               {detailTask && canCreate && isTaskCreator(detailTask, employeeId) && editingTask?.id !== detailTask.id && (
                 <button className="button button--primary" onClick={() => setEditingTask(detailTask)} type="button">Chỉnh sửa</button>
@@ -1349,22 +1146,12 @@ export default function WorkOrdersPage({ role }) {
               {detailTask && canCreate && (
                 <button
                   className="button button--secondary"
-                  disabled={pendingTaskId === Number(detailTask.id) || submitting || proposalSubmitting}
+                  disabled={pendingTaskId === Number(detailTask.id) || submitting}
                   onClick={() => handleDeleteTask(detailTask)}
                   type="button"
                 >{pendingTaskId === Number(detailTask.id) ? 'Đang xóa...' : 'Xóa Task'}</button>
               )}
-              {detailTask
-                && canSubmitTaskProposal
-                && !editingWorkOrderProposal
-                && (
-                  <button
-                    className="button button--primary"
-                    onClick={() => setProposalFormOpen((open) => !open)}
-                    type="button"
-                  >{proposalFormOpen ? 'Ẩn biểu mẫu' : 'Đề xuất chỉnh sửa'}</button>
-                )}
-              <button className="button button--secondary" disabled={submitting || proposalSubmitting} onClick={closeTaskDetails} type="button">Đóng</button>
+              <button className="button button--secondary" disabled={submitting} onClick={closeTaskDetails} type="button">Đóng</button>
             </footer>
           </section>
         </div>

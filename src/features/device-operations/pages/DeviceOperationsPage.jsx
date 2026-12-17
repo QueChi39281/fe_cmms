@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, Camera, Check, ChevronDown, Eye, ImagePlus, Pencil, Plus, RefreshCw, RotateCcw, Trash2, Upload, X,
 } from 'lucide-react'
@@ -193,12 +193,18 @@ const resourceDefinitions = {
       ['disposalValue', 'Giá trị'],
       ['reason', 'Lý do'],
     ],
-    filters: [],
+    filters: [
+      { key: 'from', label: 'Ngày thanh lý từ', type: 'date' },
+      { key: 'to', label: 'Ngày thanh lý đến', type: 'date' },
+      { key: 'above', label: 'Giá trị từ', type: 'number', min: 0, step: '0.01' },
+      { key: 'below', label: 'Giá trị đến', type: 'number', min: 0, step: '0.01' },
+      { key: 'userId', label: 'Người tạo', type: 'searchable', optionsKey: 'employees' },
+    ],
     canCreate: (role) => ['admin', 'manager'].includes(role),
     canEdit: () => false,
     canDelete: () => false,
     fields: (options) => [
-      { name: 'deviceId', label: 'Thiết bị', type: 'select', required: true, valueAsNumber: true, options: options.devices },
+      { name: 'deviceId', label: 'Thiết bị', type: 'select', searchable: true, placeholder: 'Nhập mã hoặc tên thiết bị', required: true, valueAsNumber: true, options: options.devices },
       { name: 'disposalDate', label: 'Ngày thanh lý', type: 'date', required: true },
       { name: 'disposalValue', label: 'Giá trị thanh lý', type: 'number', min: 0, step: '0.01', required: true, valueAsString: true },
       { name: 'reason', label: 'Lý do', type: 'textarea' },
@@ -308,14 +314,25 @@ async function fetchAllPages(fetchPage, label) {
 
 function buildOptions(referenceData, roleId) {
   return {
-    devices: referenceData.devices.map((item) => ({ value: item.id, label: [item.code, item.model ?? item.name].filter(Boolean).join(' — ') || 'Thiết bị' })),
-    returnDevices: referenceData.returnDevices.map((item) => ({ value: item.id, label: [item.code, item.model ?? item.name].filter(Boolean).join(' — ') || 'Thiết bị' })),
+    devices: referenceData.devices.map((item) => ({
+      value: item.id,
+      label: [item.code, item.model ?? item.name].filter(Boolean).join(' — ') || 'Thiết bị',
+      searchText: `${item.code ?? ''} ${item.model ?? item.name ?? ''}`,
+    })),
+    returnDevices: referenceData.returnDevices.map((item) => ({
+      value: item.id,
+      label: [item.code, item.model ?? item.name].filter(Boolean).join(' — ') || 'Thiết bị',
+      searchText: `${item.code ?? ''} ${item.model ?? item.name ?? ''}`,
+    })),
     employees: referenceData.employees.map((item) => {
       const user = item.user ?? item
       const employeeId = item.employee?.id ?? item.employeeId ?? item.id
+      const employeeCode = String(user.username ?? '')
+      const employeeCodeDigits = employeeCode.match(/\d+/)?.[0] ?? ''
       return {
         value: employeeId,
         label: [user.username, user.fullname ?? user.fullName ?? user.name ?? user.email].filter(Boolean).join(' — ') || 'Nhân viên',
+        searchText: `${employeeCode} ${employeeCodeDigits} ${employeeId}`,
       }
     }),
     categories: referenceData.categories.map((item) => ({ value: item.id, label: [item.code, item.name].filter(Boolean).join(' — ') || 'Danh mục' })),
@@ -347,6 +364,9 @@ function buildPayload(formData, fields) {
 }
 
 export default function DeviceOperationsPage({ role }) {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const initialHandoverPrefill = location.state?.createHandover
   const roleId = getRoleId(role)
   const isManager = ['admin', 'manager'].includes(roleId)
   const visibleSections = useMemo(() => Object.entries(resourceDefinitions)
@@ -362,6 +382,7 @@ export default function DeviceOperationsPage({ role }) {
     ...(canManageImages ? ['images'] : []),
   ], [canManageImages, visibleSections])
   const [activeSection, setActiveSection] = useState(() => {
+    if (initialHandoverPrefill) return 'handovers'
     if (roleId === 'equipment-user') return 'assignmentRequests'
     if (roleId === 'technician') return 'handovers'
     return 'assignments'
@@ -377,7 +398,9 @@ export default function DeviceOperationsPage({ role }) {
   const [referenceData, setReferenceData] = useState({ devices: [], returnDevices: [], employees: [], categories: [] })
   const [referenceLoading, setReferenceLoading] = useState(true)
   const [referenceErrors, setReferenceErrors] = useState([])
-  const [modal, setModal] = useState(null)
+  const [modal, setModal] = useState(() => (
+    initialHandoverPrefill ? { mode: 'create', record: initialHandoverPrefill } : null
+  ))
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailError, setDetailError] = useState(null)
   const [submitting, setSubmitting] = useState(false)
@@ -458,6 +481,12 @@ export default function DeviceOperationsPage({ role }) {
     }).finally(() => active && setReferenceLoading(false))
     return () => { active = false }
   }, [roleId])
+
+  useEffect(() => {
+    const prefill = location.state?.createHandover
+    if (!prefill || referenceLoading) return
+    navigate(location.pathname, { replace: true, state: null })
+  }, [location.pathname, location.state, navigate, referenceLoading])
 
   useEffect(() => {
     if (!currentResource) return undefined
@@ -836,31 +865,58 @@ export default function DeviceOperationsPage({ role }) {
           </div>
 
           <div className="device-operations__toolbar">
-            {currentResource.filters.map((filter) => (
-              <label className="device-operations__field device-operations__filter" key={filter.key}>
-                <FieldTitle optional>{filter.label}</FieldTitle>
-                <ClearableFilter
-                  kind="select"
-                  label={filter.label.toLowerCase()}
-                  onClear={() => updateFilter(filter.key, '')}
-                  value={activeFilters[filter.key] ?? ''}
-                >
-                  <span className="device-operations__select-wrap">
-                    <select
-                      value={activeFilters[filter.key] ?? ''}
-                      onChange={(event) => updateFilter(filter.key, event.target.value)}
-                    >
-                      <option value="">Tất cả</option>
-                      {filter.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                    </select>
-                    <ChevronDown size={14} />
-                  </span>
-                </ClearableFilter>
-              </label>
-            ))}
+            {currentResource.filters.map((filter) => {
+              const filterType = filter.type ?? 'select'
+              const filterOptions = filter.options ?? options[filter.optionsKey] ?? []
+              const clearKind = filterType === 'date'
+                ? 'date'
+                : ['select', 'searchable'].includes(filterType) ? 'select' : 'input'
+              return (
+                <label className="device-operations__field device-operations__filter" key={filter.key}>
+                  <FieldTitle optional>{filter.label}</FieldTitle>
+                  <ClearableFilter
+                    kind={clearKind}
+                    label={filter.label.toLowerCase()}
+                    onClear={() => updateFilter(filter.key, '')}
+                    value={activeFilters[filter.key] ?? ''}
+                  >
+                    {filterType === 'searchable' ? (
+                      <SearchableSelect
+                        onChange={(value) => updateFilter(filter.key, value)}
+                        options={[
+                          { value: '', label: filter.emptyLabel ?? 'Tất cả' },
+                          ...filterOptions,
+                        ]}
+                        placeholder={filter.placeholder ?? 'Tất cả'}
+                        value={activeFilters[filter.key] ?? ''}
+                      />
+                    ) : filterType === 'select' ? (
+                      <span className="device-operations__select-wrap">
+                        <select
+                          value={activeFilters[filter.key] ?? ''}
+                          onChange={(event) => updateFilter(filter.key, event.target.value)}
+                        >
+                          <option value="">Tất cả</option>
+                          {filterOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                        </select>
+                        <ChevronDown size={14} />
+                      </span>
+                    ) : (
+                      <input
+                        min={filter.min}
+                        onChange={(event) => updateFilter(filter.key, event.target.value)}
+                        step={filter.step}
+                        type={filterType}
+                        value={activeFilters[filter.key] ?? ''}
+                      />
+                    )}
+                  </ClearableFilter>
+                </label>
+              )
+            })}
             <div className="device-operations__filter-actions">
               <button className="button button--primary" type="button" onClick={applyFilters}>Lọc</button>
-              {Object.values(activeFilters).some(Boolean) && (
+              {(activeSection === 'disposals' || Object.values(activeFilters).some(Boolean)) && (
                 <button className="device-operations__clear-filter" type="button" onClick={clearFilters}>Xóa lọc</button>
               )}
             </div>
@@ -931,7 +987,7 @@ export default function DeviceOperationsPage({ role }) {
         </section>
       )}
 
-      {modal && (
+      {modal && (!referenceLoading || modal.mode !== 'create') && (
         <div className="device-operations__backdrop" role="presentation" onMouseDown={(event) => {
           if (event.target === event.currentTarget) setModal(null)
         }}>
@@ -978,7 +1034,7 @@ export default function DeviceOperationsPage({ role }) {
                     return (
                       <label className={`device-operations__field ${field.type === 'textarea' ? 'is-wide' : ''}`} key={field.name}>
                         <FieldTitle required={field.required} optional={field.optional || !field.required}>{field.label}</FieldTitle>
-                        {field.type === 'select' && field.name === 'categoryId' ? (
+                        {field.type === 'select' && (field.name === 'categoryId' || field.searchable) ? (
                           <SearchableSelect
                             defaultValue={String(inputValue)}
                             name={field.name}
@@ -986,7 +1042,7 @@ export default function DeviceOperationsPage({ role }) {
                               ...(!field.required ? [{ value: '', label: 'Không chọn' }] : []),
                               ...(field.options ?? []),
                             ]}
-                            placeholder={field.required ? 'Chọn danh mục thiết bị' : 'Không chọn'}
+                            placeholder={field.placeholder ?? (field.required ? `Chọn ${field.label.toLocaleLowerCase('vi')}` : 'Không chọn')}
                             required={field.required}
                           />
                         ) : field.type === 'select' ? (

@@ -158,7 +158,7 @@ export default function SettingsPage({ role }) {
           )}
         </div>
       )}
-      {user && <EmployeeHistoryPanel description="Lịch sử công tác của tài khoản hiện tại." user={user} />}
+      {user && <EmployeeHistoryPanel currentUserOnly description="Lịch sử công tác của tài khoản hiện tại." user={user} />}
       <form className="api-form" onSubmit={handleSubmit}>
         <h2>Đổi mật khẩu</h2>
         <label className="api-form__wide"><FieldTitle required>Mật khẩu hiện tại</FieldTitle>

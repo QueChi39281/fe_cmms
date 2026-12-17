@@ -22,13 +22,13 @@ function historyColumns(user) {
   ]
 }
 
-function PersonalEmployeeHistoryPanel({ user, description }) {
+function PersonalEmployeeHistoryPanel({ user, description, currentUserOnly }) {
   const [page, setPage] = useState(1)
   const params = new URLSearchParams({
-    userId: String(user?.id ?? 0),
     page: String(page),
     limit: String(pageSize),
   })
+  if (!currentUserOnly) params.set('userId', String(user?.id ?? 0))
   const { data, loading, error, reload } = useApi(`/employees/history?${params}`)
   const validResponse = Boolean(data && Array.isArray(data.items) && Number.isFinite(Number(data.total)))
   const responseError = data && !validResponse
@@ -76,7 +76,7 @@ function AllEmployeeHistoryPanel({ description }) {
         let currentPage = 1
         let total = 0
         do {
-          const result = await getEmployeeHistory({ page: currentPage, limit: historyFetchSize })
+          const result = await getEmployeeHistory({ me: false, page: currentPage, limit: historyFetchSize })
           if (!Array.isArray(result?.items) || !Number.isFinite(Number(result.total))) {
             throw new Error('Dữ liệu lịch sử công tác trả về không đúng định dạng.')
           }
@@ -162,8 +162,8 @@ function AllEmployeeHistoryPanel({ description }) {
   )
 }
 
-export default function EmployeeHistoryPanel({ user, description = 'Lịch sử công tác của tài khoản.' }) {
+export default function EmployeeHistoryPanel({ user, currentUserOnly = false, description = 'Lịch sử công tác của tài khoản.' }) {
   return user
-    ? <PersonalEmployeeHistoryPanel description={description} user={user} />
+    ? <PersonalEmployeeHistoryPanel currentUserOnly={currentUserOnly} description={description} user={user} />
     : <AllEmployeeHistoryPanel description={description} />
 }
