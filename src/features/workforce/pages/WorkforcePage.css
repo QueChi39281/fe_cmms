@@ -1,4 +1,9 @@
 .workforce-page { min-width: 0; }
+.employee-history-panel { display: grid; gap: 0; overflow: hidden; border: 1px solid #edf0f4; border-radius: 12px; background: #fff; box-shadow: 0 3px 14px #25354d05; }
+.employee-history-panel__header { padding: 17px 19px; border-bottom: 1px solid #edf0f4; background: #fff; }
+.employee-history-panel .workforce-history-filter { padding: 13px 18px; border-bottom: 1px solid #edf0f4; }
+.employee-history-panel .api-table-panel { border: 0; border-radius: 0; box-shadow: none; }
+.employee-history-panel .workforce-pagination { border: 0; border-radius: 0; background: #fff; }
 .workforce-heading { align-items: flex-end; }
 .workforce-tabs { display: flex; flex-wrap: wrap; gap: 7px; margin: 0 0 17px; padding: 5px; border: 1px solid #e8edf3; border-radius: 9px; background: #fff; }
 .workforce-tabs button { min-height: 34px; padding: 0 13px; border: 0; border-radius: 6px; color: #788493; background: transparent; font-size: 11px; font-weight: 600; cursor: pointer; }
@@ -9,12 +14,21 @@
 .workforce-panel__header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 17px 19px; border-bottom: 1px solid #eef1f5; }
 .workforce-panel__header h2 { margin: 0 0 5px; color: #354254; font-size: 14px; }
 .workforce-panel__header p { margin: 0; color: #8994a2; font-size: 10px; }
+.workforce-employee-filter__error { flex-basis: 100%; margin: 0 !important; }
 .workforce-form { margin: 14px 18px; }
 .workforce-filters, .workforce-lookup { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 13px 18px; }
 .workforce-filters label, .workforce-lookup label, .workforce-lookup__autocomplete { display: grid; min-width: 175px; gap: 5px; color: #677386; font-size: 10px; font-weight: 600; }
 .workforce-lookup--employee { align-items: flex-start; }
 .workforce-lookup--employee .workforce-lookup__autocomplete { max-width: 420px; flex: 1 1 260px; }
 .workforce-lookup--employee > .button { margin-top: 20px; }
+.workforce-employee-filter__submit { width: 35px; min-width: 35px; min-height: 35px; margin-top: 19px !important; padding: 0; }
+.workforce-employee-filter__input { position: relative; }
+.workforce-employee-filter__input input { width: 100%; padding-right: 36px; }
+.workforce-employee-filter__clear { position: absolute; top: 50%; right: 4px; display: grid; width: 27px; height: 27px; transform: translateY(-50%); place-items: center; padding: 0; border: 0; border-radius: 5px; color: #788493; background: transparent; cursor: pointer; }
+.workforce-employee-filter__clear:hover { color: #354254; background: #f0f2f5; }
+.workforce-employee-filter__clear:focus-visible { outline: 2px solid #7897ee; outline-offset: 1px; }
+.workforce-history-filter .workforce-employee-filter__input input { padding-right: 36px; }
+.workforce-history-filter .workforce-employee-filter__submit { margin-top: 0 !important; }
 .workforce-lookup__autocomplete { position: relative; }
 .workforce-filters input, .workforce-filters select, .workforce-lookup input, .workforce-end-tenure input { min-width: 0; height: 35px; padding: 0 8px; border: 1px solid #e1e6ed; border-radius: 6px; color: #344154; background: #fff; font: inherit; font-size: 10px; }
 .workforce-lookup__suggestions { position: static; max-height: 220px; overflow-y: auto; margin: 0; padding: 4px; border: 1px solid #dfe5ed; border-radius: 7px; background: #fff; box-shadow: 0 5px 16px rgb(34 49 73 / 14%); list-style: none; }

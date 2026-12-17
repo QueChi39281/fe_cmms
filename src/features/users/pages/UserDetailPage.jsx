@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Save } from 'lucide-react'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
+import EmployeeHistoryPanel from '../../workforce/components/EmployeeHistoryPanel.jsx'
 import { useApi } from '../../../hooks/useApi.js'
 import { useAuth } from '../../../hooks/useAuth.js'
 import { updateUser } from '../../../services/api/users.js'
@@ -26,9 +27,10 @@ export default function UserDetailPage({ role }) {
   const { userId } = useParams()
   const { user: currentUser, setUser } = useAuth()
   const [editing, setEditing] = useState(false)
+  const [historyVisible, setHistoryVisible] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const { data: user, loading, error, reload } = useApi(`/users/${encodeURIComponent(userId)}`)
-  const isOwnAccount = Number(currentUser?.id) === Number(userId)
+  const isOwnAccount = Number(currentUser?.id) === Number(user?.id)
 
   async function handleUpdate(event) {
     event.preventDefault()
@@ -76,6 +78,8 @@ export default function UserDetailPage({ role }) {
     ['Ngày tạo tài khoản', formatDate(user.createdAt)],
     ['Cập nhật lần cuối', formatDate(user.updatedAt)],
   ]
+  const backPath = `/${role.id}/${role.id === 'admin' ? 'users' : role.id === 'technician' ? 'work-orders' : 'requests'}`
+  const backLabel = role.id === 'admin' ? 'Quay lại danh sách người dùng' : 'Quay lại'
 
   return (
     <section className="resource-page">
@@ -83,9 +87,8 @@ export default function UserDetailPage({ role }) {
         <div><h1>{user.username}</h1><p className="page-description">Thông tin tài khoản đầy đủ. Chỉ một số trường có thể chỉnh sửa.</p></div>
         <div className="row-actions">
           {isOwnAccount && <button className="button button--primary" onClick={() => setEditing((value) => !value)} type="button">{editing ? 'Đóng chỉnh sửa' : 'Chỉnh sửa thông tin'}</button>}
-          <Link className="button button--secondary" to={`/${role.id}/${role.id === 'admin' ? 'users' : role.id === 'technician' ? 'work-orders' : 'requests'}`}>
-            {role.id === 'admin' ? 'Quay lại danh sách người dùng' : 'Quay lại'}
-          </Link>
+          {role.id === 'admin' && <button className="button button--secondary" onClick={() => setHistoryVisible((visible) => !visible)} type="button">{historyVisible ? 'Ẩn lịch sử công tác' : 'Lịch sử công tác'}</button>}
+          <Link className="button button--secondary" to={backPath}>{backLabel}</Link>
         </div>
       </div>
       {editing && isOwnAccount && (
@@ -114,6 +117,13 @@ export default function UserDetailPage({ role }) {
           ))}
         </dl>
       </section>
+      {role.id === 'admin' && historyVisible && (
+        <EmployeeHistoryPanel
+          description={`Lịch sử công tác của ${user.fullname || user.username}.`}
+          key={user.id}
+          user={user}
+        />
+      )}
     </section>
   )
 }

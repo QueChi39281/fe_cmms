@@ -6,6 +6,7 @@ import { useAuth } from '../../../hooks/useAuth.js'
 import { changePassword } from '../../../services/api/auth.js'
 import { updateUser } from '../../../services/api/users.js'
 import { notifyRequestError, notifyToast } from '../../../services/feedback/toast.js'
+import EmployeeHistoryPanel from '../../workforce/components/EmployeeHistoryPanel.jsx'
 
 const roleLabels = {
   ADMIN: 'Quản trị viên',
@@ -157,6 +158,7 @@ export default function SettingsPage({ role }) {
           )}
         </div>
       )}
+      {user && <EmployeeHistoryPanel description="Lịch sử công tác của tài khoản hiện tại." user={user} />}
       <form className="api-form" onSubmit={handleSubmit}>
         <h2>Đổi mật khẩu</h2>
         <label className="api-form__wide"><FieldTitle required>Mật khẩu hiện tại</FieldTitle>

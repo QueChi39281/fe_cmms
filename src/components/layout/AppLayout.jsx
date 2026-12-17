@@ -487,10 +487,10 @@ export default function AppLayout({ role }) {
             <div><strong>Cần trợ giúp?</strong><span>Liên hệ bộ phận hỗ trợ</span></div>
           </div>
           <div className="profile">
-            <div className="profile__account">
+            <Link aria-label="Mở cài đặt cá nhân" className="profile__account" to={`/${role.id}/settings`}>
               <span className="avatar avatar--profile">{initials}</span>
               <span className="profile__details"><strong>{user?.fullname || user?.username || 'Tài khoản'}</strong><small>{role.label}</small></span>
-            </div>
+            </Link>
             <button aria-label="Đăng xuất" className="profile__logout" onClick={handleSignOut} title="Đăng xuất" type="button">
               <LogOut size={17} />
             </button>
