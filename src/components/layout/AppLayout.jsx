@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { Bell, CircleHelp, LogOut, Menu } from 'lucide-react'
+import { ArrowUp, Bell, CircleHelp, LogOut, Menu } from 'lucide-react'
 import { appLogo, appName } from '../../config/branding.js'
 import { navigationByRole, roles } from '../../config/navigation.js'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -585,6 +585,15 @@ export default function AppLayout({ role }) {
         </header>
         <div className="page-content"><Outlet /></div>
       </main>
+      <button
+        aria-label="Quay lại đầu trang"
+        className="back-to-top"
+        onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+        type="button"
+      >
+        <ArrowUp aria-hidden="true" size={19} />
+        <span aria-hidden="true" className="back-to-top__label">Quay lại đầu trang</span>
+      </button>
     </div>
   )
 }

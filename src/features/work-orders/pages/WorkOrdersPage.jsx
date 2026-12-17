@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { ExternalLink, Eye, LayoutGrid, Plus, RefreshCw, Table, X } from 'lucide-react'
+import { Check, ExternalLink, Eye, LayoutGrid, Play, Plus, RefreshCw, RotateCcw, Table, ThumbsDown, ThumbsUp, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import { TaskInventoryUsagePanel, TaskRetrieveHandoverPanel } from '../components/WorkOrderTaskActions.jsx'
 import { getEmployeeById, getEmployees } from '../../../services/api/employees.js'
@@ -59,6 +59,15 @@ const transitionLabels = {
   fail: 'Đánh giá không đạt',
 }
 
+const transitionIcons = {
+  start: Play,
+  end: Check,
+  cancel: X,
+  reopen: RotateCcw,
+  pass: ThumbsUp,
+  fail: ThumbsDown,
+}
+
 const proposalStatusLabels = {
   pending: 'Chờ xác nhận',
   approved: 'Đã duyệt',
@@ -107,6 +116,16 @@ function formatDate(value) {
 
 function formatDetailDate(value) {
   return formatDateValue(value)
+}
+
+function normalizeFilterText(value) {
+  return String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLocaleLowerCase('vi')
+    .trim()
 }
 
 function formatDateTimeInput(value) {
@@ -232,9 +251,54 @@ export default function WorkOrdersPage({ role }) {
     || (role.id === 'technician' && isTechnicianAssignedToDetailTask)
     || (role.id === 'equipment-user' && isEmployeeTaskInList),
   )
-  const query = useMemo(() => Object.fromEntries(
-    Object.entries(appliedFilters).filter(([, value]) => value),
-  ), [appliedFilters])
+  const taskCodeSearch = appliedFilters.search.match(/^TASK-(\d+)$/i)?.[1] ?? ''
+  const query = useMemo(() => {
+    const result = Object.fromEntries(
+      Object.entries(appliedFilters).filter(([key, value]) => (
+        value
+        && !['tag', 'stage', 'deviceId'].includes(key)
+        && !(key === 'search' && taskCodeSearch)
+      )),
+    )
+    const tagMatch = Object.entries(tagLabels).find(([tag, label]) => (
+      [tag, label].some((value) => normalizeFilterText(value) === normalizeFilterText(appliedFilters.tag))
+    ))
+    const stageMatch = stages.find((stage) => (
+      [stage.id, stage.label].some((value) => normalizeFilterText(value) === normalizeFilterText(appliedFilters.stage))
+    ))
+    const deviceFilter = normalizeFilterText(appliedFilters.deviceId)
+    const deviceMatch = deviceFilterOptions.find((device) => (
+      normalizeFilterText(device.code) === deviceFilter || String(device.id) === appliedFilters.deviceId.trim()
+    ))
+    if (tagMatch) result.tag = tagMatch[0]
+    if (stageMatch) result.stage = stageMatch.id
+    if (deviceMatch) result.deviceId = String(deviceMatch.id)
+    return result
+  }, [appliedFilters, deviceFilterOptions, taskCodeSearch])
+  const filteredTasks = useMemo(() => {
+    const tagFilter = normalizeFilterText(appliedFilters.tag)
+    const stageFilter = normalizeFilterText(appliedFilters.stage)
+    const deviceFilter = normalizeFilterText(appliedFilters.deviceId)
+
+    return tasks.filter((task) => {
+      if (taskCodeSearch && Number(task.id) !== Number(taskCodeSearch)) return false
+      if (tagFilter && !normalizeFilterText(`${tagLabels[task.tag] ?? ''} ${task.tag ?? ''}`).includes(tagFilter)) {
+        return false
+      }
+      if (stageFilter && !normalizeFilterText(`${stages.find((stage) => stage.id === task.stage)?.label ?? ''} ${task.stage ?? ''}`).includes(stageFilter)) {
+        return false
+      }
+      if (deviceFilter) {
+        const deviceId = Number(task.deviceId)
+        const device = deviceFilterOptions.find((item) => Number(item.id) === deviceId)
+        const deviceText = task.deviceId
+          ? `${taskDeviceCodes[deviceId] ?? device?.code ?? ''} ${device?.model ?? ''} ${deviceId}`
+          : 'chua lien ket'
+        if (!normalizeFilterText(deviceText).includes(deviceFilter)) return false
+      }
+      return true
+    })
+  }, [appliedFilters, taskCodeSearch, taskDeviceCodes, tasks, deviceFilterOptions])
 
   useEffect(() => {
     if (prefillTicketId === null) return
@@ -838,6 +902,14 @@ export default function WorkOrdersPage({ role }) {
 
   const tableColumns = [
     {
+      key: 'taskCode',
+      label: 'Mã công việc',
+      sortable: true,
+      sticky: true,
+      sortValue: (task) => Number(task.id),
+      render: (task) => `TASK-${task.id}`,
+    },
+    {
       key: 'title',
       label: 'Tiêu đề',
       sortable: true,
@@ -1344,30 +1416,31 @@ export default function WorkOrdersPage({ role }) {
       )}
 
       <form className="filter-grid task-filter-grid" onSubmit={applyFilters}>
-        <label>Tìm theo tiêu đề<input onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))} value={filters.search} /></label>
+        <label>Tìm theo tiêu đề hoặc mã công việc<input onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))} value={filters.search} /></label>
         <label>Loại công việc
-          <select onChange={(event) => setFilters((current) => ({ ...current, tag: event.target.value }))} value={filters.tag}>
-            <option value="">Tất cả loại</option>
-            {Object.entries(tagLabels).map(([tag, label]) => <option key={tag} value={tag}>{label}</option>)}
-          </select>
+        <input list="task-tag-options" onChange={(event) => setFilters((current) => ({ ...current, tag: event.target.value }))} value={filters.tag} />
+        <datalist id="task-tag-options">
+          {Object.entries(tagLabels).map(([tag, label]) => <option key={tag} value={label} />)}
+        </datalist>
         </label>
         <label>Trạng thái
-          <select onChange={(event) => setFilters((current) => ({ ...current, stage: event.target.value }))} value={filters.stage}>
-            <option value="">Tất cả trạng thái</option>
-            {stages.map((stage) => <option key={stage.id} value={stage.id}>{stage.label}</option>)}
-          </select>
+        <input list="task-stage-options" onChange={(event) => setFilters((current) => ({ ...current, stage: event.target.value }))} value={filters.stage} />
+        <datalist id="task-stage-options">
+          {stages.map((stage) => <option key={stage.id} value={stage.label} />)}
+        </datalist>
         </label>
         <label>Thiết bị
-          <select
-            disabled={deviceFilterOptionsLoading || Boolean(deviceFilterOptionsError)}
+        <input
+          list="task-device-options"
             onChange={(event) => setFilters((current) => ({ ...current, deviceId: event.target.value }))}
             value={filters.deviceId}
-          >
-            <option value="">{deviceFilterOptionsLoading ? 'Đang tải thiết bị...' : 'Tất cả thiết bị'}</option>
+          placeholder={deviceFilterOptionsLoading ? 'Đang tải thiết bị...' : 'Mã hoặc model thiết bị'}
+        />
+        <datalist id="task-device-options">
             {deviceFilterOptions.map((device) => (
-              <option key={device.id} value={device.id}>{device.code} - {device.model || 'Không rõ model'}</option>
+            <option key={device.id} value={device.code}>{device.model || 'Không rõ model'}</option>
             ))}
-          </select>
+        </datalist>
         </label>
         {deviceFilterOptionsError && (
           <div className="api-feedback api-feedback--error" role="alert">
@@ -1384,14 +1457,14 @@ export default function WorkOrdersPage({ role }) {
           </div>
         )}
         {canFilterMine && (
-          <label>Phạm vi Task
+          <label>Phạm vi
             <select onChange={(event) => setFilters((current) => ({ ...current, me: event.target.value }))} value={filters.me}>
-              <option value="false">Tất cả Task</option>
-              <option value="true">Task của tôi</option>
+              <option value="false">Tất cả</option>
+              <option value="true">Của tôi</option>
             </select>
           </label>
         )}
-        <label>Lịch bắt đầu từ<input onChange={(event) => setFilters((current) => ({ ...current, from: event.target.value }))} type="date" value={filters.from} /></label>
+        <label>Từ ngày<input onChange={(event) => setFilters((current) => ({ ...current, from: event.target.value }))} type="date" value={filters.from} /></label>
         <label>Đến ngày<input onChange={(event) => setFilters((current) => ({ ...current, to: event.target.value }))} type="date" value={filters.to} /></label>
         <div className="filter-grid__actions">
           <button className="button button--primary" type="submit">Lọc Task</button>
@@ -1416,18 +1489,25 @@ export default function WorkOrdersPage({ role }) {
                   aria-label={`Chi tiết công việc ${task.title || ''}`}
                   className="button button--secondary"
                   onClick={() => openTaskDetails(task.id)}
-                  title="Chi tiết"
+                  title="Chi tiết công việc"
                   type="button"
                 ><Eye aria-hidden="true" size={14} /></button>
-                {transitions.map((transition) => (
-                  <button
-                    className="button button--secondary"
-                    disabled={pendingTaskId !== null}
-                    key={transition.action}
-                    onClick={() => handleTransition(task, transition)}
-                    type="button"
-                  >{pendingTaskId === Number(task.id) ? 'Đang cập nhật...' : transitionLabels[transition.action]}</button>
-                ))}
+                {transitions.map((transition) => {
+                  const TransitionIcon = transitionIcons[transition.action]
+                  const pending = pendingTaskId === Number(task.id)
+                  const label = transitionLabels[transition.action]
+                  return (
+                    <button
+                      aria-label={pending ? `Đang cập nhật: ${label}` : label}
+                      className="button button--secondary task-table__icon-button"
+                      disabled={pendingTaskId !== null}
+                      key={transition.action}
+                      onClick={() => handleTransition(task, transition)}
+                      title={pending ? 'Đang cập nhật...' : label}
+                      type="button"
+                    ><TransitionIcon aria-hidden="true" size={14} /></button>
+                  )
+                })}
               </div>
             )
           }}
@@ -1435,13 +1515,13 @@ export default function WorkOrdersPage({ role }) {
           error={loadError}
           loading={loading}
           onRetry={reload}
-          rows={tasks}
+          rows={filteredTasks}
         />
       ) : (
       <div className="task-board" aria-label="Bảng Task theo trạng thái" aria-busy={loading}>
           {stages.map((stage) => {
-            const columnTasks = tasks.filter((task) => task.stage === stage.id)
-            const isValidDrop = draggedTaskId !== null && tasks.some((task) =>
+            const columnTasks = filteredTasks.filter((task) => task.stage === stage.id)
+            const isValidDrop = draggedTaskId !== null && filteredTasks.some((task) =>
               Number(task.id) === Number(draggedTaskId)
               && getTransitions(task, role.id, employeeId, assignedTaskIds).some((item) => item.stage === stage.id),
             )
@@ -1491,6 +1571,7 @@ export default function WorkOrdersPage({ role }) {
                       >
                         <div className="task-card__topline">
                           <span className="task-card__tag">{tagLabels[task.tag] ?? task.tag}</span>
+                          <span className="task-card__id">TASK-{task.id}</span>
                         </div>
                         <h3>{task.title}</h3>
                         {task.content && <p className="task-card__content">{task.content}</p>}

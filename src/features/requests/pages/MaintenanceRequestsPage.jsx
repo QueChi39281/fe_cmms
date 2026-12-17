@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { CalendarDays, Check, CheckCircle2, Eye, Plus, Trash2, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import ImageThumbnail from '../../../components/common/ImageThumbnail.jsx'
@@ -155,7 +155,12 @@ async function getAllAssignedDevices() {
 }
 
 export default function MaintenanceRequestsPage({ role }) {
+  const location = useLocation()
   const navigate = useNavigate()
+  const requestedTicketId = Number(location.state?.openTicketId)
+  const initialOpenTicketId = Number.isSafeInteger(requestedTicketId) && requestedTicketId > 0
+    ? requestedTicketId
+    : null
   const [filters, setFilters] = useState({ priority: '', from: '', to: '' })
   const [dateEditing, setDateEditing] = useState({ from: false, to: false })
   const dateInputRefs = useRef({ from: null, to: null })
@@ -174,9 +179,9 @@ export default function MaintenanceRequestsPage({ role }) {
   const [editingTicket, setEditingTicket] = useState(null)
   const [submitting, setSubmitting] = useState(false)
   const [pendingTicketId, setPendingTicketId] = useState(null)
-  const [detailsId, setDetailsId] = useState(null)
+  const [detailsId, setDetailsId] = useState(initialOpenTicketId)
   const [detailsData, setDetailsData] = useState(null)
-  const [detailsLoading, setDetailsLoading] = useState(false)
+  const [detailsLoading, setDetailsLoading] = useState(initialOpenTicketId !== null)
   const [detailsError, setDetailsError] = useState(null)
   const [detailsReloadKey, setDetailsReloadKey] = useState(0)
   const [employeeById, setEmployeeById] = useState({})
@@ -196,6 +201,11 @@ export default function MaintenanceRequestsPage({ role }) {
     setError(null)
     setReloadKey((key) => key + 1)
   }
+
+  useEffect(() => {
+    if (initialOpenTicketId === null) return
+    navigate(location.pathname, { replace: true, state: null })
+  }, [initialOpenTicketId, location.pathname, navigate])
 
   useEffect(() => {
     let active = true

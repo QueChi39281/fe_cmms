@@ -15,6 +15,9 @@
 .work-order-detail__grid > div { min-width: 0; padding-bottom: 9px; border-bottom: 1px solid #eef1f5; }
 .work-order-detail__grid dt { margin-bottom: 4px; color: #8994a2; font-size: 10px; }
 .work-order-detail__grid dd { margin: 0; color: #394555; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.work-order-detail__time-group { padding-top: 12px; border-top: 1px solid #eef1f5; }
+.work-order-detail__time-group h3 { margin: 0; color: #536071; font-size: 12px; }
+.work-order-detail__time-group .work-order-detail__grid { padding-top: 8px; }
 .work-order-detail__content { grid-column: 1 / -1; }
 .work-order-detail__content dd { white-space: pre-wrap; }
 .work-order-detail__notice { margin: 10px 0 0; color: #758092; font-size: 11px; line-height: 1.5; }

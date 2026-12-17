@@ -56,6 +56,12 @@
 .avatar--top { width: 31px; height: 31px; padding: 0; border: 0; color: #8561bc; background: #f0eaff; font: inherit; font-size: 9px; cursor: pointer; }
 .avatar--top:hover { box-shadow: 0 0 0 3px #f0eaff; }
 .page-content { width: 100%; max-width: 1500px; margin: 0 auto; padding: 31px 34px 40px; }
+.back-to-top { position: fixed; z-index: 40; right: 24px; bottom: 24px; display: flex; width: 50px; height: 50px; align-items: center; justify-content: flex-start; gap: 0; overflow: hidden; padding: 0 15px; border: 0; border-radius: 999px; color: #fff; background: #3867e8; box-shadow: 0 6px 18px rgb(34 65 143 / 25%); cursor: pointer; transition: width .22s ease, background .18s ease, box-shadow .18s ease; }
+.back-to-top:hover, .back-to-top:focus-visible { width: 190px; background: #2957d2; box-shadow: 0 8px 22px rgb(34 65 143 / 32%); }
+.back-to-top:focus-visible { outline: 3px solid #9db5ff; outline-offset: 3px; }
+.back-to-top svg { flex: 0 0 19px; }
+.back-to-top__label { max-width: 0; overflow: hidden; margin-left: 0; opacity: 0; font-size: 12px; font-weight: 600; white-space: nowrap; transition: max-width .22s ease, margin-left .22s ease, opacity .16s ease; }
+.back-to-top:hover .back-to-top__label, .back-to-top:focus-visible .back-to-top__label { max-width: 145px; margin-left: 9px; opacity: 1; }
 .menu-toggle { display: grid; width: 32px; height: 32px; flex: 0 0 32px; place-items: center; border: 0; border-radius: 7px; color: #536071; background: #f2f4f8; cursor: pointer; }
 .menu-toggle:hover { color: #3867e8; background: #eef3ff; }
 .sidebar-scrim { display: none; }
@@ -76,6 +82,10 @@
   .topbar__actions { gap: 11px; margin-left: auto; }
   .role-switcher select { max-width: 135px; }
   .page-content { padding: 25px 17px 30px; }
+  .back-to-top { right: 16px; bottom: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .back-to-top, .back-to-top__label { transition: none; }
 }
 @media (min-width: 761px) {
   .sidebar, .main-area { transition: width .22s ease, margin-left .22s ease; }

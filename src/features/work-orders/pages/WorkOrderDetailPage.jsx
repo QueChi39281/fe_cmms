@@ -186,7 +186,7 @@ export default function WorkOrderDetailPage({ role }) {
   const validTaskId = Number.isInteger(taskId) && taskId > 0
   const [taskResult, setTaskResult] = useState({ id: null, task: null, error: null, loading: true })
   const [assignmentResult, setAssignmentResult] = useState({ id: null, assigned: false, error: null })
-  const [creatorResult, setCreatorResult] = useState({ id: null, name: null, error: null })
+  const [creatorResult, setCreatorResult] = useState({ id: null, name: null, userId: null, error: null })
   const [deviceResult, setDeviceResult] = useState({ id: null, code: null, error: null })
   const [ticketResult, setTicketResult] = useState({ id: null, label: null, error: null })
   const [damageReportResult, setDamageReportResult] = useState({ taskId: null, reports: [], error: null })
@@ -436,9 +436,10 @@ export default function WorkOrderDetailPage({ role }) {
         .then((employee) => active && setCreatorResult({
           id: Number(detailCreatorId),
           name: employee?.user?.fullname || employee?.user?.username || null,
+          userId: employee?.user?.id ? Number(employee.user.id) : null,
           error: null,
         }))
-        .catch((error) => active && setCreatorResult({ id: Number(detailCreatorId), name: null, error }))
+        .catch((error) => active && setCreatorResult({ id: Number(detailCreatorId), name: null, userId: null, error }))
     }
     if (detailDeviceId) {
       getEquipmentById(detailDeviceId)
@@ -699,6 +700,9 @@ export default function WorkOrderDetailPage({ role }) {
   const creatorName = creatorResult.id === Number(task.creatorId)
     ? creatorResult.error ? 'Không tải được tên người tạo' : creatorResult.name || 'Không có tên người tạo'
     : task.creatorId ? 'Đang tải...' : '—'
+  const creatorLink = creatorResult.id === Number(task.creatorId) && creatorResult.userId
+    ? <Link className="device-code-link" to={`/${role.id}/users/${creatorResult.userId}`}>{creatorName}</Link>
+    : creatorName
   const deviceCode = deviceResult.id === Number(task.deviceId)
     ? deviceResult.error ? 'Không tải được mã thiết bị' : deviceResult.code || 'Không có mã thiết bị'
     : task.deviceId ? 'Đang tải...' : 'Chưa liên kết'
@@ -707,22 +711,36 @@ export default function WorkOrderDetailPage({ role }) {
     : ticketResult.id === Number(task.ticketId)
       ? ticketResult.error ? 'Không tải được thông tin yêu cầu' : ticketResult.label || 'Yêu cầu sửa chữa'
       : 'Đang tải...'
+  const ticketLink = task.ticketId && role.id !== 'technician'
+    ? (
+      <Link
+        className="device-code-link"
+        state={{ openTicketId: Number(task.ticketId) }}
+        to={`/${role.id}/requests`}
+      >{ticketLabel}</Link>
+    )
+    : ticketLabel
   const linkedDeviceCode = task.ticketId && task.deviceId
     ? <Link className="device-code-link" to={`/${role.id}/equipment/${task.deviceId}`}>{deviceCode}</Link>
     : deviceCode
   const taskFields = [
+    ['Mã công việc', `TASK-${task.id}`],
     ['Tiêu đề', task.title || '—'],
-    ['Người tạo', creatorName],
+    ['Người tạo', creatorLink],
     ['Loại công việc', taskTags[task.tag] ?? task.tag ?? '—'],
     ['Trạng thái', taskStages[task.stage] ?? task.stage ?? '—'],
     ['Thiết bị', linkedDeviceCode],
-    ['Yêu cầu sửa chữa', ticketLabel],
-    ['Lịch bắt đầu', formatDate(task.scheduledStartAt)],
-    ['Lịch kết thúc', formatDate(task.scheduledEndAt)],
-    ['Bắt đầu thực tế', formatDate(task.actualStartAt)],
-    ['Kết thúc thực tế', formatDate(task.actualEndAt)],
+    ['Yêu cầu sửa chữa', ticketLink],
     ['Ngày tạo', formatDate(task.createdAt)],
     ['Cập nhật lần cuối', formatDate(task.updatedAt)],
+  ]
+  const scheduledFields = [
+    ['Bắt đầu', formatDate(task.scheduledStartAt)],
+    ['Kết thúc', formatDate(task.scheduledEndAt)],
+  ]
+  const actualFields = [
+    ['Bắt đầu', formatDate(task.actualStartAt)],
+    ['Kết thúc', formatDate(task.actualEndAt)],
   ]
 
   return (
@@ -837,6 +855,18 @@ export default function WorkOrderDetailPage({ role }) {
             {taskFields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || '—'}</dd></div>)}
             <div className="work-order-detail__content"><dt>Nội dung</dt><dd>{task.content || '—'}</dd></div>
           </dl>
+          <section aria-label="Thời gian dự kiến" className="work-order-detail__time-group">
+            <h3>Thời gian dự kiến</h3>
+            <dl className="work-order-detail__grid">
+              {scheduledFields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || '—'}</dd></div>)}
+            </dl>
+          </section>
+          <section aria-label="Thời gian thực tế" className="work-order-detail__time-group">
+            <h3>Thời gian thực tế</h3>
+            <dl className="work-order-detail__grid">
+              {actualFields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || '—'}</dd></div>)}
+            </dl>
+          </section>
         </details>
         {role.id === 'technician' && isAssigned && (
           <div className="work-order-detail__task-tools">
