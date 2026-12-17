@@ -5,6 +5,7 @@ import {
   Check,
   ClipboardList,
   Cpu,
+  History,
   LayoutDashboard,
   Settings,
   TrendingUp,
@@ -32,6 +33,7 @@ export const navigationByRole = {
     { label: 'Người dùng', path: 'users', icon: Users },
     { label: 'Báo cáo', path: 'reports', icon: BarChart3 },
     { label: 'Kho tri thức AI', path: 'ai-knowledge', icon: Bot },
+    { label: 'Lịch sử thao tác', path: 'audits', icon: History },
     { label: 'Cài đặt cá nhân', path: 'settings', icon: Settings },
   ],
   manager: [

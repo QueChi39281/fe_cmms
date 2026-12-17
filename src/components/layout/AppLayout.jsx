@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowUp, Bell, CircleHelp, LogOut, Menu } from 'lucide-react'
+import { ArrowUp, Bell, LogOut, Menu } from 'lucide-react'
 import { appLogo, appName } from '../../config/branding.js'
 import { navigationByRole, roles } from '../../config/navigation.js'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -482,10 +482,6 @@ export default function AppLayout({ role }) {
           ))}
         </nav>
         <div className="sidebar__bottom">
-          <div className="help-card">
-            <span className="help-card__icon"><CircleHelp size={16} /></span>
-            <div><strong>Cần trợ giúp?</strong><span>Liên hệ bộ phận hỗ trợ</span></div>
-          </div>
           <div className="profile">
             <Link aria-label="Mở cài đặt cá nhân" className="profile__account" to={`/${role.id}/settings`}>
               <span className="avatar avatar--profile">{initials}</span>

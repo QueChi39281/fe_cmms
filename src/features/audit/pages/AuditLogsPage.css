@@ -1,0 +1,29 @@
+.audit-logs-page .api-table-panel { overflow: visible; }
+.audit-logs-page .api-table { min-width: 760px; }
+.audit-logs-page .api-table th:first-child,
+.audit-logs-page .api-table td:first-child { width: 36%; min-width: 280px; max-width: 480px; }
+.audit-logs-page .api-table td:first-child { color: #354254; font-weight: 600; }
+.audit-logs-page .api-table td:last-child,
+.audit-logs-page .api-table th:last-child { min-width: 132px; white-space: nowrap; }
+.audit-severity { display: inline-flex; padding: 5px 8px; border-radius: 999px; color: #526071; background: #f0f2f5; font-size: 10px; white-space: nowrap; }
+.audit-severity--info { color: #28559e; background: #deebff; }
+.audit-severity--warning { color: #9a671b; background: #fff3dc; }
+.audit-severity--critical { color: #a64343; background: #fff0ef; }
+.audit-details-modal { width: min(760px, 100%); max-height: min(90vh, 820px); overflow-y: auto; }
+.audit-details-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; margin: 0; }
+.audit-details-grid > div { min-width: 0; padding-bottom: 9px; border-bottom: 1px solid #f0f2f5; }
+.audit-details-grid dt { margin-bottom: 5px; color: #8a94a2; font-size: 10px; }
+.audit-details-grid dd { margin: 0; color: #394555; font-size: 11px; overflow-wrap: anywhere; }
+.audit-details-grid dd a { color: #3867e8; font-weight: 600; }
+.audit-details-grid__changes { grid-column: 1 / -1; }
+.audit-details-grid__changes dd { display: grid; gap: 8px; }
+.audit-change { display: grid; grid-template-columns: minmax(100px, .7fr) minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; gap: 8px; padding: 9px; border: 1px solid #edf0f4; border-radius: 7px; background: #fbfcfe; }
+.audit-change strong { color: #536071; overflow-wrap: anywhere; }
+.audit-change > span { overflow-wrap: anywhere; white-space: pre-wrap; }
+.audit-change .audit-change__arrow { color: #8994a2; }
+@media (max-width: 600px) {
+  .audit-details-grid { grid-template-columns: 1fr; }
+  .audit-details-grid__changes { grid-column: auto; }
+  .audit-change { grid-template-columns: 1fr; }
+  .audit-change__arrow { display: none; }
+}

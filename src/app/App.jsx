@@ -7,9 +7,11 @@ import EquipmentDetailPage from '../features/equipment/pages/EquipmentDetailPage
 import DeviceOperationsPage from '../features/device-operations/pages/DeviceOperationsPage.jsx'
 import InventoryPage from '../features/inventory/pages/InventoryPage.jsx'
 import InventoryDetailPage from '../features/inventory/pages/InventoryDetailPage.jsx'
+import AuditLogsPage from '../features/audit/pages/AuditLogsPage.jsx'
 import MaintenanceRequestsPage from '../features/requests/pages/MaintenanceRequestsPage.jsx'
 import AiKnowledgePage from '../features/ai/pages/AiKnowledgePage.jsx'
 import WorkforcePage from '../features/workforce/pages/WorkforcePage.jsx'
+import EmployeeDetailPage from '../features/workforce/pages/EmployeeDetailPage.jsx'
 import WorkOrdersPage from '../features/work-orders/pages/WorkOrdersPage.jsx'
 import WorkOrderDetailPage from '../features/work-orders/pages/WorkOrderDetailPage.jsx'
 import UsersPage from '../features/users/pages/UsersPage.jsx'
@@ -36,6 +38,7 @@ const pageByPath = {
   workforce: WorkforcePage,
   users: UsersPage,
   reports: ReportsPage,
+  audits: AuditLogsPage,
   settings: SettingsPage,
 }
 
@@ -67,6 +70,7 @@ function RoleRoutes() {
       <Route path="inventory/:itemId" element={<InventoryDetailPage role={role} />} />
       <Route path="work-orders/:taskId" element={<WorkOrderDetailPage role={role} />} />
       <Route path="users/:userId" element={<UserDetailPage role={role} />} />
+      {role.id === 'admin' && <Route path="workforce/employees/:employeeId" element={<EmployeeDetailPage role={role} />} />}
       {navigationByRole[role.id]
         .filter((item) => item.path !== 'dashboard')
         .map((item) => {
