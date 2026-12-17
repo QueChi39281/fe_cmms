@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, Search, X } from 'lucide-react'
+import ClearableFilter from '../../../components/forms/ClearableFilter.jsx'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
 import SearchableSelect from '../../../components/forms/SearchableSelect.jsx'
 import EmployeeHistoryPanel from '../components/EmployeeHistoryPanel.jsx'
@@ -759,10 +760,20 @@ function ExpertisesPanel({ canCreate, canAssign }) {
           </form>
         )}
         <form className="workforce-lookup workforce-expertise-search" onSubmit={lookupExpertise}>
-          <label><FieldTitle required>Mã hoặc tên chuyên môn</FieldTitle><input list="workforce-expertise-options" onChange={(event) => setExpertiseSearch(event.target.value)} required value={expertiseSearch} />
+          <label><FieldTitle required>Mã hoặc tên chuyên môn</FieldTitle>
+            <ClearableFilter
+              label="chuyên môn"
+              onClear={() => {
+                setExpertiseSearch('')
+                setExpertiseId('')
+              }}
+              value={expertiseSearch}
+            >
+              <input list="workforce-expertise-options" onChange={(event) => setExpertiseSearch(event.target.value)} required value={expertiseSearch} />
+            </ClearableFilter>
             <datalist id="workforce-expertise-options">{rows.flatMap((item) => [<option key={`${item.id}-code`} value={item.code} />, <option key={`${item.id}-name`} value={item.name} />])}</datalist>
           </label>
-          <button className="button button--secondary" type="submit">Tra cứu</button>
+          <button className="button button--secondary" type="submit">Lọc</button>
         </form>
         {expertiseId && <ExpertiseLookup search={expertiseId} />}
         <RequestState error={error} loading={loading} reload={reload} />

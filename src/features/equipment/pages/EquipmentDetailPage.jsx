@@ -139,7 +139,6 @@ function DeviceTaskHistory({ deviceId, role }) {
   }, [canViewAllTasks, deviceId, reloadKey])
 
   const columns = [
-    { key: 'index', label: 'STT', render: (_task, index) => index + 1 },
     {
       key: 'title',
       label: 'Tiêu đề',
@@ -463,11 +462,6 @@ export default function EquipmentDetailPage({ role }) {
     .sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime())
   const specificationRows = getSpecificationRows(device.specifications)
   const historyColumns = [
-    {
-      key: 'serialNumber',
-      label: 'STT',
-      render: (_entry, index) => (Number(history?.page ?? historyPage) - 1) * Number(history?.limit ?? 20) + index + 1,
-    },
     { key: 'oldState', label: 'Trạng thái trước', sortable: true, sortValue: (entry) => equipmentStateSortValue(entry.oldState), render: (entry) => equipmentStates[entry.oldState] ?? entry.oldState },
     { key: 'newState', label: 'Trạng thái mới', sortable: true, sortValue: (entry) => equipmentStateSortValue(entry.newState), render: (entry) => equipmentStates[entry.newState] ?? entry.newState },
     {

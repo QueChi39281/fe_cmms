@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, Camera, Check, ChevronDown, Eye, ImagePlus, Pencil, Plus, RefreshCw, RotateCcw, Trash2, Upload, X,
 } from 'lucide-react'
+import ClearableFilter from '../../../components/forms/ClearableFilter.jsx'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
 import SearchableSelect from '../../../components/forms/SearchableSelect.jsx'
 import ImageThumbnail from '../../../components/common/ImageThumbnail.jsx'
@@ -274,9 +275,11 @@ function inputDateTime(value) {
   return local.toISOString().slice(0, 16)
 }
 
-function buildQuery(page, filterKey, filterValue, showAllAssignments) {
+function buildQuery(page, filters, showAllAssignments) {
   const params = new URLSearchParams({ page: String(page), limit: String(PAGE_LIMIT) })
-  if (filterKey && filterValue !== '') params.set(filterKey, filterValue)
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value !== '') params.set(key, value)
+  })
   if (showAllAssignments) params.set('me', 'false')
   return `?${params.toString()}`
 }
@@ -365,6 +368,7 @@ export default function DeviceOperationsPage({ role }) {
   })
   const [page, setPage] = useState(1)
   const [filterValues, setFilterValues] = useState({})
+  const [appliedFilterValues, setAppliedFilterValues] = useState({})
   const [records, setRecords] = useState([])
   const [total, setTotal] = useState(0)
   const [loadedListQuery, setLoadedListQuery] = useState('')
@@ -413,9 +417,10 @@ export default function DeviceOperationsPage({ role }) {
     })
   }, [records, referenceData, sort])
   const options = useMemo(() => buildOptions(referenceData, roleId), [referenceData, roleId])
-  const activeFilters = filterValues[activeSection] ?? { key: '', value: '' }
+  const activeFilters = filterValues[activeSection] ?? {}
+  const activeAppliedFilters = appliedFilterValues[activeSection] ?? {}
   const pageCount = Math.max(1, Math.ceil(total / PAGE_LIMIT))
-  const listQuery = buildQuery(page, activeFilters.key, activeFilters.value, activeSection === 'assignments' && isManager)
+  const listQuery = buildQuery(page, activeAppliedFilters, activeSection === 'assignments' && isManager)
   const listRequestKey = `${activeSection}${listQuery}:${reloadKey}`
   const listLoading = Boolean(currentResource) && loadedListQuery !== listRequestKey
   const refresh = useCallback(() => setReloadKey((value) => value + 1), [])
@@ -484,7 +489,23 @@ export default function DeviceOperationsPage({ role }) {
   }
 
   function updateFilter(key, value) {
-    setFilterValues((current) => ({ ...current, [activeSection]: { key, value } }))
+    setFilterValues((current) => ({
+      ...current,
+      [activeSection]: { ...(current[activeSection] ?? {}), [key]: value },
+    }))
+  }
+
+  function applyFilters() {
+    setAppliedFilterValues((current) => ({
+      ...current,
+      [activeSection]: { ...(filterValues[activeSection] ?? {}) },
+    }))
+    setPage(1)
+  }
+
+  function clearFilters() {
+    setFilterValues((current) => ({ ...current, [activeSection]: {} }))
+    setAppliedFilterValues((current) => ({ ...current, [activeSection]: {} }))
     setPage(1)
   }
 
@@ -818,19 +839,31 @@ export default function DeviceOperationsPage({ role }) {
             {currentResource.filters.map((filter) => (
               <label className="device-operations__field device-operations__filter" key={filter.key}>
                 <FieldTitle optional>{filter.label}</FieldTitle>
-                <span className="device-operations__select-wrap">
-                  <select
-                    value={activeFilters.key === filter.key ? activeFilters.value : ''}
-                    onChange={(event) => updateFilter(filter.key, event.target.value)}
-                  >
-                    <option value="">Tất cả</option>
-                    {filter.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                  </select>
-                  <ChevronDown size={14} />
-                </span>
+                <ClearableFilter
+                  kind="select"
+                  label={filter.label.toLowerCase()}
+                  onClear={() => updateFilter(filter.key, '')}
+                  value={activeFilters[filter.key] ?? ''}
+                >
+                  <span className="device-operations__select-wrap">
+                    <select
+                      value={activeFilters[filter.key] ?? ''}
+                      onChange={(event) => updateFilter(filter.key, event.target.value)}
+                    >
+                      <option value="">Tất cả</option>
+                      {filter.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                    </select>
+                    <ChevronDown size={14} />
+                  </span>
+                </ClearableFilter>
               </label>
             ))}
-            {activeFilters.value && <button className="device-operations__clear-filter" type="button" onClick={() => updateFilter('', '')}>Xóa lọc</button>}
+            <div className="device-operations__filter-actions">
+              <button className="button button--primary" type="button" onClick={applyFilters}>Lọc</button>
+              {Object.values(activeFilters).some(Boolean) && (
+                <button className="device-operations__clear-filter" type="button" onClick={clearFilters}>Xóa lọc</button>
+              )}
+            </div>
           </div>
 
           {visibleListError && <div className="device-operations__error-box" role="alert">
@@ -861,7 +894,7 @@ export default function DeviceOperationsPage({ role }) {
               </tr></thead>
               <tbody>
                 {listLoading && <tr><td className="device-operations__empty" colSpan={currentColumns.length + 1}>Đang tải dữ liệu…</td></tr>}
-                {!listLoading && !visibleListError && records.length === 0 && <tr><td className="device-operations__empty" colSpan={currentColumns.length + 1}>Không có bản ghi nào.</td></tr>}
+                {!listLoading && !visibleListError && records.length === 0 && <tr><td className="device-operations__empty" colSpan={currentColumns.length + 1}>Không tìm thấy bản ghi phù hợp.</td></tr>}
                 {!listLoading && !visibleListError && sortedRecords.map((record) => (
                   <tr key={record.id}>
                     {currentColumns.map(([path, label]) => <td key={label}>{formatValue(getColumnValue(record, path, referenceData))}</td>)}

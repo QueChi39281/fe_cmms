@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, Bot, CheckCircle2, RefreshCw, Send, Trash2 } from 'lucide-react'
+import ClearableFilter from '../../../components/forms/ClearableFilter.jsx'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
 import { TaskInventoryUsagePanel, TaskRetrieveHandoverPanel } from '../components/WorkOrderTaskActions.jsx'
 import { askAiAssistant, getAiConversationById } from '../../../services/api/ai.js'
@@ -938,29 +939,41 @@ export default function WorkOrderDetailPage({ role }) {
               <>
                 <div className="filter-grid work-order-detail__record-filters">
                   <label>Loại hồ sơ
-                    <select onChange={(event) => {
-                      setRecordType(event.target.value)
-                      setRecordFilterId('')
-                    }} value={recordType}>
-                      <option value="all">Tất cả hồ sơ</option>
-                      <option value="acceptance">Biên bản nghiệm thu</option>
-                      {['admin', 'manager'].includes(role.id) && <option value="disposeProposal">Đề xuất thanh lý</option>}
-                    </select>
+                    <ClearableFilter
+                      kind="select"
+                      label="loại hồ sơ"
+                      onClear={() => {
+                        setRecordType('all')
+                        setRecordFilterId('')
+                      }}
+                      value={recordType === 'all' ? '' : recordType}
+                    >
+                      <select onChange={(event) => {
+                        setRecordType(event.target.value)
+                        setRecordFilterId('')
+                      }} value={recordType}>
+                        <option value="all">Tất cả hồ sơ</option>
+                        <option value="acceptance">Biên bản nghiệm thu</option>
+                        {['admin', 'manager'].includes(role.id) && <option value="disposeProposal">Đề xuất thanh lý</option>}
+                      </select>
+                    </ClearableFilter>
                   </label>
                   <label>Hồ sơ
-                    <select
-                      aria-label="Lọc theo hồ sơ"
-                      disabled={!typeFilteredRecords.length}
-                      onChange={(event) => setRecordFilterId(event.target.value)}
-                      value={recordFilterId}
-                    >
-                      <option value="">Tất cả hồ sơ</option>
-                      {typeFilteredRecords.map((record) => (
-                        <option key={`${record.recordType}-${record.id}`} value={`${record.recordType}:${record.id}`}>
-                          {record.recordType === 'acceptance' ? 'Biên bản nghiệm thu' : 'Đề xuất thanh lý'} #{record.id}
-                        </option>
-                      ))}
-                    </select>
+                    <ClearableFilter kind="select" label="hồ sơ" onClear={() => setRecordFilterId('')} value={recordFilterId}>
+                      <select
+                        aria-label="Lọc theo hồ sơ"
+                        disabled={!typeFilteredRecords.length}
+                        onChange={(event) => setRecordFilterId(event.target.value)}
+                        value={recordFilterId}
+                      >
+                        <option value="">Tất cả hồ sơ</option>
+                        {typeFilteredRecords.map((record) => (
+                          <option key={`${record.recordType}-${record.id}`} value={`${record.recordType}:${record.id}`}>
+                            {record.recordType === 'acceptance' ? 'Biên bản nghiệm thu' : 'Đề xuất thanh lý'} #{record.id}
+                          </option>
+                        ))}
+                      </select>
+                    </ClearableFilter>
                   </label>
                 </div>
                 {filteredMaintenanceRecords.length > 0 ? (
@@ -968,7 +981,6 @@ export default function WorkOrderDetailPage({ role }) {
                     <table className="work-order-detail__records-table">
                       <thead>
                         <tr>
-                          <th>STT</th>
                           <th>Loại hồ sơ</th>
                           <th>Nội dung</th>
                           <th>Trạng thái</th>
@@ -977,7 +989,7 @@ export default function WorkOrderDetailPage({ role }) {
                         </tr>
                       </thead>
                       <tbody>
-                        {filteredMaintenanceRecords.map((record, index) => {
+                        {filteredMaintenanceRecords.map((record) => {
                           const isAcceptance = record.recordType === 'acceptance'
                           const isConfirming = recordConfirmationSubmitting
                             && confirmingRecordId === Number(record.id)
@@ -985,7 +997,6 @@ export default function WorkOrderDetailPage({ role }) {
                             && (['admin', 'manager'].includes(role.id) || (role.id === 'equipment-user' && isAcceptance))
                           return (
                             <tr key={`${record.recordType}-${record.id}`}>
-                              <td>{index + 1}</td>
                               <td>{isAcceptance ? 'Biên bản nghiệm thu' : 'Đề xuất thanh lý'}</td>
                               <td>{record.content || '—'}</td>
                               <td>

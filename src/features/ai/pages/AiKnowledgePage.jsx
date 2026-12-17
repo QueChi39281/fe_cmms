@@ -17,6 +17,7 @@ import {
   Upload,
 } from 'lucide-react'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
+import ClearableFilter from '../../../components/forms/ClearableFilter.jsx'
 import { useApi } from '../../../hooks/useApi.js'
 import { getMaintenanceRequests } from '../../../services/api/requests.js'
 import {
@@ -475,18 +476,22 @@ export default function AiKnowledgePage({ role }) {
       <form className="filter-grid ai-knowledge__filters" onSubmit={applyFilters}>
         <label>
           Trạng thái
-          <select onChange={(event) => setFilters((current) => ({ ...current, status: event.target.value }))} value={filters.status}>
-            <option value="">Tất cả</option>
-            {DOCUMENT_STATUSES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
+          <ClearableFilter kind="select" label="trạng thái" onClear={() => setFilters((current) => ({ ...current, status: '' }))} value={filters.status}>
+            <select onChange={(event) => setFilters((current) => ({ ...current, status: event.target.value }))} value={filters.status}>
+              <option value="">Tất cả</option>
+              {DOCUMENT_STATUSES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </ClearableFilter>
         </label>
         <label>
           Loại thiết bị
-          <input
-            maxLength="100"
-            onChange={(event) => setFilters((current) => ({ ...current, deviceType: event.target.value }))}
-            value={filters.deviceType}
-          />
+          <ClearableFilter label="loại thiết bị" onClear={() => setFilters((current) => ({ ...current, deviceType: '' }))} value={filters.deviceType}>
+            <input
+              maxLength="100"
+              onChange={(event) => setFilters((current) => ({ ...current, deviceType: event.target.value }))}
+              value={filters.deviceType}
+            />
+          </ClearableFilter>
         </label>
         <div className="filter-grid__actions">
           <button className="button button--primary" type="submit"><Search size={14} /> Lọc</button>
@@ -549,6 +554,8 @@ export default function AiKnowledgePage({ role }) {
             <tbody>
               {loading ? (
                 <tr><td className="ai-knowledge__table-state" colSpan="6">Đang tải danh sách tài liệu...</td></tr>
+              ) : error ? (
+                <tr><td className="ai-knowledge__table-state" colSpan="6">Không thể tải dữ liệu.</td></tr>
               ) : documents.length === 0 ? (
                 <tr><td className="ai-knowledge__table-state" colSpan="6">Không có tài liệu phù hợp.</td></tr>
               ) : sortedDocuments.map((document) => (

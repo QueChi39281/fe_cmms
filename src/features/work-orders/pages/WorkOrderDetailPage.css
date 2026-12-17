@@ -47,13 +47,12 @@
 .work-order-detail__maintenance-records { display: grid; gap: 12px; }
 .work-order-detail__maintenance-records > .work-order-detail__report-heading { margin-bottom: 2px; }
 .work-order-detail__record-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
-.work-order-detail__records-scroll { overflow-x: auto; }
+.work-order-detail__records-scroll { max-height: calc(100vh - 300px); overflow: auto; }
 .work-order-detail__records-table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: left; }
 .work-order-detail__records-table th, .work-order-detail__records-table td { min-width: 90px; padding: 11px 12px; border-bottom: 1px solid #eef1f5; color: #596679; font-size: 11px; vertical-align: middle; }
-.work-order-detail__records-table th:first-child, .work-order-detail__records-table td:first-child { width: 1%; min-width: 44px; text-align: center; white-space: nowrap; }
-.work-order-detail__records-table th { border-bottom-color: #cbdcf9; color: #28559e; background: #deebff; font-size: 9px; font-weight: 700; letter-spacing: .35px; text-transform: uppercase; }
+.work-order-detail__records-table th { position: sticky; z-index: 2; top: 0; border-bottom-color: #cbdcf9; color: #28559e; background: #deebff; font-size: 9px; font-weight: 700; letter-spacing: .35px; text-transform: uppercase; }
 .work-order-detail__records-table tbody tr:last-child td { border-bottom: 0; }
-.work-order-detail__records-table td:nth-child(3) { min-width: 180px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.work-order-detail__records-table td:nth-child(2) { min-width: 180px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .work-order-detail__records-table .work-order-detail__report-status--pass { color: #327452; background: #e8f6ee; }
 .work-order-detail__records-table .work-order-detail__report-status--fail { color: #a64e4e; background: #ffeded; }
 .work-order-detail__approve-button { display: grid; width: 30px; height: 30px; place-items: center; border: 0; border-radius: 6px; color: #327452; background: transparent; cursor: pointer; }

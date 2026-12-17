@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { CalendarDays, Download, Plus, Power, PowerOff, Upload, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
+import ClearableFilter from '../../../components/forms/ClearableFilter.jsx'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
 import { useApi } from '../../../hooks/useApi.js'
 import { useAuth } from '../../../hooks/useAuth.js'
@@ -301,15 +302,8 @@ export default function UsersPage({ role }) {
   }
 
   const columns = [
-    {
-      key: 'stt',
-      label: 'STT',
-      compact: true,
-      sticky: true,
-      render: (_, rowIndex) => (page - 1) * (data?.limit ?? 20) + rowIndex + 1,
-    },
-    { key: 'fullname', label: 'Họ và tên', sticky: true, stickyOffset: 'var(--users-stt-width)', sortable: true, render: (account) => account.fullname === 'No name' ? 'Chưa cập nhật' : account.fullname },
-    { key: 'username', label: 'Mã nhân viên', sticky: true, stickyOffset: 'calc(var(--users-stt-width) + var(--users-fullname-width))', sortable: true, render: (account) => <Link className="device-code-link" to={`/${role.id}/users/${account.id}`}>{account.username}</Link> },
+    { key: 'fullname', label: 'Họ và tên', sticky: true, sortable: true, render: (account) => account.fullname === 'No name' ? 'Chưa cập nhật' : account.fullname },
+    { key: 'username', label: 'Mã nhân viên', sticky: true, stickyOffset: 'var(--users-fullname-width)', sortable: true, render: (account) => <Link className="device-code-link" to={`/${role.id}/users/${account.id}`}>{account.username}</Link> },
     { key: 'email', label: 'Email', sortable: true },
     {
       key: 'role',
@@ -421,10 +415,21 @@ export default function UsersPage({ role }) {
         </form>
       )}
       <form className="filter-grid users-filter-grid" onSubmit={applyFilters}>
-        <label>Tìm kiếm (tên đăng nhập, họ tên, email)<input onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))} value={filters.search} /></label>
-        <label>Vai trò<select onChange={(event) => setFilters((current) => ({ ...current, roleCode: event.target.value }))} value={filters.roleCode}><option value="">Tất cả vai trò</option>{Object.entries(roleLabels).map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select></label>
+        <label>Tìm kiếm (mã nhân viên, họ tên, email)
+          <ClearableFilter label="tìm kiếm người dùng" onClear={() => setFilters((current) => ({ ...current, search: '' }))} value={filters.search}>
+            <input onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))} value={filters.search} />
+          </ClearableFilter>
+        </label>
+        <label>Vai trò
+          <ClearableFilter kind="select" label="vai trò" onClear={() => setFilters((current) => ({ ...current, roleCode: '' }))} value={filters.roleCode}>
+            <select onChange={(event) => setFilters((current) => ({ ...current, roleCode: event.target.value }))} value={filters.roleCode}>
+              <option value="">Tất cả vai trò</option>
+              {Object.entries(roleLabels).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+            </select>
+          </ClearableFilter>
+        </label>
         <div className="filter-grid__actions">
-          <button className="button button--primary" type="submit">Lọc người dùng</button>
+          <button className="button button--primary" type="submit">Lọc</button>
           <button className="button button--secondary" onClick={clearFilters} type="button">Xóa lọc</button>
         </div>
       </form>

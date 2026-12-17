@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CalendarDays, Download, Plus, Upload, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
+import ClearableFilter from '../../../components/forms/ClearableFilter.jsx'
 import SearchableSelect from '../../../components/forms/SearchableSelect.jsx'
 import { useApi } from '../../../hooks/useApi.js'
 import { changeEquipmentState, createDeviceCategory, createDeviceSource, createEquipment, deleteDeviceCategory, deleteDeviceSource, getDeviceCategories, getDeviceCategoryById, getDeviceEmployeeAssignments, getDeviceSourceById, getDeviceSources, getEquipment, getEquipmentById, updateDeviceCategory, updateDeviceSource } from '../../../services/api/equipment.js'
@@ -772,28 +773,38 @@ export default function EquipmentListPage({ role }) {
     ]
     return (
       <label key={field}>{label}
-        <div className="equipment-price-filter">
-          <input
-            inputMode="decimal"
-            onBlur={() => setPriceFilterEditing((current) => ({ ...current, [field]: false }))}
-            onChange={(event) => handlePriceFilterChange(field, event)}
-            onFocus={() => setPriceFilterEditing((current) => ({ ...current, [field]: true }))}
-            type="text"
-            value={priceFilterEditing[field] ? filters[field] : formatEquipmentPrice(filters[field])}
-          />
-          <div aria-label={`Gợi ý nhanh cho ${label.toLowerCase()}`} className="equipment-price-filter__quick">
-            {zeroOptions.map(({ count, label: optionLabel }) => (
-              <button
-                aria-label={`Thêm nhanh ${count} số 0 vào ${label.toLowerCase()}`}
-                disabled={!/^\d+$/.test(filters[field]) || filters[field].length + count > 16}
-                key={count}
-                onClick={() => addPriceFilterZeros(field, count)}
-                title={`Thêm nhanh ${count} số 0`}
-                type="button"
-              >{optionLabel}</button>
-            ))}
+        <ClearableFilter
+          kind="price"
+          label={label.toLowerCase()}
+          onClear={() => {
+            setFilters((current) => ({ ...current, [field]: '' }))
+            setPriceFilterEditing((current) => ({ ...current, [field]: false }))
+          }}
+          value={filters[field]}
+        >
+          <div className="equipment-price-filter">
+            <input
+              inputMode="decimal"
+              onBlur={() => setPriceFilterEditing((current) => ({ ...current, [field]: false }))}
+              onChange={(event) => handlePriceFilterChange(field, event)}
+              onFocus={() => setPriceFilterEditing((current) => ({ ...current, [field]: true }))}
+              type="text"
+              value={priceFilterEditing[field] ? filters[field] : formatEquipmentPrice(filters[field])}
+            />
+            <div aria-label={`Gợi ý nhanh cho ${label.toLowerCase()}`} className="equipment-price-filter__quick">
+              {zeroOptions.map(({ count, label: optionLabel }) => (
+                <button
+                  aria-label={`Thêm nhanh ${count} số 0 vào ${label.toLowerCase()}`}
+                  disabled={!/^\d+$/.test(filters[field]) || filters[field].length + count > 16}
+                  key={count}
+                  onClick={() => addPriceFilterZeros(field, count)}
+                  title={`Thêm nhanh ${count} số 0`}
+                  type="button"
+                >{optionLabel}</button>
+              ))}
+            </div>
           </div>
-        </div>
+        </ClearableFilter>
       </label>
     )
   }
@@ -1045,16 +1056,39 @@ export default function EquipmentListPage({ role }) {
         <section className="equipment-filter-group">
           <h3>Tìm kiếm và trạng thái</h3>
           <div className="equipment-filter-group__fields">
-            <label>Từ khóa<input onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))} value={filters.search} /></label>
-            <label>Trạng thái<select onChange={(event) => setFilters((current) => ({ ...current, state: event.target.value }))} value={filters.state}><option value="">Tất cả trạng thái</option>{Object.entries(equipmentStates).map(([state, label]) => <option key={state} value={state}>{label}</option>)}</select></label>
+            <label>Từ khóa
+              <ClearableFilter label="từ khóa" onClear={() => setFilters((current) => ({ ...current, search: '' }))} value={filters.search}>
+                <input onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))} value={filters.search} />
+              </ClearableFilter>
+            </label>
+            <label>Trạng thái
+              <ClearableFilter kind="select" label="trạng thái" onClear={() => setFilters((current) => ({ ...current, state: '' }))} value={filters.state}>
+                <select onChange={(event) => setFilters((current) => ({ ...current, state: event.target.value }))} value={filters.state}>
+                  <option value="">Tất cả</option>
+                  {Object.entries(equipmentStates).map(([state, label]) => <option key={state} value={state}>{label}</option>)}
+                </select>
+              </ClearableFilter>
+            </label>
           </div>
         </section>
         <section className="equipment-filter-group">
           <h3>Thông tin thiết bị</h3>
           <div className="equipment-filter-group__fields">
-            <label>Danh mục<SearchableSelect onChange={(categoryId) => setFilters((current) => ({ ...current, categoryId }))} options={makeReferenceOptions(referenceData.categories, 'Tất cả danh mục')} value={filters.categoryId} /></label>
-            <label>Nhà sản xuất<SearchableSelect onChange={(manufacturerId) => setFilters((current) => ({ ...current, manufacturerId }))} options={makeReferenceOptions(referenceData.manufacturers, 'Tất cả nhà sản xuất')} value={filters.manufacturerId} /></label>
-            <label>Nhà cung cấp<SearchableSelect onChange={(supplierId) => setFilters((current) => ({ ...current, supplierId }))} options={makeReferenceOptions(referenceData.suppliers, 'Tất cả nhà cung cấp')} value={filters.supplierId} /></label>
+            <label>Danh mục
+              <ClearableFilter kind="searchable" label="danh mục" onClear={() => setFilters((current) => ({ ...current, categoryId: '' }))} value={filters.categoryId}>
+                <SearchableSelect onChange={(categoryId) => setFilters((current) => ({ ...current, categoryId }))} options={makeReferenceOptions(referenceData.categories, 'Tất cả danh mục')} value={filters.categoryId} />
+              </ClearableFilter>
+            </label>
+            <label>Nhà sản xuất
+              <ClearableFilter kind="searchable" label="nhà sản xuất" onClear={() => setFilters((current) => ({ ...current, manufacturerId: '' }))} value={filters.manufacturerId}>
+                <SearchableSelect onChange={(manufacturerId) => setFilters((current) => ({ ...current, manufacturerId }))} options={makeReferenceOptions(referenceData.manufacturers, 'Tất cả nhà sản xuất')} value={filters.manufacturerId} />
+              </ClearableFilter>
+            </label>
+            <label>Nhà cung cấp
+              <ClearableFilter kind="searchable" label="nhà cung cấp" onClear={() => setFilters((current) => ({ ...current, supplierId: '' }))} value={filters.supplierId}>
+                <SearchableSelect onChange={(supplierId) => setFilters((current) => ({ ...current, supplierId }))} options={makeReferenceOptions(referenceData.suppliers, 'Tất cả nhà cung cấp')} value={filters.supplierId} />
+              </ClearableFilter>
+            </label>
           </div>
         </section>
         <section className="equipment-filter-group">
@@ -1067,12 +1101,20 @@ export default function EquipmentListPage({ role }) {
         <section className="equipment-filter-group">
           <h3>Thời gian mua</h3>
           <div className="equipment-filter-group__fields">
-            <label>Từ ngày<input onChange={(event) => setFilters((current) => ({ ...current, from: event.target.value }))} type="date" value={filters.from} /></label>
-            <label>Đến ngày<input onChange={(event) => setFilters((current) => ({ ...current, to: event.target.value }))} type="date" value={filters.to} /></label>
+            <label>Từ ngày
+              <ClearableFilter kind="date" label="từ ngày" onClear={() => setFilters((current) => ({ ...current, from: '' }))} value={filters.from}>
+                <input onChange={(event) => setFilters((current) => ({ ...current, from: event.target.value }))} type="date" value={filters.from} />
+              </ClearableFilter>
+            </label>
+            <label>Đến ngày
+              <ClearableFilter kind="date" label="đến ngày" onClear={() => setFilters((current) => ({ ...current, to: '' }))} value={filters.to}>
+                <input onChange={(event) => setFilters((current) => ({ ...current, to: event.target.value }))} type="date" value={filters.to} />
+              </ClearableFilter>
+            </label>
           </div>
         </section>
         <div className="equipment-filter-actions">
-          <button className="button button--primary" type="submit">Lọc thiết bị</button>
+          <button className="button button--primary" type="submit">Lọc</button>
           <button className="button button--secondary" onClick={clearFilters} type="button">Xóa lọc</button>
         </div>
       </form>

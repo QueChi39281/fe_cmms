@@ -36,10 +36,10 @@
 .workforce-lookup__suggestions button:hover, .workforce-lookup__suggestion--active { background: #eef4ff !important; color: #28559e !important; }
 .workforce-lookup__suggestions strong { font-size: 10px; }
 .workforce-lookup__suggestions span { overflow: hidden; color: #788493; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
-.workforce-table-wrap { width: 100%; overflow-x: auto; }
+.workforce-table-wrap { width: 100%; max-height: calc(100vh - 220px); overflow: auto; }
 .workforce-table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: left; }
 .workforce-table th, .workforce-table td { min-width: 100px; padding: 12px 15px; border-bottom: 1px solid #f0f2f5; color: #647082; font-size: 11px; vertical-align: middle; }
-.workforce-table th { color: #28559e; background: #deebff; font-size: 9px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; }
+.workforce-table th { position: sticky; z-index: 2; top: 0; color: #28559e; background: #deebff; font-size: 9px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; }
 .workforce-table__sort { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; color: inherit; background: transparent; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
 .workforce-table__sort:hover { color: #3867e8; }
 .workforce-table tr:last-child td { border-bottom: 0; }

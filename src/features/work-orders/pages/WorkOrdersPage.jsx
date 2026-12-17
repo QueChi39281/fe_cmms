@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Check, ExternalLink, Eye, LayoutGrid, Play, Plus, RefreshCw, RotateCcw, Table, ThumbsDown, ThumbsUp, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
+import ClearableFilter from '../../../components/forms/ClearableFilter.jsx'
 import { TaskInventoryUsagePanel, TaskRetrieveHandoverPanel } from '../components/WorkOrderTaskActions.jsx'
 import { getEmployeeById, getEmployees } from '../../../services/api/employees.js'
 import { getEquipment, getEquipmentById } from '../../../services/api/equipment.js'
@@ -197,7 +198,8 @@ export default function WorkOrdersPage({ role }) {
   const [techniciansError, setTechniciansError] = useState(null)
   const [devices, setDevices] = useState([])
   const [deviceFilterOptions, setDeviceFilterOptions] = useState([])
-  const [deviceFilterOptionsLoading, setDeviceFilterOptionsLoading] = useState(true)
+  const [appliedDeviceFilterOptions, setAppliedDeviceFilterOptions] = useState([])
+  const [deviceFilterOptionsLoading, setDeviceFilterOptionsLoading] = useState(false)
   const [deviceFilterOptionsError, setDeviceFilterOptionsError] = useState(null)
   const [deviceFilterOptionsReload, setDeviceFilterOptionsReload] = useState(0)
   const [tickets, setTickets] = useState([])
@@ -267,14 +269,14 @@ export default function WorkOrdersPage({ role }) {
       [stage.id, stage.label].some((value) => normalizeFilterText(value) === normalizeFilterText(appliedFilters.stage))
     ))
     const deviceFilter = normalizeFilterText(appliedFilters.deviceId)
-    const deviceMatch = deviceFilterOptions.find((device) => (
+    const deviceMatch = appliedDeviceFilterOptions.find((device) => (
       normalizeFilterText(device.code) === deviceFilter || String(device.id) === appliedFilters.deviceId.trim()
     ))
     if (tagMatch) result.tag = tagMatch[0]
     if (stageMatch) result.stage = stageMatch.id
     if (deviceMatch) result.deviceId = String(deviceMatch.id)
     return result
-  }, [appliedFilters, deviceFilterOptions, taskCodeSearch])
+  }, [appliedDeviceFilterOptions, appliedFilters, taskCodeSearch])
   const filteredTasks = useMemo(() => {
     const tagFilter = normalizeFilterText(appliedFilters.tag)
     const stageFilter = normalizeFilterText(appliedFilters.stage)
@@ -290,7 +292,7 @@ export default function WorkOrdersPage({ role }) {
       }
       if (deviceFilter) {
         const deviceId = Number(task.deviceId)
-        const device = deviceFilterOptions.find((item) => Number(item.id) === deviceId)
+        const device = appliedDeviceFilterOptions.find((item) => Number(item.id) === deviceId)
         const deviceText = task.deviceId
           ? `${taskDeviceCodes[deviceId] ?? device?.code ?? ''} ${device?.model ?? ''} ${deviceId}`
           : 'chua lien ket'
@@ -298,7 +300,7 @@ export default function WorkOrdersPage({ role }) {
       }
       return true
     })
-  }, [appliedFilters, taskCodeSearch, taskDeviceCodes, tasks, deviceFilterOptions])
+  }, [appliedDeviceFilterOptions, appliedFilters, taskCodeSearch, taskDeviceCodes, tasks])
 
   useEffect(() => {
     if (prefillTicketId === null) return
@@ -307,25 +309,37 @@ export default function WorkOrdersPage({ role }) {
 
   useEffect(() => {
     let active = true
-    fetchAllPages(getEquipment, {}, 'thiết bị')
-      .then((loadedDevices) => {
-        if (active) {
-          setDeviceFilterOptions(loadedDevices.sort((left, right) => left.code.localeCompare(
+    const search = filters.deviceId.trim()
+    if (!search) {
+      return () => { active = false }
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      setDeviceFilterOptionsLoading(true)
+      setDeviceFilterOptionsError(null)
+      fetchAllPages(getEquipment, { search }, 'thiết bị')
+        .then((loadedDevices) => {
+          if (active) {
+            setDeviceFilterOptions(loadedDevices.sort((left, right) => left.code.localeCompare(
             right.code,
             'vi',
             { numeric: true, sensitivity: 'base' },
-          )))
-          setDeviceFilterOptionsError(null)
-        }
-      })
-      .catch((error) => {
-        if (!active) return
-        setDeviceFilterOptionsError(error)
-        notifyRequestError(error)
-      })
-      .finally(() => active && setDeviceFilterOptionsLoading(false))
-    return () => { active = false }
-  }, [deviceFilterOptionsReload])
+            )))
+            setDeviceFilterOptionsError(null)
+          }
+        })
+        .catch((error) => {
+          if (!active) return
+          setDeviceFilterOptionsError(error)
+          notifyRequestError(error)
+        })
+        .finally(() => active && setDeviceFilterOptionsLoading(false))
+    }, 300)
+    return () => {
+      active = false
+      window.clearTimeout(timeoutId)
+    }
+  }, [deviceFilterOptionsReload, filters.deviceId])
 
   useEffect(() => {
     if (!showForm || !canCreate) return undefined
@@ -875,12 +889,22 @@ export default function WorkOrdersPage({ role }) {
     setTasks([])
     setAssignedTaskIds(new Set())
     setLoading(true)
+    setAppliedDeviceFilterOptions(deviceFilterOptions)
     setAppliedFilters({ ...filters })
+  }
+
+  function updateDeviceFilter(value) {
+    setFilters((current) => ({ ...current, deviceId: value }))
+    setDeviceFilterOptions([])
+    setDeviceFilterOptionsError(null)
+    setDeviceFilterOptionsLoading(false)
   }
 
   function clearFilters() {
     const empty = initialFilters
     setFilters(empty)
+    updateDeviceFilter('')
+    setAppliedDeviceFilterOptions([])
     setLoadError(null)
     setTasks([])
     setAssignedTaskIds(new Set())
@@ -1416,31 +1440,41 @@ export default function WorkOrdersPage({ role }) {
       )}
 
       <form className="filter-grid task-filter-grid" onSubmit={applyFilters}>
-        <label>Tìm theo tiêu đề hoặc mã công việc<input onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))} value={filters.search} /></label>
+        <label>Tìm theo tiêu đề hoặc mã công việc
+          <ClearableFilter label="tiêu đề hoặc mã công việc" onClear={() => setFilters((current) => ({ ...current, search: '' }))} value={filters.search}>
+            <input onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))} value={filters.search} />
+          </ClearableFilter>
+        </label>
         <label>Loại công việc
-        <input list="task-tag-options" onChange={(event) => setFilters((current) => ({ ...current, tag: event.target.value }))} value={filters.tag} />
-        <datalist id="task-tag-options">
-          {Object.entries(tagLabels).map(([tag, label]) => <option key={tag} value={label} />)}
-        </datalist>
+          <ClearableFilter label="loại công việc" onClear={() => setFilters((current) => ({ ...current, tag: '' }))} value={filters.tag}>
+            <input list="task-tag-options" onChange={(event) => setFilters((current) => ({ ...current, tag: event.target.value }))} placeholder="Tất cả" value={filters.tag} />
+          </ClearableFilter>
+          <datalist id="task-tag-options">
+            {Object.entries(tagLabels).map(([tag, label]) => <option key={tag} value={label} />)}
+          </datalist>
         </label>
         <label>Trạng thái
-        <input list="task-stage-options" onChange={(event) => setFilters((current) => ({ ...current, stage: event.target.value }))} value={filters.stage} />
-        <datalist id="task-stage-options">
-          {stages.map((stage) => <option key={stage.id} value={stage.label} />)}
-        </datalist>
+          <ClearableFilter label="trạng thái" onClear={() => setFilters((current) => ({ ...current, stage: '' }))} value={filters.stage}>
+            <input list="task-stage-options" onChange={(event) => setFilters((current) => ({ ...current, stage: event.target.value }))} placeholder="Tất cả" value={filters.stage} />
+          </ClearableFilter>
+          <datalist id="task-stage-options">
+            {stages.map((stage) => <option key={stage.id} value={stage.label} />)}
+          </datalist>
         </label>
         <label>Thiết bị
-        <input
-          list="task-device-options"
-            onChange={(event) => setFilters((current) => ({ ...current, deviceId: event.target.value }))}
-            value={filters.deviceId}
-          placeholder={deviceFilterOptionsLoading ? 'Đang tải thiết bị...' : 'Mã hoặc model thiết bị'}
-        />
-        <datalist id="task-device-options">
+          <ClearableFilter label="thiết bị" onClear={() => updateDeviceFilter('')} value={filters.deviceId}>
+            <input
+              list="task-device-options"
+              onChange={(event) => updateDeviceFilter(event.target.value)}
+              value={filters.deviceId}
+              placeholder={deviceFilterOptionsLoading ? 'Nhập để tìm thiết bị...' : 'Mã hoặc model thiết bị'}
+            />
+          </ClearableFilter>
+          <datalist id="task-device-options">
             {deviceFilterOptions.map((device) => (
-            <option key={device.id} value={device.code}>{device.model || 'Không rõ model'}</option>
+              <option key={device.id} value={device.code}>{device.model || 'Không rõ model'}</option>
             ))}
-        </datalist>
+          </datalist>
         </label>
         {deviceFilterOptionsError && (
           <div className="api-feedback api-feedback--error" role="alert">
@@ -1458,16 +1492,26 @@ export default function WorkOrdersPage({ role }) {
         )}
         {canFilterMine && (
           <label>Phạm vi
-            <select onChange={(event) => setFilters((current) => ({ ...current, me: event.target.value }))} value={filters.me}>
-              <option value="false">Tất cả</option>
-              <option value="true">Của tôi</option>
-            </select>
+            <ClearableFilter kind="select" label="phạm vi" onClear={() => setFilters((current) => ({ ...current, me: 'false' }))} value={filters.me === 'true' ? filters.me : ''}>
+              <select onChange={(event) => setFilters((current) => ({ ...current, me: event.target.value }))} value={filters.me}>
+                <option value="false">Tất cả</option>
+                <option value="true">Của tôi</option>
+              </select>
+            </ClearableFilter>
           </label>
         )}
-        <label>Từ ngày<input onChange={(event) => setFilters((current) => ({ ...current, from: event.target.value }))} type="date" value={filters.from} /></label>
-        <label>Đến ngày<input onChange={(event) => setFilters((current) => ({ ...current, to: event.target.value }))} type="date" value={filters.to} /></label>
+        <label>Từ ngày
+          <ClearableFilter kind="date" label="từ ngày" onClear={() => setFilters((current) => ({ ...current, from: '' }))} value={filters.from}>
+            <input onChange={(event) => setFilters((current) => ({ ...current, from: event.target.value }))} type="date" value={filters.from} />
+          </ClearableFilter>
+        </label>
+        <label>Đến ngày
+          <ClearableFilter kind="date" label="đến ngày" onClear={() => setFilters((current) => ({ ...current, to: '' }))} value={filters.to}>
+            <input onChange={(event) => setFilters((current) => ({ ...current, to: event.target.value }))} type="date" value={filters.to} />
+          </ClearableFilter>
+        </label>
         <div className="filter-grid__actions">
-          <button className="button button--primary" type="submit">Lọc Task</button>
+          <button className="button button--primary" type="submit">Lọc</button>
           <button className="button button--secondary" onClick={clearFilters} type="button">Xóa lọc</button>
         </div>
       </form>

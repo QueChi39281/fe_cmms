@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { CalendarDays, Check, CheckCircle2, Eye, Plus, Trash2, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
+import ClearableFilter from '../../../components/forms/ClearableFilter.jsx'
 import ImageThumbnail from '../../../components/common/ImageThumbnail.jsx'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
 import { getEmployeeById } from '../../../services/api/employees.js'
@@ -484,43 +485,54 @@ export default function MaintenanceRequestsPage({ role }) {
     const pickerValue = digits.length === 8 && !getFilterDateError(digits) ? filterDateToIso(digits) : ''
     return (
       <label key={field}>{label}
-        <span className="date-input-control">
-          <input
-            autoComplete="off"
-            inputMode="numeric"
-            maxLength={dateEditing[field] ? 8 : 10}
-            name={field}
-            onBlur={() => setDateEditing((current) => ({ ...current, [field]: false }))}
-            onChange={(event) => handleFilterDateInputChange(field, event)}
-            onFocus={() => setDateEditing((current) => ({ ...current, [field]: true }))}
-            placeholder="DDMMYYYY"
-            ref={(element) => {
-              if (element) dateInputRefs.current[field] = element
-              else dateInputRefs.current[field] = null
-            }}
-            type="text"
-            value={dateEditing[field] ? digits : formatFilterDate(digits)}
-          />
-          <button
-            aria-label={`Chọn ${label.toLowerCase()} từ lịch`}
-            className="date-input-control__button"
-            onClick={() => openFilterDatePicker(field)}
-            title="Chọn ngày từ lịch"
-            type="button"
-          ><CalendarDays aria-hidden="true" size={16} /></button>
-          <input
-            aria-hidden="true"
-            max={filterDateBounds.max}
-            onChange={(event) => handleFilterDatePickerChange(field, event)}
-            ref={(element) => {
-              if (element) datePickerRefs.current[field] = element
-              else datePickerRefs.current[field] = null
-            }}
-            tabIndex={-1}
-            type="date"
-            value={pickerValue}
-          />
-        </span>
+        <ClearableFilter
+          kind="date"
+          label={label.toLowerCase()}
+          onClear={() => {
+            dateInputRefs.current[field]?.setCustomValidity('')
+            setFilters((current) => ({ ...current, [field]: '' }))
+            setDateEditing((current) => ({ ...current, [field]: false }))
+          }}
+          value={digits}
+        >
+          <span className="date-input-control">
+            <input
+              autoComplete="off"
+              inputMode="numeric"
+              maxLength={dateEditing[field] ? 8 : 10}
+              name={field}
+              onBlur={() => setDateEditing((current) => ({ ...current, [field]: false }))}
+              onChange={(event) => handleFilterDateInputChange(field, event)}
+              onFocus={() => setDateEditing((current) => ({ ...current, [field]: true }))}
+              placeholder="DDMMYYYY"
+              ref={(element) => {
+                if (element) dateInputRefs.current[field] = element
+                else dateInputRefs.current[field] = null
+              }}
+              type="text"
+              value={dateEditing[field] ? digits : formatFilterDate(digits)}
+            />
+            <button
+              aria-label={`Chọn ${label.toLowerCase()} từ lịch`}
+              className="date-input-control__button"
+              onClick={() => openFilterDatePicker(field)}
+              title="Chọn ngày từ lịch"
+              type="button"
+            ><CalendarDays aria-hidden="true" size={16} /></button>
+            <input
+              aria-hidden="true"
+              max={filterDateBounds.max}
+              onChange={(event) => handleFilterDatePickerChange(field, event)}
+              ref={(element) => {
+                if (element) datePickerRefs.current[field] = element
+                else datePickerRefs.current[field] = null
+              }}
+              tabIndex={-1}
+              type="date"
+              value={pickerValue}
+            />
+          </span>
+        </ClearableFilter>
       </label>
     )
   }
@@ -685,17 +697,19 @@ export default function MaintenanceRequestsPage({ role }) {
 
       <form className="filter-grid requests-filter-grid" onSubmit={applyFilters}>
         <label>Mức độ ưu tiên
-          <select onChange={(event) => setFilters((current) => ({ ...current, priority: event.target.value }))} value={filters.priority}>
-            <option value="">Tất cả</option>
-            <option value="low">Thấp</option>
-            <option value="medium">Trung bình</option>
-            <option value="high">Cao</option>
-          </select>
+          <ClearableFilter kind="select" label="mức độ ưu tiên" onClear={() => setFilters((current) => ({ ...current, priority: '' }))} value={filters.priority}>
+            <select onChange={(event) => setFilters((current) => ({ ...current, priority: event.target.value }))} value={filters.priority}>
+              <option value="">Tất cả</option>
+              <option value="low">Thấp</option>
+              <option value="medium">Trung bình</option>
+              <option value="high">Cao</option>
+            </select>
+          </ClearableFilter>
         </label>
         {renderFilterDateField('from', 'Từ ngày')}
         {renderFilterDateField('to', 'Đến ngày')}
         <div className="filter-grid__actions">
-          <button className="button button--primary" type="submit">Lọc yêu cầu</button>
+          <button className="button button--primary" type="submit">Lọc</button>
           <button className="button button--secondary" onClick={clearFilters} type="button">Xóa lọc</button>
         </div>
       </form>

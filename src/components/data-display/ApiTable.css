@@ -1,11 +1,11 @@
 .api-table-panel { overflow: hidden; }
-.api-table-scroll { overflow-x: auto; }
+.api-table-scroll { max-height: calc(100vh - 220px); overflow: auto; }
 .api-table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: left; }
 .api-table th, .api-table td { min-width: 105px; padding: 14px 17px; border-bottom: 1px solid #f0f2f5; color: #647082; font-size: 11px; vertical-align: middle; }
 .api-table th.api-table__compact-column, .api-table td.api-table__compact-column { width: 1%; min-width: 42px; padding-right: 10px; padding-left: 10px; text-align: center; white-space: nowrap; }
-.api-table th { border-bottom-color: #cbdcf9; color: #28559e; background: #deebff; font-size: 9px; font-weight: 700; letter-spacing: .45px; text-transform: uppercase; }
+.api-table th { position: sticky; z-index: 3; top: 0; border-bottom-color: #cbdcf9; color: #28559e; background: #deebff; font-size: 9px; font-weight: 700; letter-spacing: .45px; text-transform: uppercase; }
 .api-table .api-table__sticky-column { position: sticky; left: 0; z-index: 1; background: #fff; box-shadow: 1px 0 0 #e4e9ef; }
-.api-table th.api-table__sticky-column { z-index: 2; background: #deebff; }
+.api-table th.api-table__sticky-column { z-index: 4; background: #deebff; }
 .table-sort { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; color: inherit; background: transparent; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
 .table-sort:hover { color: #3867e8; }
 .api-table td strong { color: #354254; font-weight: 600; }

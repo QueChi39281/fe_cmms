@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { CalendarDays, Camera, Download, Pencil, Plus, Save, Trash2, Upload, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import ImageThumbnail from '../../../components/common/ImageThumbnail.jsx'
+import ClearableFilter from '../../../components/forms/ClearableFilter.jsx'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
 import SearchableSelect from '../../../components/forms/SearchableSelect.jsx'
 import { useApi } from '../../../hooks/useApi.js'
@@ -729,10 +730,18 @@ export default function InventoryPage({ role }) {
         </div>
       )}
       <form className="filter-grid inventory-filter-grid" onSubmit={applyFilters}>
-        <label>Từ khóa (mã/tên)<input onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))} value={filters.search} /></label>
-        <label>Đơn vị tính<input onChange={(event) => setFilters((current) => ({ ...current, unit: event.target.value }))} value={filters.unit} /></label>
+        <label>Từ khóa (mã/tên)
+          <ClearableFilter label="từ khóa" onClear={() => setFilters((current) => ({ ...current, search: '' }))} value={filters.search}>
+            <input onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))} value={filters.search} />
+          </ClearableFilter>
+        </label>
+        <label>Đơn vị tính
+          <ClearableFilter label="đơn vị tính" onClear={() => setFilters((current) => ({ ...current, unit: '' }))} value={filters.unit}>
+            <input onChange={(event) => setFilters((current) => ({ ...current, unit: event.target.value }))} value={filters.unit} />
+          </ClearableFilter>
+        </label>
         <div className="filter-grid__actions">
-          <button className="button button--primary" type="submit">Lọc vật tư</button>
+          <button className="button button--primary" type="submit">Lọc</button>
           <button className="button button--secondary" onClick={clearFilters} type="button">Xóa lọc</button>
         </div>
       </form>
