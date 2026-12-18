@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { List, Save, UserPlus } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import SearchableSelect from '../../../components/forms/SearchableSelect.jsx'
+import SpecificationTableEditor from '../../../components/forms/SpecificationTableEditor.jsx'
 import { useApi } from '../../../hooks/useApi.js'
 import { getEmployeeById, getEmployees } from '../../../services/api/employees.js'
 import {
@@ -510,7 +511,13 @@ export default function EquipmentDetailPage({ role }) {
           <label>Giá mua<input defaultValue={device.purchasePrice ?? ''} min="0" name="purchasePrice" step="0.01" type="number" /></label>
           <label>Nguyên giá<input defaultValue={device.originalCost ?? ''} min="0" name="originalCost" step="0.01" type="number" /></label>
           <label className="api-form__wide">Vị trí lắp đặt<input defaultValue={device.installLocation ?? ''} name="installLocation" /></label>
-          <label className="api-form__wide">Thông số kỹ thuật (JSON)<textarea defaultValue={JSON.stringify(device.specifications ?? {}, null, 2)} name="specifications" /></label>
+          <div className="api-form__wide">
+            <span className="equipment-specifications-editor__title">Thông số kỹ thuật</span>
+            <SpecificationTableEditor
+              key={JSON.stringify(device.specifications ?? {})}
+              initialValue={device.specifications ?? {}}
+            />
+          </div>
           <div className="api-form__actions">
             <button className="button button--primary" disabled={submitting || referencesLoading || Boolean(referencesError)} type="submit"><Save size={14} />{submitting ? 'Đang lưu...' : 'Lưu thay đổi'}</button>
             <button className="button button--secondary" onClick={() => setEditing(false)} type="button">Hủy</button>

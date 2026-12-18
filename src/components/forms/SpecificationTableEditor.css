@@ -1,0 +1,16 @@
+.specification-table-editor { display: grid; grid-column: 1 / -1; gap: 8px; }
+.equipment-specifications-editor__title { display: block; margin-bottom: 6px; color: #536071; font-size: 10px; font-weight: 600; }
+.specification-table-editor__table-wrap { width: 100%; min-width: 0; overflow: hidden; border: 1px solid #e5eaf1; border-radius: 8px; background: #fff; }
+.specification-table-editor__table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+.specification-table-editor__table th, .specification-table-editor__table td { padding: 9px 10px; border-bottom: 1px solid #edf0f4; color: #465365; font-size: 11px; text-align: left; }
+.specification-table-editor__table th:nth-child(1), .specification-table-editor__table td:nth-child(1) { width: 38%; }
+.specification-table-editor__table th:nth-child(2), .specification-table-editor__table td:nth-child(2) { width: calc(62% - 40px); }
+.specification-table-editor__table th:nth-child(3), .specification-table-editor__table td:nth-child(3) { width: 40px; min-width: 40px; max-width: 40px; padding-right: 2px; padding-left: 2px; }
+.specification-table-editor__table th { color: #536584; background: #f5f7fb; font-size: 11px; font-weight: 700; }
+.specification-table-editor__table th:last-child, .specification-table-editor__actions { text-align: center; }
+.specification-table-editor__table tr:last-child td { border-bottom: 0; }
+.specification-table-editor__table input { box-sizing: border-box; width: 100%; min-width: 0; min-height: 36px; border: 1px solid #dfe5ed; border-radius: 6px; }
+.specification-table-editor__actions { width: 40px; padding: 9px 2px; }
+.specification-table-editor__remove { display: inline-grid; width: 32px; height: 32px; place-items: center; border: 1px solid #eddddd; border-radius: 7px; color: #a64e4e; background: #fff; cursor: pointer; }
+.specification-table-editor__remove:hover { border-color: #dfbcbc; background: #fff7f7; }
+.specification-table-editor__add { justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 10px; font-size: 11px; }

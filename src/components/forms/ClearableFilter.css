@@ -8,6 +8,12 @@
 .filter-clearable--searchable .searchable-select__input { padding-right: 34px; }
 .filter-clearable--date > .date-input-control input[type="text"] { padding-right: 66px; }
 .filter-clearable--date > input[type="date"] { padding-right: 62px !important; }
+.filter-clearable--date > input[type="date"]::-webkit-calendar-picker-indicator {
+  position: relative;
+  right: -48px;
+  margin-left: 0;
+  cursor: pointer;
+}
 .filter-clearable--date > .filter-clearable__button { right: 34px; }
 .filter-clearable--date > input[type="date"] + .filter-clearable__button { right: 27px; }
 .filter-clearable--price > .filter-clearable__button { top: 18px; }

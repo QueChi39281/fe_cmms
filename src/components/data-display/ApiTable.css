@@ -36,6 +36,13 @@
 .api-form__field-control .button { min-height: 37px; padding: 0 9px; font-size: 10px; }
 .api-form__field-control .api-form__add-button { display: inline-flex; width: 37px; min-width: 37px; align-items: center; justify-content: center; padding: 0; }
 .api-form textarea { min-height: 70px; resize: vertical; }
+.api-form input[type="date"]::-webkit-calendar-picker-indicator,
+.equipment-filter-group input[type="date"]::-webkit-calendar-picker-indicator,
+.filter-grid input[type="date"]::-webkit-calendar-picker-indicator {
+  margin-right: 0;
+  padding-right: 0;
+  cursor: pointer;
+}
 .api-form__wide { grid-column: 1 / -1; }
 .api-form__actions { display: flex; align-items: center; gap: 9px; grid-column: 1 / -1; }
 .api-form__actions .button:disabled { cursor: wait; opacity: .65; }
@@ -120,6 +127,8 @@
 .equipment-filter-group__fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 9px; }
 .equipment-filter-group label { display: grid; min-width: 0; gap: 5px; color: #677386; font-size: 9px; font-weight: 600; }
 .equipment-filter-group__fields > label > input, .equipment-filter-group__fields > label > select, .equipment-filter-group__fields > label .filter-clearable > input, .equipment-filter-group__fields > label .filter-clearable > select, .equipment-price-filter > input { width: 100%; min-width: 0; height: 35px; padding: 0 8px; border: 1px solid #e1e6ed; border-radius: 6px; color: #344154; background: #fff; font: inherit; font-size: 10px; }
+.equipment-filter-group .equipment-purchase-date-filter { width: 100%; min-width: 0; height: 35px; }
+.equipment-filter-group .equipment-purchase-date-filter input[type="text"] { box-sizing: border-box; display: block; width: 100%; min-width: 0; height: 35px; min-height: 35px; padding: 0 66px 0 8px; border: 1px solid #e1e6ed; border-radius: 6px; color: #344154; background: #fff; font: inherit; font-size: 10px; }
 .equipment-price-filter { min-width: 0; }
 .equipment-price-filter__quick { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
 .equipment-price-filter__quick button { min-height: 23px; padding: 2px 6px; border: 1px solid #dfe6f0; border-radius: 5px; color: #3867e8; background: #fff; font: inherit; font-size: 9px; cursor: pointer; }

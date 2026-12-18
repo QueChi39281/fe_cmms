@@ -4,6 +4,7 @@ import { CalendarDays, Download, Plus, Upload, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import ClearableFilter from '../../../components/forms/ClearableFilter.jsx'
 import SearchableSelect from '../../../components/forms/SearchableSelect.jsx'
+import SpecificationTableEditor from '../../../components/forms/SpecificationTableEditor.jsx'
 import { useApi } from '../../../hooks/useApi.js'
 import { changeEquipmentState, createDeviceCategory, createDeviceSource, createEquipment, deleteDeviceCategory, deleteDeviceSource, getDeviceCategories, getDeviceCategoryById, getDeviceEmployeeAssignments, getDeviceSourceById, getDeviceSources, getEquipment, getEquipmentById, updateDeviceCategory, updateDeviceSource } from '../../../services/api/equipment.js'
 import { notifyRequestError, notifyToast } from '../../../services/feedback/toast.js'
@@ -156,7 +157,10 @@ export default function EquipmentListPage({ role }) {
   const [createDates, setCreateDates] = useState({ manufactureDate: '', purchaseDate: '' })
   const [createDateEditing, setCreateDateEditing] = useState({ manufactureDate: false, purchaseDate: false })
   const [createPrices, setCreatePrices] = useState({ purchasePrice: '', originalCost: '' })
+  const [createSpecificationResetKey, setCreateSpecificationResetKey] = useState(0)
   const [priceFilterEditing, setPriceFilterEditing] = useState({ above: false, below: false })
+  const [purchaseDateFilterEditing, setPurchaseDateFilterEditing] = useState({ from: false, to: false })
+  const [purchaseDateFilterDigits, setPurchaseDateFilterDigits] = useState({ from: '', to: '' })
   const [submitting, setSubmitting] = useState(false)
   const [referenceData, setReferenceData] = useState({ categories: [], manufacturers: [], suppliers: [] })
   const [referenceErrors, setReferenceErrors] = useState({})
@@ -178,6 +182,8 @@ export default function EquipmentListPage({ role }) {
   const excelInput = useRef(null)
   const createDateInputRefs = useRef({})
   const createDatePickerRefs = useRef({})
+  const purchaseDateFilterInputRefs = useRef({})
+  const purchaseDateFilterPickerRefs = useRef({})
   const isEquipmentUser = role.id === 'equipment-user'
   const canManage = role.id === 'admin' || role.id === 'manager'
   const [employeeDevices, setEmployeeDevices] = useState([])
@@ -559,6 +565,92 @@ export default function EquipmentListPage({ role }) {
     )
   }
 
+  function handlePurchaseDateFilterChange(field, event) {
+    const digits = event.target.value.replace(/\D/g, '').slice(0, 8)
+    const isoValue = digits.length === 8 && !equipmentDateError(digits)
+      ? equipmentDateToIso(digits)
+      : ''
+    event.target.setCustomValidity(equipmentDateError(digits))
+    setPurchaseDateFilterEditing((current) => ({ ...current, [field]: true }))
+    setPurchaseDateFilterDigits((current) => ({ ...current, [field]: digits }))
+    setFilters((current) => ({ ...current, [field]: isoValue }))
+  }
+
+  function handlePurchaseDateFilterPickerChange(field, event) {
+    const digits = equipmentDateFromIso(event.target.value)
+    const isoValue = digits.length === 8 && !equipmentDateError(digits)
+      ? equipmentDateToIso(digits)
+      : ''
+    setFilters((current) => ({ ...current, [field]: isoValue }))
+    setPurchaseDateFilterEditing((current) => ({ ...current, [field]: false }))
+    setPurchaseDateFilterDigits((current) => ({ ...current, [field]: digits }))
+  }
+
+  function openPurchaseDateFilterPicker(field) {
+    const picker = purchaseDateFilterPickerRefs.current[field]
+    if (typeof picker?.showPicker === 'function') picker.showPicker()
+    else picker?.click()
+  }
+
+  function renderPurchaseDateFilter(field, label) {
+    const isoValue = filters[field]
+    const digits = purchaseDateFilterEditing[field]
+      ? purchaseDateFilterDigits[field]
+      : (isoValue ? equipmentDateFromIso(isoValue) : '')
+    const bounds = equipmentDateBounds()
+    return (
+      <label>{label}
+        <ClearableFilter
+          kind="date"
+          label={label.toLocaleLowerCase('vi')}
+          onClear={() => {
+            setFilters((current) => ({ ...current, [field]: '' }))
+            setPurchaseDateFilterEditing((current) => ({ ...current, [field]: false }))
+            setPurchaseDateFilterDigits((current) => ({ ...current, [field]: '' }))
+          }}
+          value={isoValue}
+        >
+          <span className="date-input-control equipment-purchase-date-filter">
+            <input
+              inputMode="numeric"
+              maxLength={purchaseDateFilterEditing[field] ? 8 : 10}
+              onBlur={() => setPurchaseDateFilterEditing((current) => ({ ...current, [field]: false }))}
+              onChange={(event) => handlePurchaseDateFilterChange(field, event)}
+              onFocus={() => setPurchaseDateFilterEditing((current) => ({ ...current, [field]: true }))}
+              placeholder="DDMMYYYY"
+              ref={(element) => {
+                if (element) purchaseDateFilterInputRefs.current[field] = element
+                else delete purchaseDateFilterInputRefs.current[field]
+              }}
+              type="text"
+              value={purchaseDateFilterEditing[field] ? digits : formatEquipmentDate(digits)}
+            />
+            <button
+              aria-label={`Chọn ${label.toLocaleLowerCase('vi')} từ lịch`}
+              className="date-input-control__button"
+              onClick={() => openPurchaseDateFilterPicker(field)}
+              title="Chọn ngày từ lịch"
+              type="button"
+            ><CalendarDays aria-hidden="true" size={16} /></button>
+            <input
+              aria-hidden="true"
+              max={bounds.max}
+              min={bounds.min}
+              onChange={(event) => handlePurchaseDateFilterPickerChange(field, event)}
+              ref={(element) => {
+                if (element) purchaseDateFilterPickerRefs.current[field] = element
+                else delete purchaseDateFilterPickerRefs.current[field]
+              }}
+              tabIndex={-1}
+              type="date"
+              value={isoValue}
+            />
+          </span>
+        </ClearableFilter>
+      </label>
+    )
+  }
+
   function handleCreatePriceChange(field, event) {
     setCreatePrices((current) => ({
       ...current,
@@ -577,6 +669,7 @@ export default function EquipmentListPage({ role }) {
     setCreateDates({ manufactureDate: '', purchaseDate: '' })
     setCreateDateEditing({ manufactureDate: false, purchaseDate: false })
     setCreatePrices({ purchasePrice: '', originalCost: '' })
+    setCreateSpecificationResetKey((key) => key + 1)
   }
 
   async function handleCreate(event) {
@@ -611,6 +704,8 @@ export default function EquipmentListPage({ role }) {
         const value = String(formData.get(field) ?? '').trim()
         if (value) payload[field] = ['manufactureDate', 'purchaseDate'].includes(field) ? equipmentDateToIso(value) : value
       }
+      const specifications = JSON.parse(String(formData.get('specifications') ?? '{}'))
+      if (Object.keys(specifications).length) payload.specifications = specifications
       await createEquipment(payload)
       form.reset()
       clearCreateFormState()
@@ -908,6 +1003,10 @@ export default function EquipmentListPage({ role }) {
           <label>Giá mua<input inputMode="decimal" maxLength="19" name="purchasePrice" onBlur={() => handleCreatePriceBlur('purchasePrice')} onChange={(event) => handleCreatePriceChange('purchasePrice', event)} pattern="[0-9]{1,16}([.][0-9]{1,2})?" title="Chỉ nhập số, tối đa 2 chữ số thập phân." type="text" value={createPrices.purchasePrice} /></label>
           <label>Nguyên giá<input inputMode="decimal" maxLength="19" name="originalCost" onBlur={() => handleCreatePriceBlur('originalCost')} onChange={(event) => handleCreatePriceChange('originalCost', event)} pattern="[0-9]{1,16}([.][0-9]{1,2})?" title="Chỉ nhập số, tối đa 2 chữ số thập phân." type="text" value={createPrices.originalCost} /></label>
           <label className="api-form__wide">Vị trí lắp đặt<input name="installLocation" /></label>
+          <div className="api-form__wide">
+            <span className="equipment-specifications-editor__title">Thông số kỹ thuật</span>
+            <SpecificationTableEditor key={createSpecificationResetKey} />
+          </div>
           {createAttempted && !referenceErrors.categories && !referenceData.categories.length && <p className="api-feedback api-feedback--error api-form__wide" role="alert">Chưa có danh mục thiết bị. Hãy thêm danh mục trước khi tạo thiết bị.</p>}
           {createAttempted && !referenceErrors.manufacturers && !referenceData.manufacturers.length && <p className="api-feedback api-feedback--error api-form__wide" role="alert">Chưa có nhà sản xuất. Hãy thêm nhà sản xuất trước khi tạo thiết bị.</p>}
           {createAttempted && !referenceErrors.suppliers && !referenceData.suppliers.length && <p className="api-feedback api-feedback--error api-form__wide" role="alert">Chưa có nhà cung cấp. Hãy thêm nhà cung cấp trước khi tạo thiết bị.</p>}
@@ -1101,16 +1200,8 @@ export default function EquipmentListPage({ role }) {
         <section className="equipment-filter-group">
           <h3>Thời gian mua</h3>
           <div className="equipment-filter-group__fields">
-            <label>Từ ngày
-              <ClearableFilter kind="date" label="từ ngày" onClear={() => setFilters((current) => ({ ...current, from: '' }))} value={filters.from}>
-                <input onChange={(event) => setFilters((current) => ({ ...current, from: event.target.value }))} type="date" value={filters.from} />
-              </ClearableFilter>
-            </label>
-            <label>Đến ngày
-              <ClearableFilter kind="date" label="đến ngày" onClear={() => setFilters((current) => ({ ...current, to: '' }))} value={filters.to}>
-                <input onChange={(event) => setFilters((current) => ({ ...current, to: event.target.value }))} type="date" value={filters.to} />
-              </ClearableFilter>
-            </label>
+            {renderPurchaseDateFilter('from', 'Từ ngày')}
+            {renderPurchaseDateFilter('to', 'Đến ngày')}
           </div>
         </section>
         <div className="equipment-filter-actions">
