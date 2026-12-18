@@ -14,6 +14,7 @@ import {
   getDeviceSources,
   updateEquipment,
 } from '../../../services/api/equipment.js'
+import { getUsers } from '../../../services/api/users.js'
 import { getWorkOrderAssignees, getWorkOrders } from '../../../services/api/workOrders.js'
 import { notifyRequestError, notifyToast } from '../../../services/feedback/toast.js'
 import { equipmentStateSortValue, equipmentStates, stateTransitions } from '../equipment.constants.js'
@@ -124,7 +125,7 @@ function DeviceTaskHistory({ deviceId, role }) {
           return {
             ...task,
             technicians: employees
-              .map((employee) => employee.user?.fullname || employee.user?.username)
+              .map((employee) => employee.user?.fullName || employee.user?.username)
               .filter(Boolean),
           }
         }))
@@ -254,16 +255,22 @@ export default function EquipmentDetailPage({ role }) {
   useEffect(() => {
     if (!showAssignmentForm || !canManage) return undefined
     let active = true
-    fetchAllEmployees()
-      .then((employees) => {
+    Promise.all([
+      fetchAllEmployees(),
+      fetchAllPages(getUsers, {}, 'tài khoản người dùng'),
+    ])
+      .then(([employees, users]) => {
         if (!active) return
+        const activeUserIds = new Set(users
+          .filter((user) => user.isActive)
+          .map((user) => Number(user.id)))
         const availableEmployees = employees
-          .filter((employee) => Number.isSafeInteger(Number(employee.employee?.id))
-            && Number(employee.employee.id) > 0
-            && employee.user?.isActive
-            && !employee.employee?.endDate)
-          .sort((left, right) => (left.user.fullname || left.user.username)
-            .localeCompare(right.user.fullname || right.user.username, 'vi', { sensitivity: 'base' }))
+          .filter((employee) => Number.isSafeInteger(Number(employee.id))
+            && Number(employee.id) > 0
+            && activeUserIds.has(Number(employee.user?.id))
+            && !employee.endDate)
+          .sort((left, right) => (left.user.fullName || left.user.username)
+            .localeCompare(right.user.fullName || right.user.username, 'vi', { sensitivity: 'base' }))
         setEmployeeOptions(availableEmployees)
         setEmployeeOptionsError(null)
       })
@@ -444,7 +451,7 @@ export default function EquipmentDetailPage({ role }) {
       ? 'Đang tải...'
       : employeeAssignmentError
         ? 'Không tải được thông tin nhân viên'
-        : currentEmployee?.user?.fullname
+        : currentEmployee?.user?.fullName
           || currentEmployee?.user?.username
           || 'Chưa được giao'],
     ['Ngày cấp phát', currentEmployeeAssignment?.assignedAt
@@ -560,9 +567,9 @@ export default function EquipmentDetailPage({ role }) {
                 disabled={employeeOptionsLoading || Boolean(employeeOptionsError)}
                 name="employeeId"
                 options={employeeOptions.map((employee) => ({
-                  value: String(employee.employee.id),
-                  label: [employee.user.username, employee.user.fullname].filter(Boolean).join(' — '),
-                  searchText: employee.employee.position ?? '',
+                  value: String(employee.id),
+                  label: [employee.user.username, employee.user.fullName].filter(Boolean).join(' — '),
+                  searchText: employee.position ?? '',
                 }))}
                 placeholder={employeeOptionsLoading ? 'Đang tải nhân viên...' : 'Chọn nhân viên'}
                 required

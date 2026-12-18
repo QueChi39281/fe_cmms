@@ -489,7 +489,7 @@ export default function WorkOrdersPage({ role }) {
     ]).then(([creatorResult, deviceResult]) => {
       if (!active) return
       if (creatorResult.status === 'fulfilled') {
-        setDetailCreatorName(creatorResult.value?.user?.fullname || creatorResult.value?.user?.username || null)
+        setDetailCreatorName(creatorResult.value?.user?.fullName || creatorResult.value?.user?.username || null)
       } else {
         setDetailCreatorError(creatorResult.reason)
         notifyRequestError(creatorResult.reason)
@@ -1134,7 +1134,7 @@ export default function WorkOrdersPage({ role }) {
                       <strong>Phân công kỹ thuật viên</strong>
                       <span>{assignee.detailError
                         ? 'Không tải được thông tin kỹ thuật viên'
-                        : assignee.details?.employee?.user?.fullname
+                        : assignee.details?.employee?.user?.fullName
                           || assignee.details?.employee?.user?.username
                           || 'Kỹ thuật viên đã phân công'}</span>
                     </div>

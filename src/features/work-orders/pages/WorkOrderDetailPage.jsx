@@ -434,7 +434,7 @@ export default function WorkOrderDetailPage({ role }) {
       getEmployeeById(detailCreatorId)
         .then((employee) => active && setCreatorResult({
           id: Number(detailCreatorId),
-          name: employee?.user?.fullname || employee?.user?.username || null,
+          name: employee?.user?.fullName || employee?.user?.username || null,
           userId: employee?.user?.id ? Number(employee.user.id) : null,
           error: null,
         }))

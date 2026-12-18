@@ -14,6 +14,15 @@ const severityLabels = {
   critical: 'Nghiêm trọng',
 }
 
+const actionLabels = {
+  create: 'Tạo',
+  update: 'Cập nhật',
+  'change role': 'Đổi vai trò',
+  deactivate: 'Vô hiệu hóa',
+  activate: 'Kích hoạt',
+  end: 'Kết thúc công tác',
+}
+
 const roleLabels = {
   ADMIN: 'Quản trị viên',
   MANAGER: 'Quản lý',
@@ -43,6 +52,7 @@ function AuditDetails({ audit, roleId, onClose }) {
         <dl className="audit-details-grid">
           <div><dt>Tóm tắt</dt><dd>{audit.summary || '—'}</dd></div>
           <div><dt>Nguồn</dt><dd>{audit.source || '—'}</dd></div>
+          <div><dt>Thao tác</dt><dd>{actionLabels[audit.action] ?? audit.action ?? '—'}</dd></div>
           <div><dt>Mức độ</dt><dd>{severityLabels[audit.severity] ?? audit.severity ?? '—'}</dd></div>
           <div><dt>Người thực hiện</dt><dd>{actor ? [actor.code, roleLabels[actor.role] ?? actor.role].filter(Boolean).join(' · ') : ''}</dd></div>
           <div>
@@ -93,6 +103,7 @@ export default function AuditLogsPage({ role }) {
   const lastPage = Math.max(1, Math.ceil(total / pageSize))
   const columns = useMemo(() => [
     { key: 'summary', label: 'Tóm tắt', sticky: true, render: (audit) => audit.summary || '—' },
+    { key: 'action', label: 'Thao tác', render: (audit) => actionLabels[audit.action] ?? audit.action ?? '—' },
     { key: 'source', label: 'Nguồn', render: (audit) => audit.source || '—' },
     {
       key: 'severity',

@@ -736,7 +736,7 @@ export default function MaintenanceRequestsPage({ role }) {
               <dl className="reference-detail-list">
                 {[
                   ['Mã yêu cầu', detailsData.id],
-                  ['Người gửi', employeeById[detailsData.creatorId]?.user?.fullname || employeeById[detailsData.creatorId]?.user?.username || detailsData.creatorId],
+                  ['Người gửi', employeeById[detailsData.creatorId]?.user?.fullName || employeeById[detailsData.creatorId]?.user?.username || detailsData.creatorId],
                   ['Mã thiết bị', deviceById[detailsData.deviceId]?.code || detailsData.deviceId],
                   ['Mức ưu tiên', getLocalizedPriority(detailsData.priority)],
                   ['Mô tả', detailsData.description],
