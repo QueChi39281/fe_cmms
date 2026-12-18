@@ -7,6 +7,7 @@ import { TaskHandoverPanel, TaskInventoryUsagePanel } from '../components/WorkOr
 import { getEmployeeById, getEmployees } from '../../../services/api/employees.js'
 import { getEquipment, getEquipmentById } from '../../../services/api/equipment.js'
 import { getMaintenanceRequestById, getMaintenanceRequests } from '../../../services/api/requests.js'
+import { activateUser, getUsers } from '../../../services/api/users.js'
 import {
   attachWorkOrderDevice,
   attachWorkOrderTicket,
@@ -309,13 +310,25 @@ export default function WorkOrdersPage({ role }) {
   useEffect(() => {
     if (!showForm || !canCreate) return undefined
     let active = true
-    fetchAllPages(getEmployees, {}, 'nhân viên')
-      .then((employees) => {
+    Promise.all([
+      fetchAllPages(getEmployees, {}, 'nhân viên'),
+      fetchAllPages(getUsers, { roleCode: 'TECHNICIAN' }, 'tài khoản kỹ thuật viên'),
+    ])
+      .then(async ([employees, technicianUsers]) => {
         if (!active) return
-        const availableTechnicians = employees
-          .filter((employee) => employee.user?.role?.code === 'TECHNICIAN' && employee.user.isActive)
-          .sort((left, right) => (left.user.fullname || left.user.username)
-            .localeCompare(right.user.fullname || right.user.username, 'vi', { sensitivity: 'base' }))
+        const technicianEmployees = employees
+          .filter((employee) => employee.user?.roleCode === 'TECHNICIAN')
+        const usersById = new Map(technicianUsers.map((user) => [Number(user.id), user]))
+        if (technicianEmployees.some((employee) => !usersById.has(Number(employee.user.id)))) {
+          throw new Error('Không xác định được trạng thái tài khoản của một số nhân viên kỹ thuật.')
+        }
+        const inactiveUsers = technicianEmployees
+          .map((employee) => usersById.get(Number(employee.user.id)))
+          .filter((user) => !user.isActive)
+        await Promise.all(inactiveUsers.map((user) => activateUser(user.id)))
+        const availableTechnicians = technicianEmployees
+          .sort((left, right) => (left.user.fullName || left.user.username)
+            .localeCompare(right.user.fullName || right.user.username, 'vi', { sensitivity: 'base' }))
         setTechnicians(availableTechnicians)
       })
       .catch((error) => {
@@ -583,7 +596,6 @@ export default function WorkOrdersPage({ role }) {
     const scheduledStartAt = formData.get('scheduledStartAt')
     const scheduledEndAt = formData.get('scheduledEndAt')
     const assigneeId = Number(formData.get('assigneeId')) || null
-    const deadline = formData.get('deadline')
     const attachmentTypeValue = String(formData.get('attachmentType') ?? '')
     const attachmentId = Number(formData.get('attachmentId')) || null
     if (Boolean(attachmentTypeValue) !== Boolean(attachmentId)) {
@@ -624,7 +636,6 @@ export default function WorkOrdersPage({ role }) {
           await createWorkOrderAssignee({
             taskId: Number(createdTask.id),
             assigneeId,
-            ...(deadline ? { deadline: new Date(deadline).toISOString() } : {}),
           })
         } catch (error) {
           postCreateErrors.push(`Phân công thất bại: ${error.message}`)
@@ -632,7 +643,7 @@ export default function WorkOrdersPage({ role }) {
       }
       form.reset()
       setShowForm(false)
-      const selectedTechnician = technicians.find((technician) => Number(technician.employee.id) === assigneeId)
+      const selectedTechnician = technicians.find((technician) => Number(technician.id) === assigneeId)
       const taskTitle = createdTask.title || String(formData.get('title')).trim() || 'công việc'
       const attachment = attachmentTypeValue === 'device'
         ? devices.find((device) => Number(device.id) === attachmentId)
@@ -644,7 +655,7 @@ export default function WorkOrdersPage({ role }) {
         notifyToast('error', `Đã tạo công việc "${taskTitle}". ${postCreateErrors.join(' ')}`)
       } else {
         const assignedMessage = assigneeId
-          ? ` và phân công cho ${selectedTechnician?.user.fullname || selectedTechnician?.user.username}`
+          ? ` và phân công cho ${selectedTechnician?.user.fullName || selectedTechnician?.user.username}`
           : ''
         const attachmentMessage = attachmentId
           ? `, đã liên kết ${attachmentLabel || (attachmentTypeValue === 'device' ? 'thiết bị' : 'yêu cầu sửa chữa')}`
@@ -980,16 +991,16 @@ export default function WorkOrdersPage({ role }) {
                 {techniciansLoading ? 'Đang tải kỹ thuật viên...' : techniciansError ? 'Không tải được danh sách' : 'Chưa phân công'}
               </option>
               {technicians.map((technician) => (
-                <option key={technician.employee.id} value={technician.employee.id}>
-                  {technician.user.fullname || technician.user.username} ({technician.user.username})
+                <option key={technician.id} value={technician.id}>
+                  {technician.user.fullName || technician.user.username} ({technician.user.username})
                 </option>
               ))}
             </select>
           </label>
-          <label><span className="form-label-title">Hạn hoàn thành<span className="form-field-optional"></span></span><input disabled={techniciansLoading || Boolean(techniciansError)} name="deadline" type="datetime-local" /></label>
           {!techniciansLoading && !techniciansError && technicians.length === 0 && (
-            <p className="page-description task-schedule-note">Chưa có nhân viên kỹ thuật viên đang hoạt động để phân công.</p>
+            <p className="page-description task-schedule-note">Chưa có nhân viên kỹ thuật đang làm việc để phân công.</p>
           )}
+          {techniciansError && <p className="page-description task-schedule-note" role="alert">{techniciansError.message}</p>}
           <label className="api-form__wide"><span className="form-label-title">Nội dung<span aria-hidden="true" className="task-required-mark">*</span></span><textarea name="content" required /></label>
           <div className="api-form__actions">
             <button className="button button--primary" disabled={submitting} type="submit">{submitting ? 'Đang tạo...' : 'Tạo Task'}</button>

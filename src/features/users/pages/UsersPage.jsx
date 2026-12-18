@@ -6,7 +6,7 @@ import ClearableFilter from '../../../components/forms/ClearableFilter.jsx'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
 import { useApi } from '../../../hooks/useApi.js'
 import { useAuth } from '../../../hooks/useAuth.js'
-import { createUser, getUsers, toggleUserActive, updateUserRole } from '../../../services/api/users.js'
+import { activateUser, createUser, deactivateUser, getUsers, updateUserRole } from '../../../services/api/users.js'
 import { notifyRequestError, notifyToast } from '../../../services/feedback/toast.js'
 import { formatDate } from '../../../utils/formatters.js'
 import './UsersPage.css'
@@ -128,7 +128,8 @@ export default function UsersPage({ role }) {
     const action = account.isActive ? 'khóa' : 'mở khóa'
     setStatusChangeSubmitting(true)
     try {
-      await toggleUserActive(account.id)
+      if (account.isActive) await deactivateUser(account.id)
+      else await activateUser(account.id)
       notifyToast('success', `Đã ${action} tài khoản ${account.username}.`)
       setPendingStatusChange(null)
       reload()
