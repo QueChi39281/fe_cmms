@@ -152,7 +152,7 @@ export default function SearchableSelect({
       {filteredOptions.length ? filteredOptions.map((option, index) => (
         <div
           aria-selected={String(option.value) === selectedValue}
-          className={`searchable-select__option${index === activeIndex ? ' searchable-select__option--active' : ''}`}
+          className={`searchable-select__option${index === activeIndex ? ' searchable-select__option--active' : ''}${option.className ? ` ${option.className}` : ''}`}
           id={`${listId}-option-${index}`}
           key={`${option.value}-${option.label}`}
           onClick={() => selectOption(option)}

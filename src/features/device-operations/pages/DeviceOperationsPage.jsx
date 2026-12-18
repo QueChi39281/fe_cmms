@@ -204,7 +204,7 @@ const resourceDefinitions = {
     canEdit: () => false,
     canDelete: () => false,
     fields: (options) => [
-      { name: 'deviceId', label: 'Thiết bị', type: 'select', searchable: true, placeholder: 'Nhập mã hoặc tên thiết bị', required: true, valueAsNumber: true, options: options.devices },
+      { name: 'deviceId', label: 'Thiết bị', type: 'select', searchable: true, placeholder: 'Nhập mã hoặc tên thiết bị', required: true, valueAsNumber: true, options: options.disposalDevices },
       { name: 'disposalDate', label: 'Ngày thanh lý', type: 'date', required: true },
       { name: 'disposalValue', label: 'Giá trị thanh lý', type: 'number', min: 0, step: '0.01', required: true, valueAsString: true },
       { name: 'reason', label: 'Lý do', type: 'textarea' },
@@ -313,12 +313,26 @@ async function fetchAllPages(fetchPage, label) {
 }
 
 function buildOptions(referenceData, roleId) {
+  const disposalDevices = referenceData.devices
+    .slice()
+    .sort((left, right) => Number(right.state === 'awaiting_disposed') - Number(left.state === 'awaiting_disposed'))
+    .map((item) => {
+      const awaitingDisposal = item.state === 'awaiting_disposed'
+      const label = [item.code, item.model ?? item.name].filter(Boolean).join(' — ') || 'Thiết bị'
+      return {
+        value: item.id,
+        label: awaitingDisposal ? `${label} — Chờ thanh lý` : label,
+        searchText: `${item.code ?? ''} ${item.model ?? item.name ?? ''}`,
+        ...(awaitingDisposal ? { className: 'searchable-select__option--danger' } : {}),
+      }
+    })
   return {
     devices: referenceData.devices.map((item) => ({
       value: item.id,
       label: [item.code, item.model ?? item.name].filter(Boolean).join(' — ') || 'Thiết bị',
       searchText: `${item.code ?? ''} ${item.model ?? item.name ?? ''}`,
     })),
+    disposalDevices,
     returnDevices: referenceData.returnDevices.map((item) => ({
       value: item.id,
       label: [item.code, item.model ?? item.name].filter(Boolean).join(' — ') || 'Thiết bị',
