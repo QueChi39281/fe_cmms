@@ -4,7 +4,7 @@ import { ArrowLeft, Bot, CheckCircle2, RefreshCw, Send, Trash2 } from 'lucide-re
 import ClearableFilter from '../../../components/forms/ClearableFilter.jsx'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
 import { TaskHandoverPanel, TaskHandoverRecords, TaskInventoryUsagePanel } from '../components/WorkOrderTaskActions.jsx'
-import { askAiAssistant, getAiConversationById } from '../../../services/api/ai.js'
+import { askAiAssistant, getAiConversationById, getAiConversations } from '../../../services/api/ai.js'
 import { getEmployeeById } from '../../../services/api/employees.js'
 import { getEquipmentById } from '../../../services/api/equipment.js'
 import { getMaintenanceRequestById } from '../../../services/api/requests.js'
@@ -193,9 +193,18 @@ export default function WorkOrderDetailPage({ role }) {
   const [editingDamageReport, setEditingDamageReport] = useState(null)
   const [editingSubmission, setEditingSubmission] = useState(null)
   const damageReportFormRef = useRef(null)
+  const aiConversationLoadIdRef = useRef(0)
   const [aiChatResult, setAiChatResult] = useState({ taskId: null, conversationId: null, messages: [], error: null })
+  const [aiConversationsResult, setAiConversationsResult] = useState({
+    taskId: null,
+    requestKey: null,
+    items: [],
+    error: null,
+  })
   const [aiQuestion, setAiQuestion] = useState('')
   const [aiSubmitting, setAiSubmitting] = useState(false)
+  const [aiConversationLoading, setAiConversationLoading] = useState(false)
+  const [aiHistoryReloadKey, setAiHistoryReloadKey] = useState(0)
   const [actionSubmitting, setActionSubmitting] = useState(false)
   const [reportSubmittingId, setReportSubmittingId] = useState(null)
   const [recordConfirmationSubmitting, setRecordConfirmationSubmitting] = useState(false)
@@ -233,6 +242,15 @@ export default function WorkOrderDetailPage({ role }) {
     && isAssigned
     && aiChatResult.taskId !== taskId
     && hasStoredAiConversation
+  const aiMessagesLoading = aiConversationLoading || aiHistoryLoading
+  const aiConversations = aiConversationsResult.taskId === taskId ? aiConversationsResult.items : []
+  const aiConversationsLoading = role.id === 'technician'
+    && isAssigned
+    && (aiConversationsResult.taskId !== taskId || aiConversationsResult.requestKey !== aiHistoryReloadKey)
+  const aiConversationsError = aiConversationsResult.taskId === taskId
+    && aiConversationsResult.requestKey === aiHistoryReloadKey
+    ? aiConversationsResult.error
+    : null
   const detailCreatorId = task?.creatorId
   const detailDeviceId = task?.deviceId
   const detailTicketId = task?.ticketId
@@ -396,12 +414,26 @@ export default function WorkOrderDetailPage({ role }) {
 
   useEffect(() => {
     if (!validTaskId || role.id !== 'technician' || !isAssigned) return undefined
+    let active = true
+    fetchAllPages(getAiConversations, 'lịch sử chat AI', { taskId: String(taskId) })
+      .then((items) => {
+        if (active) setAiConversationsResult({ taskId, requestKey: aiHistoryReloadKey, items, error: null })
+      })
+      .catch((error) => {
+        if (active) setAiConversationsResult({ taskId, requestKey: aiHistoryReloadKey, items: [], error })
+      })
+    return () => { active = false }
+  }, [aiHistoryReloadKey, isAssigned, role.id, taskId, validTaskId])
+
+  useEffect(() => {
+    if (!validTaskId || role.id !== 'technician' || !isAssigned) return undefined
     const storedId = Number(sessionStorage.getItem(`cmms-task-ai-conversation-${taskId}`))
     if (!Number.isInteger(storedId) || storedId < 1) return undefined
     let active = true
+    const requestId = ++aiConversationLoadIdRef.current
     getAiConversationById(storedId)
       .then((conversation) => {
-        if (!active) return
+        if (!active || requestId !== aiConversationLoadIdRef.current) return
         setAiChatResult({
           taskId,
           conversationId: conversation.id,
@@ -414,7 +446,7 @@ export default function WorkOrderDetailPage({ role }) {
         })
       })
       .catch((error) => {
-        if (!active) return
+        if (!active || requestId !== aiConversationLoadIdRef.current) return
         sessionStorage.removeItem(`cmms-task-ai-conversation-${taskId}`)
         setAiChatResult({ taskId, conversationId: null, messages: [], error })
       })
@@ -605,6 +637,33 @@ export default function WorkOrderDetailPage({ role }) {
     }
   }
 
+  async function openAiConversation(conversationId) {
+    const requestId = ++aiConversationLoadIdRef.current
+    setAiConversationLoading(true)
+    try {
+      const conversation = await getAiConversationById(conversationId)
+      if (requestId !== aiConversationLoadIdRef.current) return
+      sessionStorage.setItem(aiStorageKey, String(conversation.id))
+      setAiChatResult({
+        taskId,
+        conversationId: conversation.id,
+        messages: (conversation.messages ?? []).map((message) => ({
+          role: message.role,
+          content: message.content,
+          sources: message.sources ?? [],
+        })),
+        error: null,
+      })
+      setAiQuestion('')
+    } catch (error) {
+      if (requestId !== aiConversationLoadIdRef.current) return
+      setAiChatResult({ taskId, conversationId: null, messages: [], error })
+      notifyRequestError(error)
+    } finally {
+      if (requestId === aiConversationLoadIdRef.current) setAiConversationLoading(false)
+    }
+  }
+
   async function handleAiSubmit(event) {
     event.preventDefault()
     const question = aiQuestion.trim()
@@ -625,6 +684,7 @@ export default function WorkOrderDetailPage({ role }) {
         conversationId: positiveIdOrNull(aiChat.conversationId),
         deviceId: positiveIdOrNull(task.deviceId),
         ticketId: positiveIdOrNull(task.ticketId),
+        taskId: positiveIdOrNull(task.id),
       })
       if (!response?.conversationId || typeof response.answer !== 'string') {
         throw new Error('Phản hồi AI không đúng định dạng.')
@@ -641,6 +701,7 @@ export default function WorkOrderDetailPage({ role }) {
         }],
         error: null,
       })
+      setAiHistoryReloadKey((key) => key + 1)
     } catch (error) {
       setAiChatResult({ taskId, conversationId: aiChat.conversationId, messages: nextMessages, error })
       notifyRequestError(error)
@@ -1147,56 +1208,88 @@ export default function WorkOrderDetailPage({ role }) {
                 <header className="work-order-detail__ai-header">
                   <div><h3><Bot size={16} /> AI hỗ trợ sửa chữa</h3></div>
                   {(aiChat.messages.length > 0 || aiChat.error) && (
-                    <button className="button button--secondary" disabled={aiSubmitting || aiHistoryLoading} onClick={startNewAiConversation} type="button">Chat mới</button>
+                    <button className="button button--secondary" disabled={aiSubmitting || aiMessagesLoading} onClick={startNewAiConversation} type="button">Chat mới</button>
                   )}
                 </header>
-                <p className="work-order-detail__ai-safety">Hãy xác minh hướng dẫn và tuân thủ quy trình an toàn trước khi thao tác.</p>
-                <div aria-live="polite" className="work-order-detail__ai-messages">
-                  {aiHistoryLoading && <p className="work-order-detail__notice">Đang tải cuộc trò chuyện...</p>}
-                  {!aiHistoryLoading && aiChat.messages.length === 0 && (
-                    <div className="work-order-detail__ai-empty">
-                      <span><Bot size={20} /></span>
-                      <strong>Bạn cần hỗ trợ gì?</strong>
-                      <p>Mô tả tình trạng thiết bị hoặc hỏi về cách kiểm tra và sửa chữa.</p>
-                    </div>
-                  )}
-                  {aiChat.messages.map((message, index) => (
-                    <article className={`work-order-detail__ai-message work-order-detail__ai-message--${message.role}`} key={`${message.role}-${index}`}>
-                      <strong>{message.role === 'assistant' ? 'AI' : 'Bạn'}</strong>
-                      <div className={`work-order-detail__ai-content work-order-detail__ai-content--${message.role}`}>
-                        {message.role === 'assistant' ? renderAiMarkdown(message.content) : message.content}
-                      </div>
-                      {message.warnings?.map((warning) => <small className="work-order-detail__ai-warning" key={warning}>{warning}</small>)}
-                      {message.sources?.length > 0 && (
-                        <div className="work-order-detail__ai-sources">
-                          <strong>Nguồn tham khảo</strong>
-                          {message.sources.map((source) => (
-                            <small key={`${source.documentId}-${source.index}`}>
-                              {source.title || source.fileName}{source.page ? ` · trang ${source.page}` : ''}
-                            </small>
-                          ))}
+                <div className="work-order-detail__ai-layout">
+                  <aside aria-label="Lịch sử chat AI theo Task" className="work-order-detail__ai-history">
+                    <h4>Lịch sử chat</h4>
+                    <div className="work-order-detail__ai-history-list">
+                      {aiConversationsLoading && <p className="work-order-detail__notice">Đang tải lịch sử...</p>}
+                      {aiConversationsError && (
+                        <div className="api-feedback api-feedback--error" role="alert">
+                          <span>{aiConversationsError.message || 'Không thể tải lịch sử chat.'}</span>
+                          <button className="button button--secondary" onClick={() => setAiHistoryReloadKey((key) => key + 1)} type="button">Thử lại</button>
                         </div>
                       )}
-                    </article>
-                  ))}
-                  {aiSubmitting && <p className="work-order-detail__ai-pending">AI đang xử lý câu hỏi...</p>}
-                  {aiChat.error && <p className="api-feedback api-feedback--error" role="alert">Không thể tiếp tục cuộc trò chuyện: {aiChat.error.message}</p>}
+                      {!aiConversationsLoading && !aiConversationsError && aiConversations.length === 0 && (
+                        <p className="work-order-detail__ai-history-empty">Chưa có cuộc trò chuyện cho Task này.</p>
+                      )}
+                      {aiConversations.map((conversation) => (
+                        <button
+                          aria-pressed={Number(aiChat.conversationId) === Number(conversation.id)}
+                          className={`work-order-detail__ai-history-item${Number(aiChat.conversationId) === Number(conversation.id) ? ' is-active' : ''}`}
+                          disabled={aiSubmitting || aiMessagesLoading}
+                          key={conversation.id}
+                          onClick={() => openAiConversation(conversation.id)}
+                          type="button"
+                        >
+                          <strong>{conversation.title || `Cuộc trò chuyện #${conversation.id}`}</strong>
+                          <small>{formatDate(conversation.updatedAt)}</small>
+                        </button>
+                      ))}
+                    </div>
+                  </aside>
+                  <div className="work-order-detail__ai-chat">
+                    <p className="work-order-detail__ai-safety">Hãy xác minh hướng dẫn và tuân thủ quy trình an toàn trước khi thao tác.</p>
+                    <div aria-live="polite" className="work-order-detail__ai-messages">
+                      {aiMessagesLoading && <p className="work-order-detail__notice">Đang tải cuộc trò chuyện...</p>}
+                      {!aiMessagesLoading && aiChat.messages.length === 0 && (
+                        <div className="work-order-detail__ai-empty">
+                          <span><Bot size={20} /></span>
+                          <strong>Bạn cần hỗ trợ gì?</strong>
+                          <p>Mô tả tình trạng thiết bị hoặc hỏi về cách kiểm tra và sửa chữa.</p>
+                        </div>
+                      )}
+                      {aiChat.messages.map((message, index) => (
+                        <article className={`work-order-detail__ai-message work-order-detail__ai-message--${message.role}`} key={`${message.role}-${index}`}>
+                          <strong>{message.role === 'assistant' ? 'AI' : 'Bạn'}</strong>
+                          <div className={`work-order-detail__ai-content work-order-detail__ai-content--${message.role}`}>
+                            {message.role === 'assistant' ? renderAiMarkdown(message.content) : message.content}
+                          </div>
+                          {message.warnings?.map((warning) => <small className="work-order-detail__ai-warning" key={warning}>{warning}</small>)}
+                          {message.sources?.length > 0 && (
+                            <div className="work-order-detail__ai-sources">
+                              <strong>Nguồn tham khảo</strong>
+                              {message.sources.map((source) => (
+                                <small key={`${source.documentId}-${source.index}`}>
+                                  {source.title || source.fileName}{source.page ? ` · trang ${source.page}` : ''}
+                                </small>
+                              ))}
+                            </div>
+                          )}
+                        </article>
+                      ))}
+                      {aiSubmitting && <p className="work-order-detail__ai-pending">AI đang xử lý câu hỏi...</p>}
+                      {aiChat.error && <p className="api-feedback api-feedback--error" role="alert">Không thể tiếp tục cuộc trò chuyện: {aiChat.error.message}</p>}
+                    </div>
+                    <form className="work-order-detail__ai-form" onSubmit={handleAiSubmit}>
+                      <label htmlFor="work-order-ai-question"><FieldTitle required>Câu hỏi cho AI</FieldTitle></label>
+                      <textarea
+                        aria-label="Câu hỏi cho AI"
+                        id="work-order-ai-question"
+                        maxLength="2000"
+                        onChange={(event) => setAiQuestion(event.target.value)}
+                        placeholder="Nhập câu hỏi về tình trạng hoặc cách sửa chữa..."
+                        required
+                        value={aiQuestion}
+                      />
+                      <button aria-label="Gửi câu hỏi" className="button button--primary" disabled={aiSubmitting || aiMessagesLoading || !aiQuestion.trim()} type="submit">
+                        <Send size={14} /> Gửi
+                      </button>
+                    </form>
+                  </div>
                 </div>
-                <form className="work-order-detail__ai-form" onSubmit={handleAiSubmit}>
-                  <label htmlFor="work-order-ai-question"><FieldTitle required>Câu hỏi cho AI</FieldTitle></label>
-                  <textarea
-                    aria-label="Câu hỏi cho AI"
-                    id="work-order-ai-question"
-                    maxLength="2000"
-                    onChange={(event) => setAiQuestion(event.target.value)}
-                    placeholder="Nhập câu hỏi về tình trạng hoặc cách sửa chữa..."
-                    required
-                    value={aiQuestion}
-                  />
-                  <button aria-label="Gửi câu hỏi" className="button button--primary" disabled={aiSubmitting || aiHistoryLoading || !aiQuestion.trim()} type="submit">
-                    <Send size={14} /> Gửi
-                  </button>
-                </form>
               </section>
             </div>
             {submittedActions.length > 0 && (
