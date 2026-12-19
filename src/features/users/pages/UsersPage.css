@@ -9,3 +9,5 @@
 .users-table .api-table td:nth-child(2) { width: 140px; min-width: 140px; max-width: 140px; }
 .users-table .api-table td:nth-child(1),
 .users-table .api-table td:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.users-import-modal__selected-file { margin-top: 12px; overflow-wrap: anywhere; }
+.users-import-modal__footer { gap: 8px; }

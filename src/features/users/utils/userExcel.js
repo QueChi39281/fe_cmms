@@ -2,11 +2,17 @@ import ExcelJS from 'exceljs'
 
 const workbookMimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 const allowedRoles = ['ADMIN', 'MANAGER', 'EMPLOYEE', 'TECHNICIAN']
+const roleLabels = {
+  ADMIN: 'Quản trị viên',
+  MANAGER: 'Quản lý',
+  EMPLOYEE: 'Người dùng thiết bị',
+  TECHNICIAN: 'Kỹ thuật viên',
+}
 
 const importHeaderAliases = {
-  username: ['ten_dang_nhap', 'username'],
+  username: ['ma_nhan_vien', 'employee_code', 'employeecode', 'ten_dang_nhap', 'username'],
   email: ['email'],
-  roleCode: ['ma_vai_tro', 'role_code', 'rolecode'],
+  roleCode: ['vai_tro', 'role', 'ma_vai_tro', 'role_code', 'rolecode'],
   fullname: ['ho_va_ten', 'fullname'],
   dob: ['ngay_sinh', 'dob'],
   phone: ['so_dien_thoai', 'phone'],
@@ -26,14 +32,27 @@ function normalizeHeader(value) {
 
 function cellText(row, columnIndex) {
   let value = row.getCell(columnIndex).value
+  if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString().slice(0, 10)
   if (value && typeof value === 'object') {
     if ('result' in value) value = value.result
     else if ('text' in value) value = value.text
     else if ('richText' in value) value = value.richText.map((part) => part.text).join('')
     else value = ''
   }
-  if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString().slice(0, 10)
   return String(value ?? '').trim()
+}
+
+function importRoleCode(value) {
+  const normalized = normalizeHeader(value)
+  return allowedRoles.find((code) => code.toLowerCase() === normalized)
+    ?? Object.entries(roleLabels).find(([, label]) => normalizeHeader(label) === normalized)?.[0]
+    ?? ''
+}
+
+function normalizeImportDate(value) {
+  const dateParts = String(value ?? '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/)
+  if (!dateParts) return String(value ?? '').trim()
+  return `${dateParts[3]}-${dateParts[2].padStart(2, '0')}-${dateParts[1].padStart(2, '0')}`
 }
 
 function saveWorkbook(workbook, fileName) {
@@ -57,13 +76,22 @@ export async function downloadUserTemplate() {
   const workbook = new ExcelJS.Workbook()
   const sheet = workbook.addWorksheet('NguoiDung')
   sheet.columns = [
-    { header: 'Tên đăng nhập', key: 'username', width: 24 },
+    { header: 'Mã nhân viên', key: 'username', width: 24 },
     { header: 'Email', key: 'email', width: 32 },
-    { header: 'Mã vai trò', key: 'roleCode', width: 18 },
+    { header: 'Vai trò', key: 'roleCode', width: 28 },
     { header: 'Họ và tên', key: 'fullname', width: 28 },
     { header: 'Ngày sinh', key: 'dob', width: 18 },
     { header: 'Số điện thoại', key: 'phone', width: 20 },
   ]
+  sheet.getColumn('dob').numFmt = 'dd/mm/yyyy'
+  sheet.dataValidations.add('C2:C1048576', {
+    type: 'list',
+    allowBlank: false,
+    formulae: [`"${Object.values(roleLabels).join(',')}"`],
+    showErrorMessage: true,
+    errorTitle: 'Vai trò không hợp lệ',
+    error: 'Hãy chọn một vai trò trong danh sách.',
+  })
   styleHeader(sheet)
 
   const instructions = workbook.addWorksheet('HuongDan')
@@ -71,9 +99,9 @@ export async function downloadUserTemplate() {
     ['Hướng dẫn nhập người dùng'],
     ['Nhập dữ liệu ở sheet NguoiDung, bắt đầu từ dòng 2. Không sửa tên các cột.'],
     ['Tất cả cột trong sheet NguoiDung đều bắt buộc. Hệ thống tự gán mật khẩu mặc định cho người dùng mới.'],
-    ['Tên đăng nhập dài 3-32 ký tự, chỉ gồm chữ, số, dấu gạch dưới và dấu chấm.'],
-    ['Mã vai trò hợp lệ: ADMIN, MANAGER, EMPLOYEE, TECHNICIAN.'],
-    ['Ngày sinh nhập theo định dạng YYYY-MM-DD.'],
+    ['Mã nhân viên dài 3-32 ký tự, chỉ gồm chữ, số, dấu gạch dưới và dấu chấm.'],
+    ['Chọn vai trò trong danh sách thả xuống của cột Vai trò.'],
+    ['Ngày sinh nhập theo định dạng ngày/tháng/năm (dd/mm/yyyy).'],
   ])
   instructions.getColumn(1).width = 110
   instructions.getRow(1).font = { bold: true, size: 14 }
@@ -85,7 +113,7 @@ export async function downloadUserExport(users, roleLabels) {
   const workbook = new ExcelJS.Workbook()
   const sheet = workbook.addWorksheet('NguoiDung')
   sheet.columns = [
-    { header: 'Tên đăng nhập', key: 'username', width: 24 },
+    { header: 'Mã nhân viên', key: 'username', width: 24 },
     { header: 'Họ và tên', key: 'fullname', width: 28 },
     { header: 'Email', key: 'email', width: 32 },
     { header: 'Mã vai trò', key: 'roleCode', width: 18 },
@@ -137,12 +165,14 @@ export async function readUserImport(file) {
     const values = Object.fromEntries(
       Object.entries(columnIndexes).map(([field, columnIndex]) => [field, cellText(row, columnIndex)]),
     )
+    values.dob = normalizeImportDate(values.dob)
+    const roleCode = importRoleCode(values.roleCode)
     if (Object.values(values).every((value) => !value)) return
 
     const errors = []
-    if (!/^[a-zA-Z0-9_.]{3,32}$/.test(values.username)) errors.push('tên đăng nhập phải dài 3-32 ký tự và chỉ gồm chữ, số, dấu _ hoặc .')
+    if (!/^[a-zA-Z0-9_.]{3,32}$/.test(values.username)) errors.push('mã nhân viên phải dài 3-32 ký tự và chỉ gồm chữ, số, dấu _ hoặc .')
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) errors.push('email không hợp lệ')
-    if (!allowedRoles.includes(values.roleCode.toUpperCase())) errors.push('mã vai trò không hợp lệ')
+    if (!roleCode) errors.push('vai trò không hợp lệ')
     if (!values.fullname) errors.push('thiếu họ và tên')
     const validDate = /^\d{4}-\d{2}-\d{2}$/.test(values.dob)
       && !Number.isNaN(new Date(`${values.dob}T00:00:00.000Z`).getTime())
@@ -152,12 +182,12 @@ export async function readUserImport(file) {
 
     rows.push({
       rowNumber,
-      username: values.username,
+      employeeCode: values.username,
       errors,
       payload: {
         username: values.username,
         email: values.email,
-        roleCode: values.roleCode.toUpperCase(),
+        roleCode,
         fullname: values.fullname,
         dob: values.dob,
         phone: values.phone,

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Bot, CheckCircle2, RefreshCw, Send, Trash2 } from 'lucide-react'
+import { ArrowLeft, Bot, CheckCircle2, Pencil, RefreshCw, Send, Trash2 } from 'lucide-react'
 import ClearableFilter from '../../../components/forms/ClearableFilter.jsx'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
 import { TaskHandoverPanel, TaskHandoverRecords, TaskInventoryUsagePanel } from '../components/WorkOrderTaskActions.jsx'
@@ -27,6 +27,7 @@ import {
   getWorkOrderDamageReports,
   getWorkOrderDisposeProposals,
   startWorkOrder,
+  updateWorkOrder,
   updateWorkOrderDamageReport,
 } from '../../../services/api/workOrders.js'
 import { notifyRequestError, notifyToast } from '../../../services/feedback/toast.js'
@@ -70,6 +71,28 @@ const acceptanceStatuses = {
 function positiveIdOrNull(value) {
   const id = Number(value)
   return Number.isSafeInteger(id) && id > 0 ? id : null
+}
+
+function getEmployeeIdFromToken() {
+  try {
+    const token = localStorage.getItem('accessToken')
+    const encodedPayload = token?.split('.')[1]
+    if (!encodedPayload) return null
+    const base64 = encodedPayload.replace(/-/g, '+').replace(/_/g, '/')
+    const payload = JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')))
+    const employeeId = Number(payload.employeeId)
+    return Number.isInteger(employeeId) && employeeId > 0 ? employeeId : null
+  } catch {
+    return null
+  }
+}
+
+function formatDateTimeInput(value) {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  date.setMinutes(date.getMinutes() - date.getTimezoneOffset())
+  return date.toISOString().slice(0, 16)
 }
 
 function renderAiInlineMarkdown(text, keyPrefix) {
@@ -183,6 +206,7 @@ export default function WorkOrderDetailPage({ role }) {
   const { taskId: taskIdParam } = useParams()
   const taskId = Number(taskIdParam)
   const validTaskId = Number.isInteger(taskId) && taskId > 0
+  const employeeId = useMemo(() => getEmployeeIdFromToken(), [])
   const [taskResult, setTaskResult] = useState({ id: null, task: null, error: null, loading: true })
   const [assignmentResult, setAssignmentResult] = useState({ id: null, assigned: false, error: null })
   const [creatorResult, setCreatorResult] = useState({ id: null, name: null, userId: null, error: null })
@@ -218,10 +242,18 @@ export default function WorkOrderDetailPage({ role }) {
     error: null,
   })
   const [transitionSubmitting, setTransitionSubmitting] = useState(false)
+  const [editingTask, setEditingTask] = useState(false)
+  const [taskEditSubmitting, setTaskEditSubmitting] = useState(false)
   const [submittedActions, setSubmittedActions] = useState([])
   const [reloadKey, setReloadKey] = useState(0)
 
   const task = taskResult.id === taskId ? taskResult.task : null
+  const canEditTask = Boolean(
+    task
+    && ['admin', 'manager'].includes(role.id)
+    && employeeId
+    && Number(task.creatorId) === employeeId,
+  )
   const taskError = taskResult.id === taskId ? taskResult.error : null
   const taskLoading = !validTaskId || taskResult.id !== taskId || taskResult.loading
   const assignmentLoading = role.id === 'technician' && assignmentResult.id !== taskId
@@ -518,6 +550,41 @@ export default function WorkOrderDetailPage({ role }) {
     }
   }
 
+  async function handleUpdateTask(event) {
+    event.preventDefault()
+    if (!task || !canEditTask || taskEditSubmitting) return
+    const formData = new FormData(event.currentTarget)
+    const scheduledStartAt = String(formData.get('scheduledStartAt') ?? '')
+    const scheduledEndAt = String(formData.get('scheduledEndAt') ?? '')
+    if (
+      scheduledStartAt
+      && scheduledEndAt
+      && new Date(scheduledEndAt).getTime() <= new Date(scheduledStartAt).getTime()
+    ) {
+      notifyToast('error', 'Lịch kết thúc phải sau lịch bắt đầu.')
+      return
+    }
+
+    setTaskEditSubmitting(true)
+    try {
+      const updatedTask = await updateWorkOrder(task.id, {
+        title: String(formData.get('title') ?? '').trim(),
+        content: String(formData.get('content') ?? '').trim(),
+        tag: String(formData.get('tag') ?? ''),
+        ...(scheduledStartAt ? { scheduledStartAt: new Date(scheduledStartAt).toISOString() } : {}),
+        ...(scheduledEndAt ? { scheduledEndAt: new Date(scheduledEndAt).toISOString() } : {}),
+      })
+      if (!updatedTask?.id) throw new Error('Không nhận được thông tin công việc đã cập nhật.')
+      setTaskResult({ id: taskId, task: updatedTask, error: null, loading: false })
+      setEditingTask(false)
+      notifyToast('success', `Đã cập nhật công việc "${updatedTask.title || 'công việc'}".`)
+    } catch (error) {
+      notifyRequestError(error)
+    } finally {
+      setTaskEditSubmitting(false)
+    }
+  }
+
   async function handleCreateAction(event) {
     event.preventDefault()
     if (!task || role.id !== 'technician' || !isAssigned) return
@@ -787,19 +854,19 @@ export default function WorkOrderDetailPage({ role }) {
     ? <Link className="device-code-link" to={`/${role.id}/equipment/${task.deviceId}`}>{deviceCode}</Link>
     : deviceCode
   const taskFields = [
-    ['Mã công việc', `TASK-${task.id}`],
-    ['Tiêu đề', task.title || '—'],
-    ['Người tạo', creatorLink],
-    ['Loại công việc', taskTags[task.tag] ?? task.tag ?? '—'],
-    ['Trạng thái', taskStages[task.stage] ?? task.stage ?? '—'],
-    ['Thiết bị', linkedDeviceCode],
-    ['Yêu cầu sửa chữa', ticketLink],
-    ['Ngày tạo', formatDate(task.createdAt)],
-    ['Cập nhật lần cuối', formatDate(task.updatedAt)],
+    ['Mã công việc', `TASK-${task.id}`, ''],
+    ['Tiêu đề', task.title || '—', 'title'],
+    ['Người tạo', creatorLink, ''],
+    ['Loại công việc', taskTags[task.tag] ?? task.tag ?? '—', 'tag'],
+    ['Trạng thái', taskStages[task.stage] ?? task.stage ?? '—', ''],
+    ['Thiết bị', linkedDeviceCode, ''],
+    ['Yêu cầu sửa chữa', ticketLink, ''],
+    ['Ngày tạo', formatDate(task.createdAt), ''],
+    ['Cập nhật lần cuối', formatDate(task.updatedAt), ''],
   ]
   const scheduledFields = [
-    ['Bắt đầu', formatDate(task.scheduledStartAt)],
-    ['Kết thúc', formatDate(task.scheduledEndAt)],
+    ['Bắt đầu', formatDate(task.scheduledStartAt), 'scheduledStartAt'],
+    ['Kết thúc', formatDate(task.scheduledEndAt), 'scheduledEndAt'],
   ]
   const actualFields = [
     ['Bắt đầu', formatDate(task.actualStartAt)],
@@ -812,9 +879,15 @@ export default function WorkOrderDetailPage({ role }) {
         <div>
           <h1>{task.title || 'Chi tiết công việc'}</h1>
         </div>
-        <Link className="button button--secondary" to={`/${role.id}/work-orders`}><ArrowLeft size={14} /> Về danh sách Task</Link>
+        <div className="work-order-detail__header-actions">
+          {canEditTask && !editingTask && (
+            <button className="button button--primary work-order-detail__edit-toggle" onClick={() => setEditingTask(true)} type="button">
+              <Pencil size={14} /> Chỉnh sửa
+            </button>
+          )}
+          <Link className="button button--secondary" to={`/${role.id}/work-orders`}><ArrowLeft size={14} /> Về danh sách Task</Link>
+        </div>
       </div>
-
       <section className={`panel ${technicianPanelClassName}`}>
         {role.id === 'technician' && assignmentLoading && <p className="work-order-detail__notice">Đang kiểm tra phân công Task...</p>}
         {role.id === 'technician' && assignmentError && (
@@ -875,22 +948,67 @@ export default function WorkOrderDetailPage({ role }) {
               {taskStages[task.stage] ?? task.stage}
             </span>
           </summary>
-          <dl className="work-order-detail__grid">
-            {taskFields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || '—'}</dd></div>)}
-            <div className="work-order-detail__content"><dt>Nội dung</dt><dd>{task.content || '—'}</dd></div>
-          </dl>
-          <section aria-label="Thời gian dự kiến" className="work-order-detail__time-group">
-            <h3>Thời gian dự kiến</h3>
+          <form onSubmit={handleUpdateTask}>
             <dl className="work-order-detail__grid">
-              {scheduledFields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || '—'}</dd></div>)}
+              {taskFields.map(([label, value, field]) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd className={editingTask && !field ? 'work-order-detail__field-readonly' : undefined}>
+                    {editingTask && field === 'title' ? (
+                      <input aria-label="Tiêu đề" className="work-order-detail__field-input" defaultValue={task.title} maxLength="160" name="title" required />
+                    ) : editingTask && field === 'tag' ? (
+                      <select aria-label="Loại công việc" className="work-order-detail__field-input" defaultValue={task.tag} name="tag" required>
+                        <option value="maintenance">Bảo trì</option>
+                        <option value="repair">Sửa chữa</option>
+                        <option value="handover_device">Bàn giao thiết bị</option>
+                        <option value="other">Khác</option>
+                      </select>
+                    ) : value || '—'}
+                  </dd>
+                </div>
+              ))}
+              <div className="work-order-detail__content">
+                <dt>Nội dung</dt>
+                <dd>
+                  {editingTask
+                    ? <textarea aria-label="Nội dung" className="work-order-detail__field-input work-order-detail__field-input--content" defaultValue={task.content} name="content" required />
+                    : task.content || '—'}
+                </dd>
+              </div>
             </dl>
-          </section>
-          <section aria-label="Thời gian thực tế" className="work-order-detail__time-group">
-            <h3>Thời gian thực tế</h3>
-            <dl className="work-order-detail__grid">
-              {actualFields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || '—'}</dd></div>)}
-            </dl>
-          </section>
+            <section aria-label="Thời gian dự kiến" className="work-order-detail__time-group">
+              <h3>Thời gian dự kiến</h3>
+              <dl className="work-order-detail__grid">
+                {scheduledFields.map(([label, value, field]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>
+                      {editingTask
+                        ? <input aria-label={`Lịch ${label.toLowerCase()}`} className="work-order-detail__field-input" defaultValue={formatDateTimeInput(task[field])} name={field} type="datetime-local" />
+                        : value || '—'}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+            <section aria-label="Thời gian thực tế" className="work-order-detail__time-group">
+              <h3>Thời gian thực tế</h3>
+              <dl className="work-order-detail__grid">
+                {actualFields.map(([label, value]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd className={editingTask ? 'work-order-detail__field-readonly' : ''}>{value || '—'}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+            {editingTask && (
+              <div className="work-order-detail__inline-actions">
+                <button className="button button--primary" disabled={taskEditSubmitting} type="submit">{taskEditSubmitting ? 'Đang lưu...' : 'Lưu thay đổi'}</button>
+                <button className="button button--secondary" disabled={taskEditSubmitting} onClick={() => setEditingTask(false)} type="button">Hủy</button>
+              </div>
+            )}
+          </form>
         </details>
         {role.id === 'technician' && isAssigned && (
           <TaskHandoverRecords key={`handover-records-${task.id}`} taskId={task.id} />

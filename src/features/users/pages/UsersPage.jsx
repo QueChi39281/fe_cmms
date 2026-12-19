@@ -89,6 +89,7 @@ export default function UsersPage({ role }) {
   const [templateLoading, setTemplateLoading] = useState(false)
   const [showImportDialog, setShowImportDialog] = useState(false)
   const [importProgress, setImportProgress] = useState('')
+  const [importFile, setImportFile] = useState(null)
   const [pendingStatusChange, setPendingStatusChange] = useState(null)
   const [statusChangeSubmitting, setStatusChangeSubmitting] = useState(false)
   const importInput = useRef(null)
@@ -201,16 +202,20 @@ export default function UsersPage({ role }) {
     else picker?.click()
   }
 
-  async function handleImportFile(event) {
-    const file = event.target.files?.[0]
-    event.target.value = ''
+  function handleImportFileChange(event) {
+    const file = event.currentTarget.files?.[0] ?? null
+    event.currentTarget.value = ''
     if (!file) return
+    setImportFile(file)
+  }
 
+  async function handleImportUsers() {
+    if (!importFile || importing) return
     setImporting(true)
     setImportProgress('Đang đọc file Excel...')
     try {
       const { readUserImport } = await import('../utils/userExcel.js')
-      const importedRows = await readUserImport(file)
+      const importedRows = await readUserImport(importFile)
       let created = 0
       const failures = []
 
@@ -218,14 +223,14 @@ export default function UsersPage({ role }) {
         const row = importedRows[index]
         setImportProgress(`Đang nhập ${index + 1}/${importedRows.length} dòng...`)
         if (row.errors.length) {
-          failures.push(`Dòng ${row.rowNumber} (${row.username || 'chưa có tên đăng nhập'}): ${row.errors.join(', ')}.`)
+          failures.push(`Dòng ${row.rowNumber} (${row.employeeCode || 'chưa có mã nhân viên'}): ${row.errors.join(', ')}.`)
           continue
         }
         try {
           await createUser(row.payload)
           created += 1
         } catch (requestError) {
-          failures.push(`Dòng ${row.rowNumber} (${row.username}): ${requestError.message}`)
+          failures.push(`Dòng ${row.rowNumber} (${row.employeeCode}): ${requestError.message}`)
         }
       }
 
@@ -242,6 +247,7 @@ export default function UsersPage({ role }) {
       setImporting(false)
       setImportProgress('')
       setShowImportDialog(false)
+      setImportFile(null)
     }
   }
 
@@ -291,6 +297,7 @@ export default function UsersPage({ role }) {
   function closeImportDialog() {
     if (importing) return
     setShowImportDialog(false)
+    setImportFile(null)
   }
 
   function applyFilters(event) {
@@ -379,14 +386,16 @@ export default function UsersPage({ role }) {
               <h2 id="user-import-title">Nhập người dùng từ Excel</h2>
               <button aria-label="Đóng cửa sổ" className="reference-modal__close" disabled={importing} onClick={closeImportDialog} type="button"><X size={18} /></button>
             </div>
-            <p className="page-description">Tải file mẫu trước khi nhập. Hệ thống tự gán mật khẩu mặc định cho người dùng mới.</p>
+            <p className="page-description">Mỗi lần chỉ chọn một tệp Excel. Hãy tải mẫu, điền thông tin theo hướng dẫn rồi nhấn Lưu để nhập. Tài khoản mới sẽ được cấp mật khẩu mặc định.</p>
             <div className="users-import-modal__actions">
               <button className="button button--secondary" disabled={templateLoading || importing} onClick={handleDownloadTemplate} type="button"><Download size={15} />{templateLoading ? 'Đang tạo file mẫu...' : 'Tải file mẫu'}</button>
-              <button className="button button--primary" disabled={templateLoading || importing} onClick={() => importInput.current?.click()} type="button"><Upload size={15} />Chọn file Excel</button>
-              <input accept=".xlsx" hidden onChange={handleImportFile} ref={importInput} type="file" />
+              <button className="button button--secondary" disabled={templateLoading || importing} onClick={() => importInput.current?.click()} type="button"><Upload size={15} />Chọn file Excel</button>
+              <input accept=".xlsx" hidden onChange={handleImportFileChange} ref={importInput} type="file" />
             </div>
+            <p className="page-description users-import-modal__selected-file" role="status">{importFile ? `Tệp đã chọn: ${importFile.name}` : 'Chưa chọn tệp Excel.'}</p>
             {importProgress && <p className="page-description" role="status">{importProgress}</p>}
             <div className="users-import-modal__footer">
+              <button className="button button--primary" disabled={!importFile || templateLoading || importing} onClick={handleImportUsers} type="button">{importing ? 'Đang nhập...' : 'Lưu'}</button>
               <button className="button button--secondary" disabled={importing} onClick={closeImportDialog} type="button">Đóng</button>
             </div>
           </section>

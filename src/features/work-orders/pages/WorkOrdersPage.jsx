@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { Check, ExternalLink, Eye, LayoutGrid, Play, Plus, RefreshCw, RotateCcw, Table, ThumbsDown, ThumbsUp, X } from 'lucide-react'
+import { Check, Download, ExternalLink, Eye, LayoutGrid, Play, Plus, RefreshCw, RotateCcw, Table, ThumbsDown, ThumbsUp, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import ClearableFilter from '../../../components/forms/ClearableFilter.jsx'
 import FilterPanel, { FilterPanelToggle } from '../../../components/forms/FilterPanel.jsx'
@@ -181,6 +181,7 @@ export default function WorkOrdersPage({ role }) {
   const ticketLookups = useRef(new Set())
   const [assignedTaskIds, setAssignedTaskIds] = useState(new Set())
   const [loading, setLoading] = useState(true)
+  const [exporting, setExporting] = useState(false)
   const [loadError, setLoadError] = useState(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [filters, setFilters] = useState(initialFilters)
@@ -688,6 +689,7 @@ export default function WorkOrdersPage({ role }) {
       notifyToast('error', 'Lịch kết thúc phải sau lịch bắt đầu.')
       return
     }
+
     setSubmitting(true)
     try {
       const updatedTask = await updateWorkOrder(editingTask.id, {
@@ -705,6 +707,61 @@ export default function WorkOrdersPage({ role }) {
       notifyRequestError(error)
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  async function handleExport() {
+    if (!filteredTasks.length || exporting) return
+    setExporting(true)
+    try {
+      async function loadLookupMap(ids, fetchById, resourceName) {
+        const results = await Promise.allSettled(ids.map(fetchById))
+        const failure = results.find((result) => result.status === 'rejected')
+        if (failure) {
+          throw new Error(`Không thể tải đầy đủ thông tin ${resourceName} để xuất Excel: ${failure.reason?.message ?? 'Lỗi không xác định.'}`)
+        }
+        return new Map(ids.map((id, index) => [id, results[index].value]))
+      }
+
+      const uniqueIds = (field) => [...new Set(filteredTasks
+        .map((task) => Number(task[field]))
+        .filter((id) => Number.isSafeInteger(id) && id > 0))]
+      const [creators, devicesById, ticketsById] = await Promise.all([
+        loadLookupMap(uniqueIds('creatorId'), getEmployeeById, 'người tạo'),
+        loadLookupMap(uniqueIds('deviceId'), getEquipmentById, 'thiết bị'),
+        loadLookupMap(uniqueIds('ticketId'), getMaintenanceRequestById, 'yêu cầu sửa chữa'),
+      ])
+      const exportRows = filteredTasks.map((task) => {
+        const creator = creators.get(Number(task.creatorId))
+        const device = devicesById.get(Number(task.deviceId))
+        const ticket = ticketsById.get(Number(task.ticketId))
+        return {
+          code: `TASK-${task.id}`,
+          title: task.title ?? '',
+          creator: creator?.user?.fullName || creator?.user?.username || 'Không có tên người tạo',
+          creatorCode: creator?.user?.username ?? '',
+          tag: tagLabels[task.tag] ?? task.tag ?? '',
+          stage: stages.find((stage) => stage.id === task.stage)?.label ?? task.stage ?? '',
+          device: task.deviceId ? device?.code || 'Không có mã thiết bị' : 'Chưa liên kết',
+          deviceId: task.deviceId ?? '',
+          ticket: task.ticketId ? ticket?.description || 'Yêu cầu sửa chữa' : 'Chưa liên kết',
+          ticketId: task.ticketId ?? '',
+          scheduledStartAt: task.scheduledStartAt,
+          scheduledEndAt: task.scheduledEndAt,
+          actualStartAt: task.actualStartAt,
+          actualEndAt: task.actualEndAt,
+          createdAt: task.createdAt,
+          updatedAt: task.updatedAt,
+          content: task.content ?? '',
+        }
+      })
+      const { downloadWorkOrdersExport } = await import('../utils/workOrderExcel.js')
+      await downloadWorkOrdersExport(exportRows)
+      notifyToast('success', `Đã xuất ${exportRows.length} Task ra Excel.`)
+    } catch (error) {
+      notifyRequestError(error)
+    } finally {
+      setExporting(false)
     }
   }
 
@@ -923,6 +980,9 @@ export default function WorkOrdersPage({ role }) {
               type="button"
             ><Table size={14} /> Bảng</button>
           </div>
+          <button className="button button--secondary" disabled={loading || exporting || !filteredTasks.length} onClick={handleExport} type="button">
+            <Download size={15} />{exporting ? 'Đang xuất...' : 'Xuất Excel'}
+          </button>
           {canCreate && (
             <button className="button button--primary" onClick={() => {
               const nextVisible = !showForm
@@ -1061,46 +1121,106 @@ export default function WorkOrdersPage({ role }) {
                 }} type="button"><RefreshCw size={14} /> Thử lại</button>
               </div>
             )}
-            {detailTask && editingTask?.id === detailTask.id && canCreate ? (
-              <form className="api-form task-create-form task-detail-edit-form" onSubmit={handleUpdate}>
-                <h2>Chỉnh sửa công việc</h2>
-                <label><span className="form-label-title">Tiêu đề<span className="form-field-optional"></span></span><input defaultValue={editingTask.title} maxLength="160" name="title" /></label>
-                <label><span className="form-label-title">Loại công việc<span className="form-field-optional"></span></span>
-                  <select defaultValue={editingTask.tag} name="tag">
-                    <option value="maintenance">Bảo trì</option>
-                    <option value="repair">Sửa chữa</option>
-                    <option value="handover_device">Bàn giao thiết bị</option>
-                    <option value="other">Khác</option>
-                  </select>
-                </label>
-                <label><span className="form-label-title">Lịch bắt đầu<span className="form-field-optional"></span></span><input defaultValue={formatDateTimeInput(editingTask.scheduledStartAt)} name="scheduledStartAt" type="datetime-local" /></label>
-                <label><span className="form-label-title">Lịch kết thúc<span className="form-field-optional"></span></span><input defaultValue={formatDateTimeInput(editingTask.scheduledEndAt)} name="scheduledEndAt" type="datetime-local" /></label>
-                <label className="api-form__wide"><span className="form-label-title">Nội dung<span className="form-field-optional"></span></span><textarea defaultValue={editingTask.content} name="content" /></label>
-                <div className="api-form__actions">
-                  <button className="button button--primary" disabled={submitting} type="submit">{submitting ? 'Đang lưu...' : 'Lưu thay đổi'}</button>
-                  <button className="button button--secondary" disabled={submitting} onClick={() => setEditingTask(null)} type="button">Hủy</button>
-                </div>
+            {detailTask && (
+              <form
+                className="task-detail-edit-form"
+                id="task-detail-edit-form"
+                onSubmit={handleUpdate}
+              >
+                <dl className="task-detail-grid">
+                  <div>
+                    <dt>Người tạo</dt>
+                    <dd className={editingTask?.id === detailTask.id ? 'task-detail-field-readonly' : undefined}>
+                      {detailCreatorError ? 'Không tải được tên người tạo' : detailCreatorName || (detailTask.creatorId ? 'Đang tải...' : '—')}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Tiêu đề</dt>
+                    <dd>
+                      {editingTask?.id === detailTask.id
+                        ? <input aria-label="Tiêu đề" className="task-detail-edit-control" defaultValue={editingTask.title} maxLength="160" name="title" />
+                        : detailTask.title || '—'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Loại công việc</dt>
+                    <dd>
+                      {editingTask?.id === detailTask.id
+                        ? (
+                          <select aria-label="Loại công việc" className="task-detail-edit-control" defaultValue={editingTask.tag} name="tag">
+                            <option value="maintenance">Bảo trì</option>
+                            <option value="repair">Sửa chữa</option>
+                            <option value="handover_device">Bàn giao thiết bị</option>
+                            <option value="other">Khác</option>
+                          </select>
+                        )
+                        : tagLabels[detailTask.tag] ?? detailTask.tag ?? '—'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Trạng thái</dt>
+                    <dd className={editingTask?.id === detailTask.id ? 'task-detail-field-readonly' : undefined}>
+                      {stages.find((stage) => stage.id === detailTask.stage)?.label ?? detailTask.stage ?? '—'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Thiết bị</dt>
+                    <dd className={editingTask?.id === detailTask.id ? 'task-detail-field-readonly' : undefined}>
+                      {detailDeviceError ? 'Không tải được mã thiết bị' : detailDeviceCode || (detailTask.deviceId ? 'Đang tải...' : 'Chưa liên kết')}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Yêu cầu sửa chữa</dt>
+                    <dd className={editingTask?.id === detailTask.id ? 'task-detail-field-readonly' : undefined}>
+                      {detailTask.ticketId
+                        ? taskTicketErrors[Number(detailTask.ticketId)]
+                          ? 'Không tải được thông tin yêu cầu'
+                          : taskTicketLabels[Number(detailTask.ticketId)] || 'Đang tải thông tin yêu cầu...'
+                        : 'Chưa liên kết'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Lịch bắt đầu</dt>
+                    <dd>
+                      {editingTask?.id === detailTask.id
+                        ? <input aria-label="Lịch bắt đầu" className="task-detail-edit-control" defaultValue={formatDateTimeInput(editingTask.scheduledStartAt)} name="scheduledStartAt" type="datetime-local" />
+                        : formatDetailDate(detailTask.scheduledStartAt)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Lịch kết thúc</dt>
+                    <dd>
+                      {editingTask?.id === detailTask.id
+                        ? <input aria-label="Lịch kết thúc" className="task-detail-edit-control" defaultValue={formatDateTimeInput(editingTask.scheduledEndAt)} name="scheduledEndAt" type="datetime-local" />
+                        : formatDetailDate(detailTask.scheduledEndAt)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Bắt đầu thực tế</dt>
+                    <dd className={editingTask?.id === detailTask.id ? 'task-detail-field-readonly' : undefined}>{formatDetailDate(detailTask.actualStartAt)}</dd>
+                  </div>
+                  <div>
+                    <dt>Kết thúc thực tế</dt>
+                    <dd className={editingTask?.id === detailTask.id ? 'task-detail-field-readonly' : undefined}>{formatDetailDate(detailTask.actualEndAt)}</dd>
+                  </div>
+                  <div>
+                    <dt>Ngày tạo</dt>
+                    <dd className={editingTask?.id === detailTask.id ? 'task-detail-field-readonly' : undefined}>{formatDetailDate(detailTask.createdAt)}</dd>
+                  </div>
+                  <div>
+                    <dt>Cập nhật lần cuối</dt>
+                    <dd className={editingTask?.id === detailTask.id ? 'task-detail-field-readonly' : undefined}>{formatDetailDate(detailTask.updatedAt)}</dd>
+                  </div>
+                  <div className="task-detail-grid__content">
+                    <dt>Nội dung</dt>
+                    <dd>
+                      {editingTask?.id === detailTask.id
+                        ? <textarea aria-label="Nội dung" className="task-detail-edit-control task-detail-edit-control--content" defaultValue={editingTask.content} name="content" />
+                        : detailTask.content || '—'}
+                    </dd>
+                  </div>
+                </dl>
               </form>
-            ) : detailTask && (
-              <dl className="task-detail-grid">
-                <div><dt>Người tạo</dt><dd>{detailCreatorError ? 'Không tải được tên người tạo' : detailCreatorName || (detailTask.creatorId ? 'Đang tải...' : '—')}</dd></div>
-                <div><dt>Tiêu đề</dt><dd>{detailTask.title || '—'}</dd></div>
-                <div><dt>Loại công việc</dt><dd>{tagLabels[detailTask.tag] ?? detailTask.tag ?? '—'}</dd></div>
-                <div><dt>Trạng thái</dt><dd>{stages.find((stage) => stage.id === detailTask.stage)?.label ?? detailTask.stage ?? '—'}</dd></div>
-                <div><dt>Thiết bị</dt><dd>{detailDeviceError ? 'Không tải được mã thiết bị' : detailDeviceCode || (detailTask.deviceId ? 'Đang tải...' : 'Chưa liên kết')}</dd></div>
-                <div><dt>Yêu cầu sửa chữa</dt><dd>{detailTask.ticketId
-                  ? taskTicketErrors[Number(detailTask.ticketId)]
-                    ? 'Không tải được thông tin yêu cầu'
-                    : taskTicketLabels[Number(detailTask.ticketId)] || 'Đang tải thông tin yêu cầu...'
-                  : 'Chưa liên kết'}</dd></div>
-                <div><dt>Lịch bắt đầu</dt><dd>{formatDetailDate(detailTask.scheduledStartAt)}</dd></div>
-                <div><dt>Lịch kết thúc</dt><dd>{formatDetailDate(detailTask.scheduledEndAt)}</dd></div>
-                <div><dt>Bắt đầu thực tế</dt><dd>{formatDetailDate(detailTask.actualStartAt)}</dd></div>
-                <div><dt>Kết thúc thực tế</dt><dd>{formatDetailDate(detailTask.actualEndAt)}</dd></div>
-                <div><dt>Ngày tạo</dt><dd>{formatDetailDate(detailTask.createdAt)}</dd></div>
-                <div><dt>Cập nhật lần cuối</dt><dd>{formatDetailDate(detailTask.updatedAt)}</dd></div>
-                <div className="task-detail-grid__content"><dt>Nội dung</dt><dd>{detailTask.content || '—'}</dd></div>
-              </dl>
             )}
             {detailTask
               && role.id === 'technician'
@@ -1155,6 +1275,12 @@ export default function WorkOrdersPage({ role }) {
               </section>
             )}
             <footer className="task-detail-modal__footer">
+              {detailTask && editingTask?.id === detailTask.id && canCreate && (
+                <>
+                  <button className="button button--primary" disabled={submitting} form="task-detail-edit-form" type="submit">{submitting ? 'Đang lưu...' : 'Lưu thay đổi'}</button>
+                  <button className="button button--secondary" disabled={submitting} onClick={() => setEditingTask(null)} type="button">Hủy</button>
+                </>
+              )}
               {detailTask && canCreate && isTaskCreator(detailTask, employeeId) && editingTask?.id !== detailTask.id && (
                 <button className="button button--primary" onClick={() => setEditingTask(detailTask)} type="button">Chỉnh sửa</button>
               )}
