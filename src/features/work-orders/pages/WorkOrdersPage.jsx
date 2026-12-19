@@ -3,6 +3,8 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Check, ExternalLink, Eye, LayoutGrid, Play, Plus, RefreshCw, RotateCcw, Table, ThumbsDown, ThumbsUp, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import ClearableFilter from '../../../components/forms/ClearableFilter.jsx'
+import FilterPanel, { FilterPanelToggle } from '../../../components/forms/FilterPanel.jsx'
+import useFilterPanel from '../../../components/forms/useFilterPanel.js'
 import { TaskHandoverPanel, TaskInventoryUsagePanel } from '../components/WorkOrderTaskActions.jsx'
 import { getEmployeeById, getEmployees } from '../../../services/api/employees.js'
 import { getEquipment, getEquipmentById } from '../../../services/api/equipment.js'
@@ -152,6 +154,7 @@ function getTransitions(task, roleId, employeeId, assignedTaskIds) {
 }
 
 export default function WorkOrdersPage({ role }) {
+  const filterPanel = useFilterPanel()
   const location = useLocation()
   const navigate = useNavigate()
   const requestedTicketId = Number(location.state?.prefillTicketId)
@@ -905,6 +908,7 @@ export default function WorkOrdersPage({ role }) {
           <p className="page-description">Theo dõi Task theo trạng thái.{viewMode === 'board' ? ' Kéo thẻ sang cột sáng để chuyển trạng thái hợp lệ.' : ''}</p>
         </div>
         <div className="task-heading-actions">
+          <FilterPanelToggle panel={filterPanel} />
           <div aria-label="Kiểu hiển thị Task" className="task-view-toggle" role="group">
             <button
               aria-pressed={viewMode === 'board'}
@@ -1237,6 +1241,7 @@ export default function WorkOrdersPage({ role }) {
         </div>
       )}
 
+      <FilterPanel panel={filterPanel}>
       <form className="filter-grid task-filter-grid" onSubmit={applyFilters}>
         <label>Tìm theo tiêu đề hoặc mã công việc
           <ClearableFilter label="tiêu đề hoặc mã công việc" onClear={() => setFilters((current) => ({ ...current, search: '' }))} value={filters.search}>
@@ -1313,6 +1318,7 @@ export default function WorkOrdersPage({ role }) {
           <button className="button button--secondary" onClick={clearFilters} type="button">Xóa lọc</button>
         </div>
       </form>
+      </FilterPanel>
 
       {loadError && viewMode === 'board' && (
         <div className="api-feedback api-feedback--error task-load-error" role="alert">

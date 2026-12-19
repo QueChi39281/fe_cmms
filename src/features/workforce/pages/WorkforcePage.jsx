@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, Search, X } from 'lucide-react'
 import ClearableFilter from '../../../components/forms/ClearableFilter.jsx'
+import FilterPanel, { FilterPanelToggle } from '../../../components/forms/FilterPanel.jsx'
+import useFilterPanel from '../../../components/forms/useFilterPanel.js'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
 import SearchableSelect from '../../../components/forms/SearchableSelect.jsx'
 import EmployeeHistoryPanel from '../components/EmployeeHistoryPanel.jsx'
@@ -159,6 +161,7 @@ function Panel({ title, description, actions, children }) {
 }
 
 function EmployeesPanel({ canManage }) {
+  const filterPanel = useFilterPanel()
   const [page, setPage] = useState(1)
   const [showCreate, setShowCreate] = useState(false)
   const [employeeSearch, setEmployeeSearch] = useState('')
@@ -354,10 +357,12 @@ function EmployeesPanel({ canManage }) {
         title="Danh sách nhân viên"
         actions={(
           <div className="row-actions">
+            <FilterPanelToggle panel={filterPanel} />
             {canManage && <button className="button button--primary" onClick={() => setShowCreate((value) => !value)} type="button">{showCreate ? 'Đóng biểu mẫu' : 'Tạo hồ sơ'}</button>}
           </div>
         )}
       >
+        <FilterPanel panel={filterPanel}>
         <form className="workforce-lookup workforce-lookup--employee workforce-employee-filter" onSubmit={applyEmployeeFilter}>
           <div className="workforce-lookup__autocomplete">
             <label htmlFor="employee-list-filter-search"><FieldTitle required>Mã nhân viên hoặc họ tên</FieldTitle></label>
@@ -423,6 +428,7 @@ function EmployeesPanel({ canManage }) {
           </button>
           {filterError && <p className="workforce-error workforce-employee-filter__error" role="alert">{filterError.message}</p>}
         </form>
+        </FilterPanel>
         {showCreate && canManage && (
           <form className="api-form workforce-form" onSubmit={handleCreate}>
             <h2>Tạo hồ sơ nhân viên</h2>

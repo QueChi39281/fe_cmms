@@ -3,6 +3,8 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { CalendarDays, Check, CheckCircle2, Eye, Plus, Trash2, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import ClearableFilter from '../../../components/forms/ClearableFilter.jsx'
+import FilterPanel, { FilterPanelToggle } from '../../../components/forms/FilterPanel.jsx'
+import useFilterPanel from '../../../components/forms/useFilterPanel.js'
 import ImageThumbnail from '../../../components/common/ImageThumbnail.jsx'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
 import { getEmployeeById } from '../../../services/api/employees.js'
@@ -156,6 +158,7 @@ async function getAllAssignedDevices() {
 }
 
 export default function MaintenanceRequestsPage({ role }) {
+  const filterPanel = useFilterPanel()
   const location = useLocation()
   const navigate = useNavigate()
   const requestedTicketId = Number(location.state?.openTicketId)
@@ -618,11 +621,14 @@ export default function MaintenanceRequestsPage({ role }) {
           <h1>{canCreate ? 'Yêu cầu của tôi' : 'Yêu cầu sửa chữa'}</h1>
           <p className="page-description">Theo dõi tình trạng thiết bị và gửi yêu cầu bảo trì để được hỗ trợ kịp thời.</p>
         </div>
-        {canCreate && (
-          <button className="button button--primary" onClick={toggleCreateForm} type="button">
-            <Plus size={16} /> Tạo yêu cầu
-          </button>
-        )}
+        <div className="row-actions">
+          <FilterPanelToggle panel={filterPanel} />
+          {canCreate && (
+            <button className="button button--primary" onClick={toggleCreateForm} type="button">
+              <Plus size={16} /> Tạo yêu cầu
+            </button>
+          )}
+        </div>
       </div>
 
       {showForm && canCreate && (
@@ -695,6 +701,7 @@ export default function MaintenanceRequestsPage({ role }) {
         </form>
       )}
 
+      <FilterPanel panel={filterPanel}>
       <form className="filter-grid requests-filter-grid" onSubmit={applyFilters}>
         <label>Mức độ ưu tiên
           <ClearableFilter kind="select" label="mức độ ưu tiên" onClear={() => setFilters((current) => ({ ...current, priority: '' }))} value={filters.priority}>
@@ -713,6 +720,7 @@ export default function MaintenanceRequestsPage({ role }) {
           <button className="button button--secondary" onClick={clearFilters} type="button">Xóa lọc</button>
         </div>
       </form>
+      </FilterPanel>
 
       {detailsId !== null && (
         <div className="reference-modal-backdrop" onClick={(event) => { if (event.target === event.currentTarget) closeTicketDetails() }} role="presentation">

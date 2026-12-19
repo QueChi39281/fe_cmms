@@ -4,6 +4,8 @@ import { CalendarDays, Camera, Download, Pencil, Plus, Save, Trash2, Upload, X }
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import ImageThumbnail from '../../../components/common/ImageThumbnail.jsx'
 import ClearableFilter from '../../../components/forms/ClearableFilter.jsx'
+import FilterPanel, { FilterPanelToggle } from '../../../components/forms/FilterPanel.jsx'
+import useFilterPanel from '../../../components/forms/useFilterPanel.js'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
 import SearchableSelect from '../../../components/forms/SearchableSelect.jsx'
 import { useApi } from '../../../hooks/useApi.js'
@@ -90,6 +92,7 @@ async function fetchAllInventoryItems() {
 }
 
 export default function InventoryPage({ role }) {
+  const filterPanel = useFilterPanel()
   const [filters, setFilters] = useState(initialFilters)
   const [appliedFilters, setAppliedFilters] = useState(initialFilters)
   const [page, setPage] = useState(1)
@@ -510,6 +513,7 @@ export default function InventoryPage({ role }) {
       <div className="page-heading">
         <div><h1>Vật tư</h1><p className="page-description">Theo dõi danh mục vật tư và số lượng tồn kho.</p></div>
         <div className="row-actions inventory-toolbar">
+          <FilterPanelToggle panel={filterPanel} />
           <button className="button button--secondary" disabled={exporting || importing} onClick={handleExport} type="button"><Download size={15} />{exporting ? 'Đang xuất...' : 'Xuất Excel'}</button>
           {canManage && (
             <>
@@ -729,6 +733,7 @@ export default function InventoryPage({ role }) {
           </section>
         </div>
       )}
+      <FilterPanel panel={filterPanel}>
       <form className="filter-grid inventory-filter-grid" onSubmit={applyFilters}>
         <label>Từ khóa (mã/tên)
           <ClearableFilter label="từ khóa" onClear={() => setFilters((current) => ({ ...current, search: '' }))} value={filters.search}>
@@ -745,6 +750,7 @@ export default function InventoryPage({ role }) {
           <button className="button button--secondary" onClick={clearFilters} type="button">Xóa lọc</button>
         </div>
       </form>
+      </FilterPanel>
       <ApiTable
         actions={canManage ? (item) => (
           <div className="row-actions">

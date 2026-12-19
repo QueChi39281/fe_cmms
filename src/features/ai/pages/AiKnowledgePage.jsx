@@ -18,6 +18,8 @@ import {
 } from 'lucide-react'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
 import ClearableFilter from '../../../components/forms/ClearableFilter.jsx'
+import FilterPanel, { FilterPanelToggle } from '../../../components/forms/FilterPanel.jsx'
+import useFilterPanel from '../../../components/forms/useFilterPanel.js'
 import { useApi } from '../../../hooks/useApi.js'
 import { getMaintenanceRequests } from '../../../services/api/requests.js'
 import {
@@ -96,6 +98,7 @@ function documentUploadMimeType(file) {
 }
 
 export default function AiKnowledgePage({ role }) {
+  const filterPanel = useFilterPanel()
   const currentRole = roleId(role)
   const canManage = currentRole === 'admin' || currentRole === 'manager'
   const canReindexAll = currentRole === 'admin'
@@ -427,17 +430,20 @@ export default function AiKnowledgePage({ role }) {
           <h1>Kho tri thức AI</h1>
           <p className="page-description">Quản lý tài liệu tham khảo và sử dụng công cụ chẩn đoán theo quyền tài khoản.</p>
         </div>
-        {canReindexAll && (
-          <button
-            className="button button--secondary"
-            disabled={activeAction === 'reindex-all'}
-            onClick={handleReindexAll}
-            type="button"
-          >
-            {activeAction === 'reindex-all' ? <LoaderCircle className="ai-knowledge__spinner" size={15} /> : <RefreshCw size={15} />}
-            Cập nhật toàn bộ tài liệu
-          </button>
-        )}
+        <div className="row-actions">
+          <FilterPanelToggle panel={filterPanel} />
+          {canReindexAll && (
+            <button
+              className="button button--secondary"
+              disabled={activeAction === 'reindex-all'}
+              onClick={handleReindexAll}
+              type="button"
+            >
+              {activeAction === 'reindex-all' ? <LoaderCircle className="ai-knowledge__spinner" size={15} /> : <RefreshCw size={15} />}
+              Cập nhật toàn bộ tài liệu
+            </button>
+          )}
+        </div>
       </header>
 
       {canManage && (
@@ -473,6 +479,7 @@ export default function AiKnowledgePage({ role }) {
         </form>
       )}
 
+      <FilterPanel panel={filterPanel}>
       <form className="filter-grid ai-knowledge__filters" onSubmit={applyFilters}>
         <label>
           Trạng thái
@@ -509,6 +516,7 @@ export default function AiKnowledgePage({ role }) {
           </button>
         </div>
       </form>
+      </FilterPanel>
 
       {error && (
         <div className="ai-knowledge__notice ai-knowledge__notice--error" role="alert">

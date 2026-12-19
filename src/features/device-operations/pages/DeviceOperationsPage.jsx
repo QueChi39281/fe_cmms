@@ -4,6 +4,8 @@ import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, Camera, Check, ChevronDown, Eye, ImagePlus, Pencil, Plus, RefreshCw, RotateCcw, Trash2, Upload, X,
 } from 'lucide-react'
 import ClearableFilter from '../../../components/forms/ClearableFilter.jsx'
+import FilterPanel, { FilterPanelToggle } from '../../../components/forms/FilterPanel.jsx'
+import useFilterPanel from '../../../components/forms/useFilterPanel.js'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
 import SearchableSelect from '../../../components/forms/SearchableSelect.jsx'
 import ImageThumbnail from '../../../components/common/ImageThumbnail.jsx'
@@ -378,6 +380,7 @@ function buildPayload(formData, fields) {
 }
 
 export default function DeviceOperationsPage({ role }) {
+  const filterPanel = useFilterPanel()
   const location = useLocation()
   const navigate = useNavigate()
   const initialHandoverPrefill = location.state?.createHandover
@@ -868,16 +871,20 @@ export default function DeviceOperationsPage({ role }) {
         <section className="device-operations__panel">
           <div className="device-operations__panel-heading">
             <div><h2>{currentTitle}</h2>{roleId !== 'equipment-user' && <p>{currentDescription}</p>}</div>
-            {canCreate && (
-              <button className="button button--primary" type="button" onClick={() => {
-                setActionError(null)
-                setModal({ mode: 'create' })
-              }}>
-                <Plus size={16} /> Tạo mới
-              </button>
-            )}
+            <div className="device-operations__panel-heading-actions">
+              <FilterPanelToggle panel={filterPanel} />
+              {canCreate && (
+                <button className="button button--primary" type="button" onClick={() => {
+                  setActionError(null)
+                  setModal({ mode: 'create' })
+                }}>
+                  <Plus size={16} /> Tạo mới
+                </button>
+              )}
+            </div>
           </div>
 
+          <FilterPanel className="device-operations__filter-panel" panel={filterPanel}>
           <div className="device-operations__toolbar">
             {currentResource.filters.map((filter) => {
               const filterType = filter.type ?? 'select'
@@ -935,6 +942,7 @@ export default function DeviceOperationsPage({ role }) {
               )}
             </div>
           </div>
+          </FilterPanel>
 
           {visibleListError && <div className="device-operations__error-box" role="alert">
             <span>{visibleListError.message ?? 'Không thể tải danh sách.'}</span>

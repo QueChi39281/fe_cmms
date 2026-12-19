@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { CalendarDays, Download, Plus, Upload, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import ClearableFilter from '../../../components/forms/ClearableFilter.jsx'
+import FilterPanel, { FilterPanelToggle } from '../../../components/forms/FilterPanel.jsx'
+import useFilterPanel from '../../../components/forms/useFilterPanel.js'
 import SearchableSelect from '../../../components/forms/SearchableSelect.jsx'
 import SpecificationTableEditor from '../../../components/forms/SpecificationTableEditor.jsx'
 import { useApi } from '../../../hooks/useApi.js'
@@ -149,6 +151,7 @@ function filterEmployeeDevices(devices, filters) {
 }
 
 export default function EquipmentListPage({ role }) {
+  const filterPanel = useFilterPanel()
   const [filters, setFilters] = useState(initialFilters)
   const [appliedFilters, setAppliedFilters] = useState(initialFilters)
   const [page, setPage] = useState(1)
@@ -931,6 +934,7 @@ export default function EquipmentListPage({ role }) {
       <div className="page-heading">
         <div><h1>{isEquipmentUser ? 'Thiết bị của tôi' : 'Thiết bị'}</h1><p className="page-description">{isEquipmentUser ? 'Danh sách chỉ gồm thiết bị đang được cấp phát cho bạn.' : 'Danh sách các thiết bị. Nhấn vào mã thiết bị để xem hồ sơ thiết bị'}</p></div>
         <div className="row-actions equipment-excel-toolbar">
+          <FilterPanelToggle panel={filterPanel} />
           <button className="button button--secondary" disabled={excelExporting || excelImporting || (isEquipmentUser && (loading || error))} onClick={handleExcelExport} type="button"><Download size={15} />{excelExporting ? 'Đang xuất...' : 'Xuất Excel'}</button>
           {canManage && (
             <>
@@ -1151,6 +1155,7 @@ export default function EquipmentListPage({ role }) {
           </section>
         </div>
       )}
+      <FilterPanel panel={filterPanel}>
       <form className="equipment-filter-groups" onSubmit={applyFilters}>
         <section className="equipment-filter-group">
           <h3>Tìm kiếm và trạng thái</h3>
@@ -1209,6 +1214,7 @@ export default function EquipmentListPage({ role }) {
           <button className="button button--secondary" onClick={clearFilters} type="button">Xóa lọc</button>
         </div>
       </form>
+      </FilterPanel>
       <ApiTable columns={columns} error={error} loading={loading} onRetry={reload} rows={rows} />
       {data && !error && (
         <div className="pagination-bar">

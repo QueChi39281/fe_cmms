@@ -3,6 +3,8 @@ import { CalendarDays, Download, Plus, Power, PowerOff, Upload, X } from 'lucide
 import { Link } from 'react-router-dom'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import ClearableFilter from '../../../components/forms/ClearableFilter.jsx'
+import FilterPanel, { FilterPanelToggle } from '../../../components/forms/FilterPanel.jsx'
+import useFilterPanel from '../../../components/forms/useFilterPanel.js'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
 import { useApi } from '../../../hooks/useApi.js'
 import { useAuth } from '../../../hooks/useAuth.js'
@@ -70,6 +72,7 @@ function dobToIso(value) {
 }
 
 export default function UsersPage({ role }) {
+  const filterPanel = useFilterPanel()
   const { user: currentUser } = useAuth()
   const [filters, setFilters] = useState(initialFilters)
   const [appliedFilters, setAppliedFilters] = useState(initialFilters)
@@ -359,6 +362,7 @@ export default function UsersPage({ role }) {
       <div className="page-heading">
         <div><h1>Người dùng</h1><p className="page-description">Quản lý tài khoản và vai trò được cấp trong hệ thống.</p></div>
         <div className="row-actions users-toolbar">
+          <FilterPanelToggle panel={filterPanel} />
           <button className="button button--secondary" disabled={exporting || importing} onClick={handleExport} type="button"><Download size={15} />{exporting ? 'Đang xuất...' : 'Xuất Excel'}</button>
           {canManage && (
             <>
@@ -415,6 +419,7 @@ export default function UsersPage({ role }) {
           <p className="page-description user-create-email-notice">Mật khẩu mặc định sẽ được gửi đến email người dùng.</p>
         </form>
       )}
+      <FilterPanel panel={filterPanel}>
       <form className="filter-grid users-filter-grid" onSubmit={applyFilters}>
         <label>Tìm kiếm (mã nhân viên, họ tên, email)
           <ClearableFilter label="tìm kiếm người dùng" onClear={() => setFilters((current) => ({ ...current, search: '' }))} value={filters.search}>
@@ -434,6 +439,7 @@ export default function UsersPage({ role }) {
           <button className="button button--secondary" onClick={clearFilters} type="button">Xóa lọc</button>
         </div>
       </form>
+      </FilterPanel>
       <div className="users-table">
         <ApiTable
           columns={columns}

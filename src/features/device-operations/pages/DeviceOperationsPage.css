@@ -10,6 +10,7 @@
 .device-operations__panel-heading h2 { margin: 0 0 4px; font: 700 14px 'Manrope', sans-serif; }
 .device-operations__panel-heading p { margin: 0; color: #8994a4; font-size: 11px; line-height: 1.5; }
 .device-operations__toolbar { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; padding: 0 21px 14px; }
+.device-operations__panel-heading-actions { display: flex; align-items: center; gap: 8px; }
 .device-operations__field { display: grid; min-width: 0; gap: 6px; color: #657184; font-size: 11px; font-weight: 600; }
 .device-operations__field > span:first-child { color: #556174; }
 .device-operations__field input, .device-operations__field select, .device-operations__field textarea { width: 100%; min-height: 39px; padding: 9px 11px; border: 1px solid #e1e6ed; border-radius: 7px; outline: 0; color: #263345; background: #fff; font: 400 12px 'DM Sans', 'Segoe UI', sans-serif; }
