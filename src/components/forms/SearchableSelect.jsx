@@ -22,6 +22,7 @@ export default function SearchableSelect({
   disabled = false,
   className = '',
   portalOptions = false,
+  maxOptionsHeight = 220,
   searchMode = 'contains',
 }) {
   const controlled = value !== undefined
@@ -67,7 +68,7 @@ export default function SearchableSelect({
       const spaceBelow = window.innerHeight - bounds.bottom - gap
       const spaceAbove = bounds.top - gap
       const placeAbove = spaceBelow < 160 && spaceAbove > spaceBelow
-      const maxHeight = Math.max(80, Math.min(220, placeAbove ? spaceAbove : spaceBelow))
+      const maxHeight = Math.max(80, Math.min(maxOptionsHeight, placeAbove ? spaceAbove : spaceBelow))
       setOptionsStyle({
         position: 'fixed',
         zIndex: 1000,
@@ -87,7 +88,7 @@ export default function SearchableSelect({
       window.removeEventListener('resize', updateOptionsPosition)
       window.removeEventListener('scroll', updateOptionsPosition, true)
     }
-  }, [isOpen, portalOptions, query])
+  }, [isOpen, maxOptionsHeight, portalOptions, query])
 
   useEffect(() => {
     activeOptionRef.current?.scrollIntoView({ block: 'nearest' })

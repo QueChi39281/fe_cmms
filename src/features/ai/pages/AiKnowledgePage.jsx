@@ -15,6 +15,7 @@ import {
   Search,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
 import ClearableFilter from '../../../components/forms/ClearableFilter.jsx'
@@ -201,6 +202,15 @@ export default function AiKnowledgePage({ role }) {
       })
     return () => { active = false }
   }, [selectedDocumentId, detailReloadKey])
+
+  useEffect(() => {
+    if (selectedDocumentId == null) return undefined
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') setSelectedDocumentId(null)
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [selectedDocumentId])
 
   function openDocumentDetails(id) {
     setSelectedDocumentId(id)
@@ -590,45 +600,55 @@ export default function AiKnowledgePage({ role }) {
       </section>
 
       {selectedDocumentId != null && (
-        <section aria-busy={detailLoading} className="panel ai-knowledge__detail">
-          <div className="panel__header">
-            <div>
-              <h2><FileText aria-hidden="true" size={16} /> Chi tiết tài liệu</h2>
-              <p>{documentDetail?.title || documentDetail?.fileName || 'Thông tin tài liệu'}</p>
+        <div
+          className="ai-knowledge__detail-backdrop"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setSelectedDocumentId(null)
+          }}
+          role="presentation"
+        >
+          <section aria-busy={detailLoading} aria-labelledby="ai-knowledge-detail-title" aria-modal="true" className="panel ai-knowledge__detail" role="dialog">
+            <div className="panel__header">
+              <div>
+                <h2 id="ai-knowledge-detail-title"><FileText aria-hidden="true" size={16} /> Chi tiết tài liệu</h2>
+                <p>{documentDetail?.title || documentDetail?.fileName || 'Thông tin tài liệu'}</p>
+              </div>
+              <div className="ai-knowledge__detail-actions">
+                <button
+                  aria-label="Tải lại chi tiết"
+                  className="button button--secondary ai-knowledge__icon-button"
+                  disabled={detailLoading}
+                  onClick={() => {
+                    setDetailLoading(true)
+                    setDetailError(null)
+                    setDetailReloadKey((key) => key + 1)
+                  }}
+                  type="button"
+                >
+                  <RefreshCw className={detailLoading ? 'ai-knowledge__spinner' : ''} size={15} />
+                </button>
+                <button aria-label="Đóng chi tiết tài liệu" className="button button--secondary ai-knowledge__icon-button" onClick={() => setSelectedDocumentId(null)} type="button">
+                  <X aria-hidden="true" size={16} />
+                </button>
+              </div>
             </div>
-            <div className="ai-knowledge__detail-actions">
-              <button
-                aria-label="Tải lại chi tiết"
-                className="button button--secondary ai-knowledge__icon-button"
-                disabled={detailLoading}
-                onClick={() => {
-                  setDetailLoading(true)
-                  setDetailError(null)
-                  setDetailReloadKey((key) => key + 1)
-                }}
-                type="button"
-              >
-                <RefreshCw className={detailLoading ? 'ai-knowledge__spinner' : ''} size={15} />
-              </button>
-              <button className="button button--secondary" onClick={() => setSelectedDocumentId(null)} type="button">Đóng</button>
-            </div>
-          </div>
-          {detailError && <p className="ai-knowledge__detail-error" role="alert">{detailError.message}</p>}
-          {detailLoading ? (
-            <p className="ai-knowledge__detail-state">Đang tải chi tiết...</p>
-          ) : documentDetail ? (
-            <dl className="ai-knowledge__detail-grid">
-              {Object.entries(documentDetail)
-                .filter(([key, value]) => key !== 'id' && !key.endsWith('Id') && !(key === 'uploadedBy' && /^\d+$/.test(String(value))))
-                .map(([key, value]) => (
-                <div className={key === 'errorMessage' && value ? 'ai-knowledge__detail-field ai-knowledge__detail-field--error' : 'ai-knowledge__detail-field'} key={key}>
-                  <dt>{LABELS[key] || key}</dt>
-                  <dd>{key === 'status' ? statusLabel(value) : key === 'sizeBytes' ? `${displaySize(value)} (${displayValue(value)})` : displayValue(value)}</dd>
-                </div>
-                ))}
-            </dl>
-          ) : null}
-        </section>
+            {detailError && <p className="ai-knowledge__detail-error" role="alert">{detailError.message}</p>}
+            {detailLoading ? (
+              <p className="ai-knowledge__detail-state">Đang tải chi tiết...</p>
+            ) : documentDetail ? (
+              <dl className="ai-knowledge__detail-grid">
+                {Object.entries(documentDetail)
+                  .filter(([key, value]) => key !== 'id' && !key.endsWith('Id') && !(key === 'uploadedBy' && /^\d+$/.test(String(value))))
+                  .map(([key, value]) => (
+                    <div className={key === 'errorMessage' && value ? 'ai-knowledge__detail-field ai-knowledge__detail-field--error' : 'ai-knowledge__detail-field'} key={key}>
+                      <dt>{LABELS[key] || key}</dt>
+                      <dd>{key === 'status' ? statusLabel(value) : key === 'sizeBytes' ? `${displaySize(value)} (${displayValue(value)})` : displayValue(value)}</dd>
+                    </div>
+                  ))}
+              </dl>
+            ) : null}
+          </section>
+        </div>
       )}
 
       {canDiagnose && (

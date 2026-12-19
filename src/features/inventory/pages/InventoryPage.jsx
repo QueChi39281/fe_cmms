@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CalendarDays, Camera, Download, Pencil, Plus, Save, Trash2, Upload, X } from 'lucide-react'
+import { CalendarDays, Download, Plus, Upload, X } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
-import ImageThumbnail from '../../../components/common/ImageThumbnail.jsx'
 import ClearableFilter from '../../../components/forms/ClearableFilter.jsx'
 import FilterPanel, { FilterPanelToggle } from '../../../components/forms/FilterPanel.jsx'
 import useFilterPanel from '../../../components/forms/useFilterPanel.js'
@@ -13,15 +12,10 @@ import { getDeviceSourceById, getDeviceSources } from '../../../services/api/equ
 import {
   createInventoryItem,
   createInventoryBatch,
-  deleteInventoryImage,
-  getInventoryItemById,
   getInventoryItems,
-  updateInventoryItem,
-  uploadInventoryImage,
 } from '../../../services/api/inventory.js'
 import { notifyRequestError, notifyToast } from '../../../services/feedback/toast.js'
 import { formatDate } from '../../../utils/formatters.js'
-import { getImageUploadError, IMAGE_UPLOAD_ACCEPT } from '../../../utils/imageUploadConstraints.js'
 
 const initialFilters = { search: '', unit: '' }
 
@@ -107,7 +101,6 @@ export default function InventoryPage({ role }) {
   const [batchItemsError, setBatchItemsError] = useState(null)
   const [batchItemsReload, setBatchItemsReload] = useState(0)
   const [batchSubmitting, setBatchSubmitting] = useState(false)
-  const [editingItem, setEditingItem] = useState(null)
   const [referenceData, setReferenceData] = useState({ manufacturers: [], suppliers: [] })
   const [referencesLoading, setReferencesLoading] = useState(true)
   const [referencesError, setReferencesError] = useState(null)
@@ -117,16 +110,12 @@ export default function InventoryPage({ role }) {
   const [sourceDetailsError, setSourceDetailsError] = useState(null)
   const [sourceDetailsReloadKey, setSourceDetailsReloadKey] = useState(0)
   const [submitting, setSubmitting] = useState(false)
-  const [imageUploading, setImageUploading] = useState(false)
-  const [deletingImageId, setDeletingImageId] = useState(null)
   const [importing, setImporting] = useState(false)
   const [showImportDialog, setShowImportDialog] = useState(false)
   const [templateLoading, setTemplateLoading] = useState(false)
   const [importProgress, setImportProgress] = useState('')
   const [exporting, setExporting] = useState(false)
   const importInput = useRef(null)
-  const imageInput = useRef(null)
-  const imageCaptureInput = useRef(null)
   const canManage = role.id === 'admin' || role.id === 'manager'
 
   const listUrl = useMemo(() => {
@@ -261,7 +250,6 @@ export default function InventoryPage({ role }) {
 
   function toggleBatchForm() {
     setShowForm(false)
-    setEditingItem(null)
     setImportDateDigits('')
     setImportDateEditing(false)
     if (!showBatchForm) {
@@ -288,83 +276,6 @@ export default function InventoryPage({ role }) {
     const picker = importDatePickerInput.current
     if (typeof picker?.showPicker === 'function') picker.showPicker()
     else picker?.click()
-  }
-
-  async function handleUpdate(event) {
-    event.preventDefault()
-    const form = event.currentTarget
-    const formData = new FormData(form)
-    setSubmitting(true)
-    try {
-      await updateInventoryItem(editingItem.id, {
-        name: String(formData.get('name')).trim(),
-        code: String(formData.get('code')).trim(),
-        unit: String(formData.get('unit')).trim(),
-        description: String(formData.get('description')).trim(),
-        ...(formData.get('minimum') ? { minimum: Number(formData.get('minimum')) } : {}),
-      })
-      setEditingItem(null)
-      notifyToast('success', 'Đã cập nhật thông tin vật tư.')
-      reload()
-    } catch (requestError) {
-      notifyRequestError(requestError)
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
-  async function handleImageUpload(event) {
-    const files = Array.from(event.target.files ?? [])
-    event.target.value = ''
-    if (!files.length || !editingItem) return
-
-    setImageUploading(true)
-    let uploadedCount = 0
-    const failures = []
-    try {
-      for (const file of files) {
-        const validationError = getImageUploadError(file)
-        if (validationError) {
-          failures.push(`${file.name}: ${validationError}`)
-          continue
-        }
-        try {
-          await uploadInventoryImage(editingItem.id, file)
-          uploadedCount += 1
-        } catch (requestError) {
-          failures.push(`${file.name}: ${requestError.message}`)
-        }
-      }
-
-      if (uploadedCount) {
-        reload()
-        notifyToast('success', `Đã tải lên ${uploadedCount} ảnh vật tư.`)
-        try {
-          setEditingItem(await getInventoryItemById(editingItem.id))
-        } catch (requestError) {
-          failures.push(`Không thể tải lại chi tiết vật tư: ${requestError.message}`)
-        }
-      }
-      if (failures.length) notifyRequestError(new Error(failures.join('\n')))
-    } catch (requestError) {
-      notifyRequestError(requestError)
-    } finally {
-      setImageUploading(false)
-    }
-  }
-
-  async function handleImageDelete(imageId) {
-    setDeletingImageId(imageId)
-    try {
-      await deleteInventoryImage(editingItem.id, imageId)
-      reload()
-      notifyToast('success', 'Đã xóa ảnh vật tư.')
-      setEditingItem(await getInventoryItemById(editingItem.id))
-    } catch (requestError) {
-      notifyRequestError(requestError)
-    } finally {
-      setDeletingImageId(null)
-    }
   }
 
   async function handleImportFile(event) {
@@ -518,7 +429,7 @@ export default function InventoryPage({ role }) {
           {canManage && (
             <>
               <button className="button button--secondary" disabled={importing} onClick={() => setShowImportDialog(true)} type="button"><Upload size={15} />Nhập Excel</button>
-              <button className="button button--primary" disabled={importing} onClick={() => { setShowBatchForm(false); setShowForm((visible) => !visible); setEditingItem(null) }} type="button"><Plus size={16} /> Thêm</button>
+              <button className="button button--primary" disabled={importing} onClick={() => { setShowBatchForm(false); setShowForm((visible) => !visible) }} type="button"><Plus size={16} /> Thêm</button>
               <button className="button button--primary" disabled={importing || batchSubmitting} onClick={toggleBatchForm} type="button"><Plus size={16} /> Nhập</button>
             </>
           )}
@@ -638,61 +549,6 @@ export default function InventoryPage({ role }) {
           </div>
         </form>
       )}
-      {editingItem && canManage && (
-        <div className="reference-modal-backdrop" onClick={(event) => { if (event.target === event.currentTarget && !submitting && !imageUploading && !deletingImageId) setEditingItem(null) }} role="presentation">
-          <section aria-labelledby="inventory-edit-title" aria-modal="true" className="reference-modal" onClick={(event) => event.stopPropagation()} role="dialog">
-            <div className="reference-modal__header">
-              <h2 id="inventory-edit-title">Cập nhật vật tư {editingItem.code}</h2>
-              <button aria-label="Đóng cửa sổ" className="reference-modal__close" disabled={submitting || imageUploading || Boolean(deletingImageId)} onClick={() => setEditingItem(null)} type="button"><X size={18} /></button>
-            </div>
-            <form className="api-form reference-modal__form" onSubmit={handleUpdate}>
-              <label><FieldTitle optional>Mã vật tư</FieldTitle><input defaultValue={editingItem.code} name="code" /></label>
-              <label><FieldTitle optional>Tên vật tư</FieldTitle><input defaultValue={editingItem.name ?? ''} name="name" /></label>
-              <label><FieldTitle optional>Đơn vị tính</FieldTitle><input defaultValue={editingItem.unit ?? ''} name="unit" /></label>
-              <label><FieldTitle optional>Tồn tối thiểu</FieldTitle><input defaultValue={editingItem.minimum} min="1" name="minimum" type="number" /></label>
-              <label className="api-form__wide"><FieldTitle optional>Mô tả</FieldTitle><textarea defaultValue={editingItem.description ?? ''} name="description" /></label>
-              <p className="page-description api-form__wide">
-                Nhà sản xuất: {renderSourceLink(editingItem.manufacturer, 'manufacturer')} · Nhà cung cấp: {renderSourceLink(editingItem.supplier, 'supplier')} · Tồn kho: {editingItem.stock ?? 0} {editingItem.unit ?? ''}.
-              </p>
-              <div className="api-form__wide inventory-image-manager">
-                <h3>Ảnh vật tư</h3>
-                {editingItem.images?.length ? editingItem.images.map((image) => (
-                  <div className="inventory-image-manager__item" key={image.id}>
-                    <span className="inventory-image-manager__preview">
-                      <ImageThumbnail alt={image.fileName || 'Ảnh vật tư'} openOnClick src={image.url} />
-                      <span>{image.fileName || 'Ảnh vật tư'}</span>
-                    </span>
-                    <button
-                      aria-label={`Xóa ${image.fileName || 'ảnh vật tư'}`}
-                      className="button button--secondary"
-                      disabled={imageUploading || Boolean(deletingImageId)}
-                      onClick={() => handleImageDelete(image.id)}
-                      type="button"
-                    >
-                      {deletingImageId === image.id ? 'Đang xóa...' : <><Trash2 size={14} /> Xóa</>}
-                    </button>
-                  </div>
-                )) : <p className="page-description">Chưa có ảnh vật tư.</p>}
-                <p className="page-description">Hỗ trợ JPG, PNG, WEBP; tối đa 5 MB mỗi ảnh. Có thể chọn nhiều ảnh.</p>
-                <input accept={IMAGE_UPLOAD_ACCEPT} hidden multiple onChange={handleImageUpload} ref={imageInput} type="file" />
-                <input accept={IMAGE_UPLOAD_ACCEPT} capture="environment" hidden onChange={handleImageUpload} ref={imageCaptureInput} type="file" />
-                <div className="row-actions">
-                  <button className="button button--secondary" disabled={imageUploading || Boolean(deletingImageId)} onClick={() => imageInput.current?.click()} type="button">
-                    <Upload size={15} />{imageUploading ? 'Đang tải ảnh...' : 'Chọn ảnh tải lên'}
-                  </button>
-                  <button className="button button--secondary" disabled={imageUploading || Boolean(deletingImageId)} onClick={() => imageCaptureInput.current?.click()} type="button">
-                    <Camera size={15} /> Chụp ảnh
-                  </button>
-                </div>
-              </div>
-              <div className="api-form__actions">
-                <button className="button button--primary" disabled={submitting || imageUploading || Boolean(deletingImageId)} type="submit"><Save size={14} />{submitting ? 'Đang lưu...' : 'Lưu thay đổi'}</button>
-                <button className="button button--secondary" disabled={submitting || imageUploading || Boolean(deletingImageId)} onClick={() => setEditingItem(null)} type="button">Hủy</button>
-              </div>
-            </form>
-          </section>
-        </div>
-      )}
       {sourceDetails && (
         <div className="reference-modal-backdrop" onClick={(event) => { if (event.target === event.currentTarget) closeSourceDetails() }} role="presentation">
           <section aria-labelledby="inventory-source-title" aria-modal="true" className="reference-modal" onClick={(event) => event.stopPropagation()} role="dialog">
@@ -752,17 +608,6 @@ export default function InventoryPage({ role }) {
       </form>
       </FilterPanel>
       <ApiTable
-        actions={canManage ? (item) => (
-          <div className="row-actions">
-            <button
-              aria-label={`Chỉnh sửa vật tư ${item.code}`}
-              className="button button--secondary"
-              onClick={() => { setShowForm(false); setShowBatchForm(false); setEditingItem(item) }}
-              title={`Chỉnh sửa thông tin vật tư ${item.code}`}
-              type="button"
-            ><Pencil aria-hidden="true" size={14} /></button>
-          </div>
-        ) : undefined}
         columns={columns}
         error={error}
         loading={loading}

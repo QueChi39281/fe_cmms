@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { List, Save, UserPlus } from 'lucide-react'
+import { ImagePlus, List, Save, UserPlus } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import SearchableSelect from '../../../components/forms/SearchableSelect.jsx'
 import SpecificationTableEditor from '../../../components/forms/SpecificationTableEditor.jsx'
@@ -14,6 +14,12 @@ import {
   getDeviceSources,
   updateEquipment,
 } from '../../../services/api/equipment.js'
+import {
+  confirmDeviceImageUpload,
+  requestDeviceImageUpload,
+  uploadDeviceImage,
+} from '../../../services/api/deviceOperations.js'
+import { getImageUploadError, IMAGE_UPLOAD_ACCEPT } from '../../../utils/imageUploadConstraints.js'
 import { getUsers } from '../../../services/api/users.js'
 import { getWorkOrderAssignees, getWorkOrders } from '../../../services/api/workOrders.js'
 import { notifyRequestError, notifyToast } from '../../../services/feedback/toast.js'
@@ -187,10 +193,16 @@ function DeviceTaskHistory({ deviceId, role }) {
 export default function EquipmentDetailPage({ role }) {
   const { deviceId } = useParams()
   const [searchParams] = useSearchParams()
+  const canManage = role.id === 'admin' || role.id === 'manager'
   const [historyPage, setHistoryPage] = useState(1)
   const [showDeviceTasks, setShowDeviceTasks] = useState(false)
-  const [editing, setEditing] = useState(searchParams.get('edit') === '1')
+  const [editing, setEditing] = useState(searchParams.get('edit') === '1' && canManage)
   const [submitting, setSubmitting] = useState(false)
+  const [imageUploading, setImageUploading] = useState(false)
+  const [imageUploadError, setImageUploadError] = useState(null)
+  const [imageUploadMessage, setImageUploadMessage] = useState(null)
+  const [pendingImage, setPendingImage] = useState(null)
+  const imageInput = useRef(null)
   const [showAssignmentForm, setShowAssignmentForm] = useState(false)
   const [assignmentSubmitting, setAssignmentSubmitting] = useState(false)
   const [employeeOptionsLoading, setEmployeeOptionsLoading] = useState(false)
@@ -209,7 +221,6 @@ export default function EquipmentDetailPage({ role }) {
   const [referencesLoading, setReferencesLoading] = useState(true)
   const [references, setReferences] = useState({ categories: [], manufacturers: [], suppliers: [] })
   const [referencesError, setReferencesError] = useState(null)
-  const canManage = role.id === 'admin' || role.id === 'manager'
   const { data: device, loading, error, reload } = useApi(`/devices/${encodeURIComponent(deviceId)}`)
   const { data: history, loading: historyLoading, error: historyError, reload: reloadHistory } = useApi(
     `/devices/${encodeURIComponent(deviceId)}/state-history?page=${historyPage}&limit=20`,
@@ -282,7 +293,7 @@ export default function EquipmentDetailPage({ role }) {
   }, [canManage, employeeOptionsReload, showAssignmentForm])
 
   useEffect(() => {
-    if (!editing) return undefined
+    if (!editing || !canManage) return undefined
     let active = true
     Promise.all([
       getDeviceCategories(),
@@ -303,7 +314,7 @@ export default function EquipmentDetailPage({ role }) {
       })
       .finally(() => active && setReferencesLoading(false))
     return () => { active = false }
-  }, [editing])
+  }, [canManage, editing])
 
   function openEditor() {
     setReferencesLoading(true)
@@ -405,6 +416,63 @@ export default function EquipmentDetailPage({ role }) {
     }
   }
 
+  async function handleImageUpload(event) {
+    const input = event.currentTarget
+    const file = input.files?.[0]
+    input.value = ''
+    if (!file) return
+
+    const validationError = getImageUploadError(file)
+    if (validationError) {
+      setImageUploadError(validationError)
+      setImageUploadMessage(null)
+      return
+    }
+
+    setImageUploading(true)
+    setImageUploadError(null)
+    setImageUploadMessage(null)
+    try {
+      const ticket = await requestDeviceImageUpload(device.id, {
+        fileName: file.name,
+        mimeType: file.type,
+        sizeBytes: file.size,
+      })
+      if (!ticket?.imageId) throw new Error('Không thể xác nhận ảnh đã tải lên. Vui lòng thử lại.')
+      if (ticket.maxBytes && file.size > Number(ticket.maxBytes)) {
+        throw new Error(`Ảnh vượt quá giới hạn ${Math.round(Number(ticket.maxBytes) / 1024 / 1024)} MB.`)
+      }
+
+      await uploadDeviceImage(ticket, file)
+      const uploadedImage = { deviceId: device.id, imageId: ticket.imageId }
+      setPendingImage(uploadedImage)
+      await confirmDeviceImageUpload(uploadedImage.deviceId, uploadedImage.imageId)
+      setPendingImage(null)
+      setImageUploadMessage('Ảnh đã tải lên và được xác nhận.')
+      reload()
+    } catch (requestError) {
+      setImageUploadError(requestError?.message ?? 'Không thể tải ảnh lên.')
+    } finally {
+      setImageUploading(false)
+    }
+  }
+
+  async function confirmPendingImage() {
+    if (!pendingImage) return
+    setImageUploading(true)
+    setImageUploadError(null)
+    try {
+      await confirmDeviceImageUpload(pendingImage.deviceId, pendingImage.imageId)
+      setPendingImage(null)
+      setImageUploadMessage('Ảnh đã được xác nhận.')
+      reload()
+    } catch (requestError) {
+      setImageUploadError(requestError?.message ?? 'Không thể xác nhận ảnh.')
+    } finally {
+      setImageUploading(false)
+    }
+  }
+
   async function handleStateChange(newState) {
     try {
       await changeEquipmentState(device.id, newState)
@@ -439,31 +507,42 @@ export default function EquipmentDetailPage({ role }) {
   const employeeAssignmentError = employeeAssignmentMatches ? employeeAssignmentResult.error : null
 
   const details = [
-    ['Mã thiết bị', device.code],
-    ['Model', device.model],
-    ['Số serial', device.serialNumber],
-    ['Danh mục', [device.category?.code, device.category?.name].filter(Boolean).join(' — ')],
-    ['Nhà sản xuất', [device.manufacturer?.code, device.manufacturer?.name].filter(Boolean).join(' — ')],
-    ['Nhà cung cấp', [device.supplier?.code, device.supplier?.name].filter(Boolean).join(' — ')],
-    ['Trạng thái', equipmentStates[device.state] ?? device.state],
-    ['Vị trí lắp đặt', device.installLocation],
-    ['Nhân viên đang được giao', employeeAssignmentLoading
-      ? 'Đang tải...'
-      : employeeAssignmentError
-        ? 'Không tải được thông tin nhân viên'
-        : currentEmployee?.user?.fullName
-          || currentEmployee?.user?.username
-          || 'Chưa được giao'],
-    ['Ngày cấp phát', currentEmployeeAssignment?.assignedAt
-      ? formatDate(currentEmployeeAssignment.assignedAt)
-      : null],
-    ['Ngày sản xuất', formatDate(device.manufactureDate)],
-    ['Ngày mua', formatDate(device.purchaseDate)],
-    ['Giá mua', device.purchasePrice ? `${new Intl.NumberFormat('vi-VN').format(Number(device.purchasePrice))} đ` : null],
-    ['Nguyên giá', device.originalCost ? `${new Intl.NumberFormat('vi-VN').format(Number(device.originalCost))} đ` : null],
-    ['Bảo trì gần nhất', formatDate(device.lastMaintenanceAt)],
-    ['Ngày tạo hồ sơ', formatDate(device.createdAt)],
-    ['Cập nhật lần cuối', formatDate(device.updatedAt)],
+    { label: 'Mã thiết bị', value: device.code, field: 'code' },
+    { label: 'Model', value: device.model, field: 'model' },
+    { label: 'Số serial', value: device.serialNumber, field: 'serialNumber' },
+    { label: 'Danh mục', value: [device.category?.code, device.category?.name].filter(Boolean).join(' — '), field: 'categoryId', selectedId: device.category?.id },
+    { label: 'Nhà sản xuất', value: [device.manufacturer?.code, device.manufacturer?.name].filter(Boolean).join(' — '), field: 'manufacturerId', selectedId: device.manufacturer?.id },
+    { label: 'Nhà cung cấp', value: [device.supplier?.code, device.supplier?.name].filter(Boolean).join(' — '), field: 'supplierId', selectedId: device.supplier?.id },
+    { label: 'Trạng thái', value: equipmentStates[device.state] ?? device.state },
+    { label: 'Vị trí lắp đặt', value: device.installLocation, field: 'installLocation' },
+    {
+      label: 'Nhân viên đang được giao',
+      value: employeeAssignmentLoading
+        ? 'Đang tải...'
+        : employeeAssignmentError
+          ? 'Không tải được thông tin nhân viên'
+          : currentEmployee?.user?.fullName
+            || currentEmployee?.user?.username
+            || 'Chưa được giao',
+    },
+    { label: 'Ngày cấp phát', value: currentEmployeeAssignment?.assignedAt ? formatDate(currentEmployeeAssignment.assignedAt) : null },
+    { label: 'Ngày sản xuất', value: formatDate(device.manufactureDate), field: 'manufactureDate', inputValue: dateForInput(device.manufactureDate) },
+    { label: 'Ngày mua', value: formatDate(device.purchaseDate), field: 'purchaseDate', inputValue: dateForInput(device.purchaseDate) },
+    {
+      label: 'Giá mua',
+      value: device.purchasePrice ? `${new Intl.NumberFormat('vi-VN').format(Number(device.purchasePrice))} đ` : null,
+      field: 'purchasePrice',
+      inputValue: device.purchasePrice ?? '',
+    },
+    {
+      label: 'Nguyên giá',
+      value: device.originalCost ? `${new Intl.NumberFormat('vi-VN').format(Number(device.originalCost))} đ` : null,
+      field: 'originalCost',
+      inputValue: device.originalCost ?? '',
+    },
+    { label: 'Bảo trì gần nhất', value: formatDate(device.lastMaintenanceAt) },
+    { label: 'Ngày tạo hồ sơ', value: formatDate(device.createdAt) },
+    { label: 'Cập nhật lần cuối', value: formatDate(device.updatedAt) },
   ]
   const historyRows = (history?.items ?? [])
     .slice()
@@ -500,37 +579,18 @@ export default function EquipmentDetailPage({ role }) {
       <div className="page-heading">
         <div><h1>{device.code}</h1></div>
         <div className="row-actions">
-          {canManage && <button className="button button--primary" onClick={() => editing ? setEditing(false) : openEditor()} type="button">{editing ? 'Đóng chỉnh sửa' : 'Chỉnh sửa'}</button>}
+          {canManage && !editing && <button className="button button--primary" onClick={openEditor} type="button">Chỉnh sửa</button>}
+          {editing && canManage && (
+            <>
+              <button className="button button--primary" disabled={submitting || referencesLoading || Boolean(referencesError)} form="equipment-detail-edit-form" type="submit">
+                <Save size={14} />{submitting ? 'Đang lưu...' : 'Lưu thay đổi'}
+              </button>
+              <button className="button button--secondary" disabled={submitting} onClick={() => setEditing(false)} type="button">Hủy</button>
+            </>
+          )}
           <Link className="button button--secondary" to={`/${role.id}/equipment`}>Quay lại danh sách</Link>
         </div>
       </div>
-      {editing && canManage && (
-        <form className="api-form" onSubmit={handleUpdate}>
-          <h2>Cập nhật thông tin thiết bị</h2>
-          <label><span className="form-label-title">Mã thiết bị<span aria-hidden="true" className="required-mark">*</span></span><input defaultValue={device.code} name="code" pattern="\S.*" required title="Mã thiết bị không được để trống hoặc bắt đầu bằng khoảng trắng." /></label>
-          <label><span className="form-label-title">Danh mục<span aria-hidden="true" className="required-mark">*</span></span><SearchableSelect defaultValue={String(device.category?.id ?? '')} name="categoryId" options={makeReferenceOptions(references.categories)} placeholder="Chọn danh mục" required /></label>
-          <label><span className="form-label-title">Nhà sản xuất<span aria-hidden="true" className="required-mark">*</span></span><SearchableSelect defaultValue={String(device.manufacturer?.id ?? '')} name="manufacturerId" options={makeReferenceOptions(references.manufacturers)} placeholder="Chọn nhà sản xuất" required /></label>
-          <label><span className="form-label-title">Nhà cung cấp<span aria-hidden="true" className="required-mark">*</span></span><SearchableSelect defaultValue={String(device.supplier?.id ?? '')} name="supplierId" options={makeReferenceOptions(references.suppliers)} placeholder="Chọn nhà cung cấp" required /></label>
-          <label>Model<input defaultValue={device.model ?? ''} name="model" /></label>
-          <label>Số serial<input defaultValue={device.serialNumber ?? ''} name="serialNumber" /></label>
-          <label>Ngày sản xuất<input defaultValue={dateForInput(device.manufactureDate)} name="manufactureDate" type="date" /></label>
-          <label>Ngày mua<input defaultValue={dateForInput(device.purchaseDate)} name="purchaseDate" type="date" /></label>
-          <label>Giá mua<input defaultValue={device.purchasePrice ?? ''} min="0" name="purchasePrice" step="0.01" type="number" /></label>
-          <label>Nguyên giá<input defaultValue={device.originalCost ?? ''} min="0" name="originalCost" step="0.01" type="number" /></label>
-          <label className="api-form__wide">Vị trí lắp đặt<input defaultValue={device.installLocation ?? ''} name="installLocation" /></label>
-          <div className="api-form__wide">
-            <span className="equipment-specifications-editor__title">Thông số kỹ thuật</span>
-            <SpecificationTableEditor
-              key={JSON.stringify(device.specifications ?? {})}
-              initialValue={device.specifications ?? {}}
-            />
-          </div>
-          <div className="api-form__actions">
-            <button className="button button--primary" disabled={submitting || referencesLoading || Boolean(referencesError)} type="submit"><Save size={14} />{submitting ? 'Đang lưu...' : 'Lưu thay đổi'}</button>
-            <button className="button button--secondary" onClick={() => setEditing(false)} type="button">Hủy</button>
-          </div>
-        </form>
-      )}
       <section className="panel equipment-detail-panel">
         <div className="panel__header">
           <div><h2>Thông tin thiết bị</h2></div>
@@ -599,14 +659,95 @@ export default function EquipmentDetailPage({ role }) {
             </div>
           </form>
         )}
-        <dl className="detail-grid">
-          {details.map(([label, value]) => (
-            <div className="detail-field" key={label}>
-              <dt>{label}</dt>
-              <dd>{displayValue(value)}</dd>
-            </div>
-          ))}
-        </dl>
+        {editing && referencesError && (
+          <div className="api-feedback api-feedback--error equipment-detail-edit-error" role="alert">
+            Không thể tải danh sách danh mục, nhà sản xuất hoặc nhà cung cấp.
+          </div>
+        )}
+        <form className="equipment-detail-edit-form" id="equipment-detail-edit-form" onSubmit={handleUpdate}>
+          <dl className="detail-grid">
+            {details.map(({ label, value, field, selectedId, inputValue }) => (
+              <div className="detail-field" key={label}>
+                <dt>{label}</dt>
+                <dd className={editing && !field ? 'equipment-detail__readonly' : undefined}>
+                  {editing && field === 'categoryId' ? (
+                    <label className="equipment-detail__inline-label">
+                      <span className="sr-only">{label}</span>
+                      <SearchableSelect
+                        disabled={referencesLoading || Boolean(referencesError)}
+                        defaultValue={String(selectedId ?? '')}
+                        name={field}
+                        options={makeReferenceOptions(references.categories)}
+                        placeholder="Chọn danh mục"
+                        required
+                      />
+                    </label>
+                  ) : editing && field === 'manufacturerId' ? (
+                    <label className="equipment-detail__inline-label">
+                      <span className="sr-only">{label}</span>
+                      <SearchableSelect
+                        disabled={referencesLoading || Boolean(referencesError)}
+                        defaultValue={String(selectedId ?? '')}
+                        name={field}
+                        options={makeReferenceOptions(references.manufacturers)}
+                        placeholder="Chọn nhà sản xuất"
+                        required
+                      />
+                    </label>
+                  ) : editing && field === 'supplierId' ? (
+                    <label className="equipment-detail__inline-label">
+                      <span className="sr-only">{label}</span>
+                      <SearchableSelect
+                        disabled={referencesLoading || Boolean(referencesError)}
+                        defaultValue={String(selectedId ?? '')}
+                        name={field}
+                        options={makeReferenceOptions(references.suppliers)}
+                        placeholder="Chọn nhà cung cấp"
+                        required
+                      />
+                    </label>
+                  ) : editing && field ? (
+                    <input
+                      aria-label={label}
+                      className="equipment-detail__input"
+                      defaultValue={inputValue ?? value ?? ''}
+                      min={['purchasePrice', 'originalCost'].includes(field) ? '0' : undefined}
+                      name={field}
+                      pattern={field === 'code' ? '\\S.*' : undefined}
+                      required={field === 'code'}
+                      step={['purchasePrice', 'originalCost'].includes(field) ? '0.01' : undefined}
+                      title={field === 'code' ? 'Mã thiết bị không được để trống hoặc bắt đầu bằng khoảng trắng.' : undefined}
+                      type={['manufactureDate', 'purchaseDate'].includes(field) ? 'date' : ['purchasePrice', 'originalCost'].includes(field) ? 'number' : 'text'}
+                    />
+                  ) : displayValue(value)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <section aria-label="Thông số kỹ thuật" className="equipment-specifications">
+            <h3>Thông số kỹ thuật</h3>
+            {editing ? (
+              <SpecificationTableEditor
+                key={JSON.stringify(device.specifications ?? {})}
+                initialValue={device.specifications ?? {}}
+              />
+            ) : specificationRows.length > 0 ? (
+              <div className="api-table-scroll">
+                <table className="api-table equipment-specifications__table">
+                  <thead><tr><th scope="col">Thông số</th><th scope="col">Giá trị</th></tr></thead>
+                  <tbody>
+                    {specificationRows.map(([label, value]) => (
+                      <tr key={label}>
+                        <th scope="row">{label}</th>
+                        <td>{formatSpecificationValue(value)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : <p>Chưa có thông số kỹ thuật.</p>}
+          </section>
+        </form>
         {employeeAssignmentError && (
           <div className="api-feedback api-feedback--error equipment-assignee-error" role="status">
             Không thể tải nhân viên đang được giao cho thiết bị.
@@ -620,26 +761,37 @@ export default function EquipmentDetailPage({ role }) {
             >Thử lại</button>
           </div>
         )}
-        <section aria-label="Thông số kỹ thuật" className="equipment-specifications">
-          <h3>Thông số kỹ thuật</h3>
-          {specificationRows.length > 0 ? (
-            <div className="api-table-scroll">
-              <table className="api-table equipment-specifications__table">
-                <thead><tr><th scope="col">Thông số</th><th scope="col">Giá trị</th></tr></thead>
-                <tbody>
-                  {specificationRows.map(([label, value]) => (
-                    <tr key={label}>
-                      <th scope="row">{label}</th>
-                      <td>{formatSpecificationValue(value)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : <p>Chưa có thông số kỹ thuật.</p>}
-        </section>
         <section aria-label="Hình ảnh thiết bị" className="equipment-images-section">
-          <h3>Hình ảnh thiết bị</h3>
+          <div className="equipment-images-section__header">
+            <h3>Hình ảnh thiết bị</h3>
+            {canManage && editing && (
+              <div className="equipment-images-section__actions">
+                <button
+                  className="button button--secondary"
+                  disabled={imageUploading}
+                  onClick={() => imageInput.current?.click()}
+                  type="button"
+                >
+                  <ImagePlus size={15} />{imageUploading ? 'Đang tải ảnh...' : 'Tải ảnh lên'}
+                </button>
+                <input
+                  accept={IMAGE_UPLOAD_ACCEPT}
+                  disabled={imageUploading}
+                  hidden
+                  onChange={handleImageUpload}
+                  ref={imageInput}
+                  type="file"
+                />
+                {pendingImage && (
+                  <button className="button button--secondary" disabled={imageUploading} onClick={confirmPendingImage} type="button">
+                    {imageUploading ? 'Đang xác nhận...' : 'Thử xác nhận lại ảnh'}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+          {imageUploadError && <p className="equipment-image-upload-message equipment-image-upload-message--error" role="alert">{imageUploadError}</p>}
+          {imageUploadMessage && <p className="equipment-image-upload-message" role="status">{imageUploadMessage}</p>}
           {device.images?.length > 0 ? (
             <div className="equipment-image-gallery">
               {device.images.map((image, index) => {

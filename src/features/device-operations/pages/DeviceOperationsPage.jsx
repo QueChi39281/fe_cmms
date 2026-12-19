@@ -804,15 +804,20 @@ export default function DeviceOperationsPage({ role }) {
               </div>
               <div className="device-operations__image-toolbar">
                 <label className="device-operations__field">
-                    <FieldTitle required>Thiết bị</FieldTitle>
-                  <select value={imageDeviceId} onChange={(event) => {
-                    setImageDeviceId(event.target.value)
-                    setImageDevice(null)
-                    setImageError(null)
-                  }}>
-                    <option value="">Chọn thiết bị</option>
-                    {options.devices.map((device) => <option key={device.value} value={device.value}>{device.label}</option>)}
-                  </select>
+                  <FieldTitle required>Thiết bị</FieldTitle>
+                  <SearchableSelect
+                    className="device-operations__image-device-select"
+                    maxOptionsHeight={300}
+                    onChange={(value) => {
+                      setImageDeviceId(value)
+                      setImageDevice(null)
+                      setImageError(null)
+                    }}
+                    options={options.devices}
+                    placeholder="Nhập mã hoặc tên thiết bị"
+                    portalOptions
+                    value={imageDeviceId}
+                  />
                 </label>
                 <button className="button button--secondary" type="button" onClick={loadImageDevice} disabled={!imageDeviceId || imageLoading}>
                   <Eye size={15} /> Tải danh sách ảnh

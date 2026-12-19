@@ -31,7 +31,8 @@
 .ai-knowledge__status--failed { color: #a64e4e; background: #ffeded; }
 .ai-knowledge__pagination { padding: 0 14px 14px; }
 .ai-knowledge__pagination .button { min-height: 30px; padding: 0 9px; }
-.ai-knowledge__detail { overflow: hidden; }
+.ai-knowledge__detail-backdrop { position: fixed; inset: 0; z-index: 1200; display: grid; place-items: center; padding: 20px; background: rgb(22 31 45 / 48%); }
+.ai-knowledge__detail { width: min(760px, 100%); max-height: min(85vh, 760px); margin: 0; overflow-y: auto; }
 .ai-knowledge__detail-actions { display: flex; align-items: center; gap: 6px; }
 .ai-knowledge__detail-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 4px 20px 20px; }
 .ai-knowledge__detail-field { min-width: 0; padding-bottom: 9px; border-bottom: 1px solid #f0f2f5; }
@@ -76,6 +77,7 @@
   .ai-knowledge__upload-note { grid-column: 1; }
   .ai-knowledge__detail-grid { grid-template-columns: 1fr 1fr; padding: 4px 14px 16px; }
   .ai-knowledge__documents .panel__header, .ai-knowledge__detail .panel__header { padding-right: 14px; padding-left: 14px; }
+  .ai-knowledge__detail-backdrop { padding: 12px; }
   .ai-knowledge__diagnose-form { margin-right: 12px; margin-left: 12px; }
   .ai-knowledge__diagnosis-result { margin-right: 12px; margin-left: 12px; }
 }
