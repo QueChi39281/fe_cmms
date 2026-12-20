@@ -1,5 +1,7 @@
 .dashboard-page { display: grid; gap: 18px; }
 .dashboard-heading { margin-bottom: 2px; }
+.dashboard-heading__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dashboard-report-grid { align-items: start; }
 .stats-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .stat-card { min-width: 0; padding: 17px 17px 15px; border: 1px solid #edf0f4; border-radius: 11px; background: #fff; box-shadow: 0 3px 14px #25354d05; }
 .stat-card__icon { display: grid; width: 32px; height: 32px; margin-bottom: 13px; place-items: center; border-radius: 9px; font-size: 16px; }

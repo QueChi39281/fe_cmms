@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { ImagePlus, List, Save, UserPlus } from 'lucide-react'
+import { ImagePlus, List, Pencil, Save, UserPlus } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import SearchableSelect from '../../../components/forms/SearchableSelect.jsx'
 import SpecificationTableEditor from '../../../components/forms/SpecificationTableEditor.jsx'
@@ -579,7 +579,11 @@ export default function EquipmentDetailPage({ role }) {
       <div className="page-heading">
         <div><h1>{device.code}</h1></div>
         <div className="row-actions">
-          {canManage && !editing && <button className="button button--primary" onClick={openEditor} type="button">Chỉnh sửa</button>}
+          {canManage && !editing && (
+            <button className="button button--primary" onClick={openEditor} type="button">
+              <Pencil size={14} /> Chỉnh sửa
+            </button>
+          )}
           {editing && canManage && (
             <>
               <button className="button button--primary" disabled={submitting || referencesLoading || Boolean(referencesError)} form="equipment-detail-edit-form" type="submit">

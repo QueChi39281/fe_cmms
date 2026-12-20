@@ -1,0 +1,49 @@
+.report-breakdown {
+  --report-chart-color-0: #4f76df;
+  --report-chart-color-1: #45a985;
+  --report-chart-color-2: #e5a84e;
+  --report-chart-color-3: #926fd0;
+  --report-chart-color-4: #e17676;
+  --report-chart-color-5: #4a9fb5;
+  --report-chart-color-6: #d47aa8;
+  --report-chart-color-7: #78889d;
+  min-width: 0;
+  overflow: hidden;
+}
+.report-breakdown__header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 18px 10px; }
+.report-breakdown__header h2 { margin: 0; color: #354254; font-size: 13px; }
+.report-breakdown__header p { margin: 5px 0 0; color: #8994a2; font-size: 10px; line-height: 1.5; }
+.report-breakdown__view-controls { display: flex; flex: 0 0 auto; align-items: center; gap: 3px; padding: 3px; border: 1px solid #e6ebf2; border-radius: 7px; background: #f9fafc; }
+.report-breakdown__view-controls button { display: grid; width: 28px; height: 27px; place-items: center; padding: 0; border: 0; border-radius: 5px; color: #7d8897; background: transparent; cursor: pointer; }
+.report-breakdown__view-controls button:hover, .report-breakdown__view-controls button.is-active { color: #315ed0; background: #eaf0ff; }
+.report-breakdown__column-view { display: grid; min-height: 190px; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; align-items: end; gap: 8px; padding: 8px 18px 16px; }
+.report-breakdown__column-item { display: grid; min-width: 0; grid-template-rows: 18px 1fr 30px; justify-items: center; gap: 4px; text-align: center; }
+.report-breakdown__column-item > strong { color: #526071; font-size: 10px; }
+.report-breakdown__column-track { display: flex; width: min(100%, 38px); height: 112px; align-items: flex-end; justify-content: center; overflow: hidden; border-radius: 5px 5px 2px 2px; background: #f1f3f7; }
+.report-breakdown__column-track > span { display: block; width: 100%; min-height: 0; border-radius: 5px 5px 0 0; transition: height .2s ease; }
+.report-breakdown__column-label { display: -webkit-box; width: 100%; overflow: hidden; color: #758092; font-size: 9px; line-height: 1.4; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.report-breakdown__pie-view { display: grid; min-height: 190px; grid-template-columns: minmax(110px, .75fr) minmax(0, 1fr); align-items: center; gap: 16px; padding: 8px 18px 16px; }
+.report-breakdown__pie { display: grid; width: min(150px, 100%); aspect-ratio: 1; place-items: center; justify-self: center; border-radius: 50%; }
+.report-breakdown__pie::before { position: absolute; top: 17%; left: 17%; width: 66%; aspect-ratio: 1; border-radius: 50%; background: #fff; content: ''; }
+.report-breakdown__pie { position: relative; }
+.report-breakdown__pie > span { z-index: 1; color: #354254; font: 700 16px 'Manrope', sans-serif; }
+.report-breakdown__legend { display: grid; gap: 8px; min-width: 0; max-height: 160px; overflow: auto; margin: 0; padding: 2px; list-style: none; }
+.report-breakdown__legend li { display: flex; min-width: 0; align-items: center; gap: 7px; color: #657184; font-size: 9px; }
+.report-breakdown__legend i { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 2px; }
+.report-breakdown__legend li > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.report-breakdown__legend strong { margin-left: auto; color: #354254; font-size: 10px; }
+.report-breakdown__table-wrap { max-height: 240px; overflow: auto; padding: 0 14px 14px; }
+.report-breakdown__table { width: 100%; border-collapse: collapse; text-align: left; }
+.report-breakdown__table th, .report-breakdown__table td { padding: 9px 7px; border-bottom: 1px solid #edf0f4; color: #596679; font-size: 10px; }
+.report-breakdown__table thead th { position: sticky; top: 0; color: #8994a2; background: #fff; font-size: 9px; }
+.report-breakdown__table tbody th { font-weight: 500; }
+.report-breakdown__table td { text-align: right; white-space: nowrap; }
+.report-breakdown__table td small { display: block; margin-top: 3px; color: #8994a2; font-size: 8px; text-align: right; }
+.report-breakdown__state { margin: 0; padding: 14px 18px 18px; color: #8994a2; font-size: 10px; line-height: 1.5; }
+.report-breakdown__state--error { color: #a64343; }
+@media (max-width: 480px) {
+  .report-breakdown__header { padding-right: 12px; padding-left: 12px; }
+  .report-breakdown__column-view { gap: 4px; padding-right: 12px; padding-left: 12px; }
+  .report-breakdown__pie-view { grid-template-columns: 100px minmax(0, 1fr); gap: 10px; padding-right: 12px; padding-left: 12px; }
+  .report-breakdown__pie { width: 100px; }
+}

@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, CalendarDays, Plus, RefreshCw, Sparkles, Wrench } from 'lucide-react'
+import { Check, ClipboardList, Cpu, Plus, RefreshCw, TicketCheck, Users, Wrench } from 'lucide-react'
 import StatCard from '../../components/data-display/StatCard.jsx'
+import ReportBreakdown from '../reports/components/ReportBreakdown.jsx'
 import { useAuth } from '../../hooks/useAuth.js'
-import { getEquipment } from '../../services/api/equipment.js'
 import { getMaintenanceRequests } from '../../services/api/requests.js'
-import { getWorkOrders } from '../../services/api/workOrders.js'
+import { getDeviceStats, getTaskStats, getTicketStats, getUserStats } from '../../services/api/reports.js'
 import { notifyRequestError } from '../../services/feedback/toast.js'
-import { formatDate } from '../../utils/formatters.js'
+import { equipmentStates } from '../equipment/equipment.constants.js'
 import { dashboardData } from '../../config/navigation.js'
 import './DashboardPage.css'
 
@@ -19,132 +19,236 @@ const taskStages = {
   pass: 'Đạt',
   fail: 'Không đạt',
 }
+const taskStageOrder = ['todo', 'in_progress', 'done', 'pass', 'fail', 'cancelled']
+const priorityLabels = { low: 'Thấp', medium: 'Trung bình', high: 'Cao' }
+const userRoleLabels = {
+  ADMIN: 'Quản trị viên',
+  MANAGER: 'Quản lý',
+  EMPLOYEE: 'Người dùng thiết bị',
+  TECHNICIAN: 'Kỹ thuật viên',
+}
 
-function getRows(response) {
-  if (!response || !Array.isArray(response.items)) {
-    throw new Error('Dữ liệu trả về từ máy chủ không đúng định dạng.')
+function getCurrentMonthQuery() {
+  const now = new Date()
+  return {
+    timeFrame: 'month',
+    timeValue: now.getMonth() + 1,
+    years: now.getFullYear(),
   }
-  return response.items
+}
+
+function validateStats(value, key) {
+  if (!value || typeof value !== 'object' || !value[key] || typeof value[key] !== 'object') {
+    throw new Error('Dữ liệu thống kê trả về không đúng định dạng.')
+  }
+  return value
+}
+
+function createStat(label, value, change, icon, tone, loading, error) {
+  return {
+    label,
+    value: loading ? '…' : error ? '—' : value ?? 0,
+    change: loading ? 'Đang tải' : error ? 'Không tải được' : change,
+    icon,
+    tone,
+  }
 }
 
 export default function DashboardPage({ role }) {
   const template = dashboardData[role.id]
   const { user } = useAuth()
-  const [snapshot, setSnapshot] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
+  const [result, setResult] = useState({ roleId: null, data: {}, errors: {} })
   const [reloadKey, setReloadKey] = useState(0)
+  const loading = result.roleId !== role.id || result.reloadKey !== reloadKey
 
   useEffect(() => {
     let active = true
-    const requestParams = new URLSearchParams({ page: '1', limit: '1' })
-    if (role.id === 'admin' || role.id === 'manager') requestParams.set('me', 'false')
-    Promise.all([
-      getEquipment('?page=1&limit=100'),
-      getMaintenanceRequests(`?${requestParams}`),
-      getWorkOrders('?page=1&limit=100'),
-    ])
-      .then(([devicesPage, requestsPage, tasksPage]) => {
+    const period = getCurrentMonthQuery()
+    const requests = [['devices', () => getDeviceStats({ ...period, topBrokenDevice: 5 })]]
+    if (['admin', 'manager', 'technician'].includes(role.id)) {
+      requests.push(['tasks', () => getTaskStats({
+        ...period,
+        ...(role.id === 'admin' || role.id === 'manager' ? { me: false } : {}),
+      })])
+    }
+    if (role.id === 'admin' || role.id === 'manager') {
+      requests.push(['tickets', () => getTicketStats(period)])
+    }
+    if (role.id === 'admin') requests.push(['users', getUserStats])
+    if (role.id === 'equipment-user') {
+      requests.push(['requests', () => getMaintenanceRequests('?page=1&limit=1')])
+    }
+
+    Promise.allSettled(requests.map(([, request]) => request()))
+      .then((settledResults) => {
         if (!active) return
-        if (!Number.isSafeInteger(requestsPage?.total) || requestsPage.total < 0) {
-          throw new Error('Dữ liệu yêu cầu sửa chữa trả về không đúng định dạng.')
-        }
-        setSnapshot({
-          devices: getRows(devicesPage),
-          tasks: getRows(tasksPage),
-          deviceTotal: devicesPage.total,
-          requestTotal: requestsPage.total,
-          taskTotal: tasksPage.total,
+        const data = {}
+        const errors = {}
+        settledResults.forEach((settled, index) => {
+          const [key] = requests[index]
+          if (settled.status === 'rejected') {
+            errors[key] = settled.reason
+            notifyRequestError(settled.reason)
+            return
+          }
+          try {
+            if (key === 'devices' || key === 'tasks' || key === 'tickets') {
+              const validated = validateStats(settled.value, key === 'devices' ? 'device' : key === 'tasks' ? 'task' : 'ticket')
+              data[key] = validated
+            } else if (key === 'users') {
+              if (!settled.value?.user || !settled.value?.active || !settled.value?.inactive) {
+                throw new Error('Dữ liệu thống kê người dùng trả về không đúng định dạng.')
+              }
+              data[key] = settled.value
+            } else if (key === 'requests') {
+              if (!Number.isFinite(Number(settled.value?.total))) {
+                throw new Error('Dữ liệu thống kê yêu cầu trả về không đúng định dạng.')
+              }
+              data[key] = settled.value
+            }
+          } catch (validationError) {
+            errors[key] = validationError
+            notifyRequestError(validationError)
+          }
         })
-        setError(null)
+        setResult({ roleId: role.id, reloadKey, data, errors })
       })
-      .catch((requestError) => {
-        if (!active) return
-        notifyRequestError(requestError)
-        setError(requestError)
-      })
-      .finally(() => active && setLoading(false))
     return () => { active = false }
   }, [reloadKey, role.id])
 
-  const tasks = snapshot?.tasks ?? []
-  const devices = snapshot?.devices ?? []
-  const openRequests = snapshot?.requestTotal ?? 0
-  const activeTasks = tasks.filter((task) => task.stage === 'in_progress').length
-  const completedTasks = tasks.filter((task) => task.stage === 'done' || task.stage === 'pass').length
-  const healthyDevices = devices.filter((device) => !['broken', 'under_maintenance', 'awaiting_parts', 'awaiting_disposed', 'disposed'].includes(device.state)).length
-  const healthPercent = devices.length ? Math.round((healthyDevices / devices.length) * 100) : 0
-  const taskCompletionRate = tasks.length ? `${Math.round((completedTasks / tasks.length) * 100)}%` : '0%'
-  const cardData = role.id === 'technician'
-    ? [
-      { label: 'Lệnh được giao', value: snapshot?.taskTotal ?? '—', change: 'Theo dữ liệu mới nhất' },
-      { label: 'Đang thực hiện', value: activeTasks, change: 'Cập nhật từ công việc' },
-      { label: 'Đã hoàn thành', value: completedTasks, change: 'Cập nhật từ công việc' },
-      { label: 'Chờ thực hiện', value: tasks.filter((task) => task.stage === 'todo').length, change: 'Cập nhật từ công việc' },
-    ]
-    : [
-      { label: 'Tổng thiết bị', value: snapshot?.deviceTotal ?? '—', change: 'Theo dữ liệu mới nhất' },
-      { label: 'Yêu cầu chưa xác nhận', value: openRequests, change: 'Trong danh sách tải về' },
-      { label: 'Công việc đang thực hiện', value: activeTasks, change: 'Trong danh sách tải về' },
-      { label: 'Tỷ lệ hoàn thành công việc', value: taskCompletionRate, change: 'Trong danh sách tải về' },
-    ]
-  const stats = template.stats.map((stat, index) => ({
-    ...stat,
-    ...cardData[index],
-    value: loading ? '…' : snapshot ? cardData[index].value : '—',
-    change: loading ? 'Đang tải' : snapshot ? cardData[index].change : 'Không có dữ liệu',
+  const data = loading ? {} : result.data
+  const errors = loading ? {} : result.errors
+  const deviceStats = data.devices?.device
+  const taskStats = data.tasks?.task
+  const ticketStats = data.tickets?.ticket
+  const userStats = data.users
+  const activeTaskCount = taskStats?.in_progress ?? 0
+  const completedTaskCount = (taskStats?.done ?? 0) + (taskStats?.pass ?? 0)
+  const cardsByRole = {
+    admin: [
+      createStat('Tổng người dùng', userStats?.user.total, 'Toàn hệ thống', Users, 'blue', loading, errors.users),
+      createStat('Người dùng đang hoạt động', userStats?.active.total, 'Tất cả vai trò', Check, 'green', loading, errors.users),
+      createStat('Tổng thiết bị', deviceStats?.total, 'Hiện có trong hệ thống', Cpu, 'violet', loading, errors.devices),
+      createStat('Task trong tháng', taskStats?.total, 'Tất cả trạng thái', ClipboardList, 'amber', loading, errors.tasks),
+    ],
+    manager: [
+      createStat('Tổng thiết bị', deviceStats?.total, 'Phạm vi toàn hệ thống', Cpu, 'blue', loading, errors.devices),
+      createStat('Thiết bị hỏng', deviceStats?.broken, 'Theo tháng hiện tại', Wrench, 'amber', loading, errors.devices),
+      createStat('Task trong tháng', taskStats?.total, 'Tất cả trạng thái', ClipboardList, 'violet', loading, errors.tasks),
+      createStat('Yêu cầu sửa chữa', ticketStats?.total.total, 'Tạo trong tháng', TicketCheck, 'green', loading, errors.tickets),
+    ],
+    technician: [
+      createStat('Task được giao', taskStats?.total, 'Trong tháng hiện tại', ClipboardList, 'blue', loading, errors.tasks),
+      createStat('Đang thực hiện', activeTaskCount, 'Task được giao', Wrench, 'amber', loading, errors.tasks),
+      createStat('Đã hoàn thành / đạt', completedTaskCount, 'Task được giao', Check, 'green', loading, errors.tasks),
+      createStat('Thiết bị liên quan', deviceStats?.total, 'Theo phạm vi được cấp', Cpu, 'violet', loading, errors.devices),
+    ],
+    'equipment-user': [
+      createStat('Thiết bị của tôi', deviceStats?.total, 'Theo phạm vi được cấp', Cpu, 'blue', loading, errors.devices),
+      createStat('Thiết bị sẵn sàng', deviceStats?.available, 'Trong phạm vi của tôi', Check, 'green', loading, errors.devices),
+      createStat('Thiết bị hỏng', deviceStats?.broken, 'Trong phạm vi của tôi', Wrench, 'amber', loading, errors.devices),
+      createStat('Yêu cầu của tôi', data.requests?.total, 'Tổng số yêu cầu', TicketCheck, 'violet', loading, errors.requests),
+    ],
+  }
+  const cards = cardsByRole[role.id] ?? []
+  const deviceStateRows = Object.entries(equipmentStates)
+    .map(([key, label]) => ({ label, value: deviceStats?.[key] ?? 0 }))
+  const taskStageRows = taskStageOrder.map((key) => ({ label: taskStages[key], value: taskStats?.[key] ?? 0 }))
+  const topBrokenRows = (data.devices?.topBrokenDevice ?? []).map(({ device, brokenCount }) => ({
+    label: device.code,
+    value: brokenCount,
+    detail: 'lần ghi nhận hư hỏng',
   }))
-  const recentTasks = [...tasks].sort((a, b) => new Date(b.createdAt ?? 0) - new Date(a.createdAt ?? 0)).slice(0, 4)
+  const ticketPriorityRows = ['high', 'medium', 'low'].map((priority) => ({
+    label: priorityLabels[priority],
+    value: ticketStats?.total?.[priority] ?? 0,
+    detail: `Đã xác nhận: ${ticketStats?.confirmed?.[priority] ?? 0} · Đã xử lý: ${ticketStats?.resolved?.[priority] ?? 0}`,
+  }))
+  const roleCodes = Object.keys(userRoleLabels)
+  const userRoleRows = roleCodes.map((code) => ({
+    label: userRoleLabels[code],
+    value: userStats?.user?.[code] ?? 0,
+    detail: `Đang hoạt động: ${userStats?.active?.[code] ?? 0} · Ngừng hoạt động: ${userStats?.inactive?.[code] ?? 0}`,
+  }))
 
   function retryDashboard() {
-    setSnapshot(null)
-    setError(null)
-    setLoading(true)
     setReloadKey((key) => key + 1)
   }
 
   return (
     <div className="dashboard-page">
       <section className="page-heading dashboard-heading">
-        <div><p className="eyebrow">TỔNG QUAN VẬN HÀNH</p><h1>Xin chào, {user?.fullname || user?.username || ''}</h1><p className="page-description">{template.description}</p></div>
-        {role.id === 'equipment-user' && <Link className="button button--primary" to={`/${role.id}/requests`}><Plus size={16} /> Tạo yêu cầu</Link>}
+        <div>
+          <p className="eyebrow">TỔNG QUAN VẬN HÀNH</p>
+          <h1>Xin chào, {user?.fullname || user?.username || ''}</h1>
+          <p className="page-description">{template.description} Số liệu theo tháng hiện tại.</p>
+        </div>
+        <div className="dashboard-heading__actions">
+          {role.id === 'equipment-user' && <Link className="button button--primary" to={`/${role.id}/requests`}><Plus size={16} /> Tạo yêu cầu</Link>}
+          {role.id !== 'equipment-user' && <Link className="button button--secondary" to={`/${role.id}/reports`}>Xem báo cáo</Link>}
+          <button aria-label="Tải lại tổng quan" className="button button--secondary" disabled={loading} onClick={retryDashboard} type="button"><RefreshCw size={14} /></button>
+        </div>
       </section>
-      {error && <div className="api-feedback api-feedback--error" role="status">Không thể tải dữ liệu tổng quan. <button className="button button--secondary" onClick={retryDashboard} type="button"><RefreshCw size={13} /> Tải lại</button></div>}
       <section className="stats-grid" aria-label="Chỉ số tổng quan">
-        {stats.map((stat) => <StatCard key={stat.label} stat={stat} />)}
+        {cards.map((stat) => <StatCard key={stat.label} stat={stat} />)}
       </section>
-      <section className="dashboard-grid">
-        <article className="panel task-panel">
-          <div className="panel__header"><div><h2>Công việc gần đây</h2><p>Dữ liệu mới nhất từ hệ thống bảo trì</p></div><Link to={`/${role.id}/${role.id === 'equipment-user' ? 'requests' : 'work-orders'}`} className="text-link">Xem tất cả <ArrowRight size={13} /></Link></div>
-          <div className="task-list">
-            {loading ? <p className="dashboard-state">Đang tải công việc...</p> : recentTasks.length ? recentTasks.map((task) => {
-              const device = devices.find((item) => Number(item.id) === Number(task.deviceId))
-              const deviceLabel = device ? [device.code, device.name || device.model].filter(Boolean).join(' — ') : 'Thiết bị liên kết'
-              return (
-                <div className="task-row" key={task.id}>
-                  <span className={`task-symbol task-symbol--${task.stage === 'done' ? 'green' : task.stage === 'in_progress' ? 'blue' : 'amber'}`}><Wrench size={15} /></span>
-                  <div className="task-row__main"><strong>{task.title}</strong><span>{task.deviceId ? deviceLabel : task.content}</span></div>
-                  <span className={`status-pill status-pill--${task.stage === 'done' ? 'green' : task.stage === 'in_progress' ? 'blue' : 'amber'}`}>{taskStages[task.stage] ?? task.stage}</span>
-                  <span className="task-time">{formatDate(task.createdAt)}</span>
-                </div>
-              )
-            }) : <p className="dashboard-state">{error ? 'Không tải được dữ liệu.' : 'Chưa có Task.'}</p>}
-          </div>
-        </article>
-        <article className="panel health-panel">
-          <div className="panel__header"><div><h2>Tình trạng thiết bị</h2><p>Tổng quan từ danh sách thiết bị</p></div></div>
-          <div className="health-score">
-            <div className="donut" style={{ background: `conic-gradient(#4eb88e 0 ${healthPercent}%, #edf1f5 ${healthPercent}% 100%)` }}><span>{loading || !snapshot ? '—' : healthPercent}<small>{loading || !snapshot ? '' : '%'}</small></span></div>
-            <div><strong>{loading ? 'Đang tải' : !snapshot ? 'Chưa có dữ liệu' : healthPercent >= 90 ? 'Vận hành ổn định' : 'Cần theo dõi'}</strong><p>Thiết bị không ở trạng thái hỏng hoặc bảo trì</p></div>
-          </div>
-          <div className="health-legend">
-            <span><i className="legend-dot legend-dot--green" />Sẵn sàng / sử dụng<strong>{loading || !snapshot ? '—' : healthyDevices}</strong></span>
-            <span><i className="legend-dot legend-dot--amber" />Chờ xử lý<strong>{loading || !snapshot ? '—' : devices.length - healthyDevices}</strong></span>
-            <span><i className="legend-dot legend-dot--red" />Yêu cầu chưa xác nhận<strong>{loading || !snapshot ? '—' : openRequests}</strong></span>
-          </div>
-        </article>
+      <section className="dashboard-grid dashboard-report-grid">
+        <ReportBreakdown
+          error={errors.devices?.message}
+          loading={loading}
+          rows={deviceStateRows}
+          summary="Số lượng theo trạng thái thiết bị hiện tại"
+          title="Thiết bị theo trạng thái"
+        />
+        {['admin', 'manager', 'technician'].includes(role.id) && (
+          <ReportBreakdown
+            error={errors.tasks?.message}
+            loading={loading}
+            rows={taskStageRows}
+            summary={role.id === 'technician' ? 'Các Task được giao cho bạn trong tháng' : 'Task toàn hệ thống trong tháng'}
+            title="Task theo trạng thái"
+          />
+        )}
+        {role.id === 'admin' && (
+          <ReportBreakdown
+            error={errors.users?.message}
+            loading={loading}
+            rows={userRoleRows}
+            summary={`Tổng ${userStats?.user?.total ?? 0} người dùng · Đang hoạt động ${userStats?.active?.total ?? 0} · Ngừng hoạt động ${userStats?.inactive?.total ?? 0}`}
+            title="Người dùng theo vai trò"
+          />
+        )}
+        {role.id === 'technician' && (
+          <ReportBreakdown
+            error={errors.devices?.message}
+            loading={loading}
+            rows={topBrokenRows}
+            summary="Thiết bị trong phạm vi được cấp, tháng hiện tại"
+            title="Thiết bị hư hỏng nhiều"
+          />
+        )}
+        {(role.id === 'admin' || role.id === 'manager') && (
+          <>
+            <ReportBreakdown
+              error={errors.tickets?.message}
+              loading={loading}
+              rows={ticketPriorityRows}
+              summary={`Tổng ${ticketStats?.total?.total ?? 0} · Đã xác nhận ${ticketStats?.confirmed?.total ?? 0} · Đã xử lý ${ticketStats?.resolved?.total ?? 0}`}
+              title="Yêu cầu theo mức ưu tiên"
+            />
+            <ReportBreakdown
+              error={errors.devices?.message}
+              loading={loading}
+              rows={topBrokenRows}
+              summary="Top thiết bị có nhiều lần ghi nhận hư hỏng"
+              title="Thiết bị hư hỏng nhiều"
+            />
+          </>
+        )}
+        {role.id === 'equipment-user' && errors.requests && (
+          <p className="api-feedback api-feedback--error" role="alert">Không tải được số liệu yêu cầu: {errors.requests.message}</p>
+        )}
       </section>
-      <section className="notice-bar"><span className="notice-bar__icon"><Sparkles size={16} /></span><div><strong>Task</strong><p>{loading ? 'Đang đồng bộ dữ liệu...' : snapshot ? `${snapshot.taskTotal} Task trong hệ thống, ${activeTasks} đang thực hiện.` : 'Không thể đồng bộ dữ liệu từ máy chủ.'}</p></div><Link className="text-link" to={`/${role.id}/equipment`}>Thiết bị <CalendarDays size={13} /></Link></section>
     </div>
   )
 }
