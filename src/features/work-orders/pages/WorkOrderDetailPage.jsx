@@ -252,8 +252,10 @@ export default function WorkOrderDetailPage({ role }) {
     task
     && ['admin', 'manager'].includes(role.id)
     && employeeId
-    && Number(task.creatorId) === employeeId,
+    && Number(task.creatorId) === employeeId
+    && ['todo', 'cancelled'].includes(task.stage),
   )
+  const isEditingTask = editingTask && canEditTask
   const taskError = taskResult.id === taskId ? taskResult.error : null
   const taskLoading = !validTaskId || taskResult.id !== taskId || taskResult.loading
   const assignmentLoading = role.id === 'technician' && assignmentResult.id !== taskId
@@ -880,7 +882,7 @@ export default function WorkOrderDetailPage({ role }) {
           <h1>{task.title || 'Chi tiết công việc'}</h1>
         </div>
         <div className="work-order-detail__header-actions">
-          {canEditTask && !editingTask && (
+          {canEditTask && !isEditingTask && (
             <button className="button button--primary work-order-detail__edit-toggle" onClick={() => setEditingTask(true)} type="button">
               <Pencil size={14} /> Chỉnh sửa
             </button>
@@ -953,10 +955,10 @@ export default function WorkOrderDetailPage({ role }) {
               {taskFields.map(([label, value, field]) => (
                 <div key={label}>
                   <dt>{label}</dt>
-                  <dd className={editingTask && !field ? 'work-order-detail__field-readonly' : undefined}>
-                    {editingTask && field === 'title' ? (
+                  <dd className={isEditingTask && !field ? 'work-order-detail__field-readonly' : undefined}>
+                    {isEditingTask && field === 'title' ? (
                       <input aria-label="Tiêu đề" className="work-order-detail__field-input" defaultValue={task.title} maxLength="160" name="title" required />
-                    ) : editingTask && field === 'tag' ? (
+                    ) : isEditingTask && field === 'tag' ? (
                       <select aria-label="Loại công việc" className="work-order-detail__field-input" defaultValue={task.tag} name="tag" required>
                         <option value="maintenance">Bảo trì</option>
                         <option value="repair">Sửa chữa</option>
@@ -970,7 +972,7 @@ export default function WorkOrderDetailPage({ role }) {
               <div className="work-order-detail__content">
                 <dt>Nội dung</dt>
                 <dd>
-                  {editingTask
+                  {isEditingTask
                     ? <textarea aria-label="Nội dung" className="work-order-detail__field-input work-order-detail__field-input--content" defaultValue={task.content} name="content" required />
                     : task.content || '—'}
                 </dd>
@@ -983,7 +985,7 @@ export default function WorkOrderDetailPage({ role }) {
                   <div key={label}>
                     <dt>{label}</dt>
                     <dd>
-                      {editingTask
+                      {isEditingTask
                         ? <input aria-label={`Lịch ${label.toLowerCase()}`} className="work-order-detail__field-input" defaultValue={formatDateTimeInput(task[field])} name={field} type="datetime-local" />
                         : value || '—'}
                     </dd>
@@ -997,12 +999,12 @@ export default function WorkOrderDetailPage({ role }) {
                 {actualFields.map(([label, value]) => (
                   <div key={label}>
                     <dt>{label}</dt>
-                    <dd className={editingTask ? 'work-order-detail__field-readonly' : ''}>{value || '—'}</dd>
+                    <dd className={isEditingTask ? 'work-order-detail__field-readonly' : ''}>{value || '—'}</dd>
                   </div>
                 ))}
               </dl>
             </section>
-            {editingTask && (
+            {isEditingTask && (
               <div className="work-order-detail__inline-actions">
                 <button className="button button--primary" disabled={taskEditSubmitting} type="submit">{taskEditSubmitting ? 'Đang lưu...' : 'Lưu thay đổi'}</button>
                 <button className="button button--secondary" disabled={taskEditSubmitting} onClick={() => setEditingTask(false)} type="button">Hủy</button>

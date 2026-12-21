@@ -133,6 +133,10 @@ function isTaskCreator(task, employeeId) {
   return Boolean(employeeId) && Number(task.creatorId) === employeeId
 }
 
+function canEditTask(task) {
+  return ['todo', 'cancelled'].includes(task?.stage)
+}
+
 function getTransitions(task, roleId, employeeId, assignedTaskIds) {
   if (roleId === 'technician' && assignedTaskIds.has(Number(task.id))) {
     if (task.stage === 'todo') return [{ stage: 'in_progress', action: 'start' }]
@@ -676,6 +680,12 @@ export default function WorkOrdersPage({ role }) {
 
   async function handleUpdate(event) {
     event.preventDefault()
+    const currentTask = detailTask?.id === editingTask?.id ? detailTask : editingTask
+    if (!editingTask || !canEditTask(currentTask) || !canCreate || !isTaskCreator(currentTask, employeeId)) {
+      notifyToast('error', 'Chỉ có thể chỉnh sửa Task ở trạng thái Cần làm hoặc Đã hủy.')
+      setEditingTask(null)
+      return
+    }
     const formData = new FormData(event.currentTarget)
     const scheduledStartAt = formData.get('scheduledStartAt')
     const scheduledEndAt = formData.get('scheduledEndAt')
@@ -957,6 +967,14 @@ export default function WorkOrdersPage({ role }) {
     },
   ]
 
+  const isEditingDetailTask = Boolean(
+    detailTask
+    && editingTask?.id === detailTask.id
+    && canCreate
+    && isTaskCreator(detailTask, employeeId)
+    && canEditTask(detailTask),
+  )
+
   return (
     <section className="resource-page work-orders-page">
       <div className="page-heading">
@@ -1072,7 +1090,7 @@ export default function WorkOrdersPage({ role }) {
           </div>
         </form>
       )}
-      {editingTask && detailTaskId === null && (
+      {editingTask && detailTaskId === null && canCreate && isTaskCreator(editingTask, employeeId) && canEditTask(editingTask) && (
         <form className="api-form task-create-form" onSubmit={handleUpdate}>
           <h2>Chỉnh sửa công việc</h2>
           <label><span className="form-label-title">Tiêu đề<span className="form-field-optional"></span></span><input defaultValue={editingTask.title} maxLength="160" name="title" /></label>
@@ -1130,14 +1148,14 @@ export default function WorkOrdersPage({ role }) {
                 <dl className="task-detail-grid">
                   <div>
                     <dt>Người tạo</dt>
-                    <dd className={editingTask?.id === detailTask.id ? 'task-detail-field-readonly' : undefined}>
+                    <dd className={isEditingDetailTask ? 'task-detail-field-readonly' : undefined}>
                       {detailCreatorError ? 'Không tải được tên người tạo' : detailCreatorName || (detailTask.creatorId ? 'Đang tải...' : '—')}
                     </dd>
                   </div>
                   <div>
                     <dt>Tiêu đề</dt>
                     <dd>
-                      {editingTask?.id === detailTask.id
+                      {isEditingDetailTask
                         ? <input aria-label="Tiêu đề" className="task-detail-edit-control" defaultValue={editingTask.title} maxLength="160" name="title" />
                         : detailTask.title || '—'}
                     </dd>
@@ -1145,7 +1163,7 @@ export default function WorkOrdersPage({ role }) {
                   <div>
                     <dt>Loại công việc</dt>
                     <dd>
-                      {editingTask?.id === detailTask.id
+                      {isEditingDetailTask
                         ? (
                           <select aria-label="Loại công việc" className="task-detail-edit-control" defaultValue={editingTask.tag} name="tag">
                             <option value="maintenance">Bảo trì</option>
@@ -1159,19 +1177,19 @@ export default function WorkOrdersPage({ role }) {
                   </div>
                   <div>
                     <dt>Trạng thái</dt>
-                    <dd className={editingTask?.id === detailTask.id ? 'task-detail-field-readonly' : undefined}>
+                    <dd className={isEditingDetailTask ? 'task-detail-field-readonly' : undefined}>
                       {stages.find((stage) => stage.id === detailTask.stage)?.label ?? detailTask.stage ?? '—'}
                     </dd>
                   </div>
                   <div>
                     <dt>Thiết bị</dt>
-                    <dd className={editingTask?.id === detailTask.id ? 'task-detail-field-readonly' : undefined}>
+                    <dd className={isEditingDetailTask ? 'task-detail-field-readonly' : undefined}>
                       {detailDeviceError ? 'Không tải được mã thiết bị' : detailDeviceCode || (detailTask.deviceId ? 'Đang tải...' : 'Chưa liên kết')}
                     </dd>
                   </div>
                   <div>
                     <dt>Yêu cầu sửa chữa</dt>
-                    <dd className={editingTask?.id === detailTask.id ? 'task-detail-field-readonly' : undefined}>
+                    <dd className={isEditingDetailTask ? 'task-detail-field-readonly' : undefined}>
                       {detailTask.ticketId
                         ? taskTicketErrors[Number(detailTask.ticketId)]
                           ? 'Không tải được thông tin yêu cầu'
@@ -1182,7 +1200,7 @@ export default function WorkOrdersPage({ role }) {
                   <div>
                     <dt>Lịch bắt đầu</dt>
                     <dd>
-                      {editingTask?.id === detailTask.id
+                      {isEditingDetailTask
                         ? <input aria-label="Lịch bắt đầu" className="task-detail-edit-control" defaultValue={formatDateTimeInput(editingTask.scheduledStartAt)} name="scheduledStartAt" type="datetime-local" />
                         : formatDetailDate(detailTask.scheduledStartAt)}
                     </dd>
@@ -1190,31 +1208,31 @@ export default function WorkOrdersPage({ role }) {
                   <div>
                     <dt>Lịch kết thúc</dt>
                     <dd>
-                      {editingTask?.id === detailTask.id
+                      {isEditingDetailTask
                         ? <input aria-label="Lịch kết thúc" className="task-detail-edit-control" defaultValue={formatDateTimeInput(editingTask.scheduledEndAt)} name="scheduledEndAt" type="datetime-local" />
                         : formatDetailDate(detailTask.scheduledEndAt)}
                     </dd>
                   </div>
                   <div>
                     <dt>Bắt đầu thực tế</dt>
-                    <dd className={editingTask?.id === detailTask.id ? 'task-detail-field-readonly' : undefined}>{formatDetailDate(detailTask.actualStartAt)}</dd>
+                    <dd className={isEditingDetailTask ? 'task-detail-field-readonly' : undefined}>{formatDetailDate(detailTask.actualStartAt)}</dd>
                   </div>
                   <div>
                     <dt>Kết thúc thực tế</dt>
-                    <dd className={editingTask?.id === detailTask.id ? 'task-detail-field-readonly' : undefined}>{formatDetailDate(detailTask.actualEndAt)}</dd>
+                    <dd className={isEditingDetailTask ? 'task-detail-field-readonly' : undefined}>{formatDetailDate(detailTask.actualEndAt)}</dd>
                   </div>
                   <div>
                     <dt>Ngày tạo</dt>
-                    <dd className={editingTask?.id === detailTask.id ? 'task-detail-field-readonly' : undefined}>{formatDetailDate(detailTask.createdAt)}</dd>
+                    <dd className={isEditingDetailTask ? 'task-detail-field-readonly' : undefined}>{formatDetailDate(detailTask.createdAt)}</dd>
                   </div>
                   <div>
                     <dt>Cập nhật lần cuối</dt>
-                    <dd className={editingTask?.id === detailTask.id ? 'task-detail-field-readonly' : undefined}>{formatDetailDate(detailTask.updatedAt)}</dd>
+                    <dd className={isEditingDetailTask ? 'task-detail-field-readonly' : undefined}>{formatDetailDate(detailTask.updatedAt)}</dd>
                   </div>
                   <div className="task-detail-grid__content">
                     <dt>Nội dung</dt>
                     <dd>
-                      {editingTask?.id === detailTask.id
+                      {isEditingDetailTask
                         ? <textarea aria-label="Nội dung" className="task-detail-edit-control task-detail-edit-control--content" defaultValue={editingTask.content} name="content" />
                         : detailTask.content || '—'}
                     </dd>
@@ -1225,14 +1243,14 @@ export default function WorkOrdersPage({ role }) {
             {detailTask
               && role.id === 'technician'
               && assignedTaskIds.has(Number(detailTask.id))
-              && editingTask?.id !== detailTask.id
+              && !isEditingDetailTask
               && (
                 <div className="task-detail-tools">
                   <TaskHandoverPanel employeeId={employeeId} key={detailTask.id} roleId={role.id} task={detailTask} />
                   <TaskInventoryUsagePanel enabled={detailTask.stage === 'in_progress'} key={detailTask.id} task={detailTask} />
                 </div>
               )}
-            {detailTask && canCreate && editingTask?.id !== detailTask.id && (
+            {detailTask && canCreate && !isEditingDetailTask && (
               <div className="task-detail-tools">
                 <TaskInventoryUsagePanel enabled={false} key={`inventory-${detailTask.id}`} readOnly task={detailTask} />
               </div>
@@ -1275,13 +1293,13 @@ export default function WorkOrdersPage({ role }) {
               </section>
             )}
             <footer className="task-detail-modal__footer">
-              {detailTask && editingTask?.id === detailTask.id && canCreate && (
+              {isEditingDetailTask && (
                 <>
                   <button className="button button--primary" disabled={submitting} form="task-detail-edit-form" type="submit">{submitting ? 'Đang lưu...' : 'Lưu thay đổi'}</button>
                   <button className="button button--secondary" disabled={submitting} onClick={() => setEditingTask(null)} type="button">Hủy</button>
                 </>
               )}
-              {detailTask && canCreate && isTaskCreator(detailTask, employeeId) && editingTask?.id !== detailTask.id && (
+              {detailTask && canCreate && isTaskCreator(detailTask, employeeId) && canEditTask(detailTask) && !isEditingDetailTask && (
                 <button className="button button--primary" onClick={() => setEditingTask(detailTask)} type="button">Chỉnh sửa</button>
               )}
               {detailTask && canCreate && (

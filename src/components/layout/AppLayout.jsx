@@ -15,6 +15,40 @@ import { notifyRequestError } from '../../services/feedback/toast.js'
 import { formatDate } from '../../utils/formatters.js'
 import './AppLayout.css'
 
+const BACK_TO_TOP_POSITION_KEY = 'cmms-back-to-top-position'
+const BACK_TO_TOP_SIZE = 50
+const BACK_TO_TOP_EDGE_GAP = 16
+
+function clampBackToTopPosition(left, top) {
+  return {
+    left: Math.max(0, Math.min(left, window.innerWidth - BACK_TO_TOP_SIZE)),
+    top: Math.max(0, Math.min(top, window.innerHeight - BACK_TO_TOP_SIZE)),
+  }
+}
+
+function saveBackToTopPosition(position) {
+  try {
+    localStorage.setItem(BACK_TO_TOP_POSITION_KEY, JSON.stringify(position))
+  } catch {
+    // Keep the current position usable when browser storage is unavailable.
+  }
+}
+
+function getInitialBackToTopPosition() {
+  try {
+    const savedPosition = JSON.parse(localStorage.getItem(BACK_TO_TOP_POSITION_KEY) ?? 'null')
+    if (Number.isFinite(savedPosition?.left) && Number.isFinite(savedPosition?.top)) {
+      return clampBackToTopPosition(savedPosition.left, savedPosition.top)
+    }
+  } catch {
+    // Fall back to the default position when stored data is invalid or unavailable.
+  }
+  return clampBackToTopPosition(
+    window.innerWidth - BACK_TO_TOP_SIZE - BACK_TO_TOP_EDGE_GAP,
+    window.innerHeight - BACK_TO_TOP_SIZE - 88,
+  )
+}
+
 function getBreadcrumbItems(pathname, role, links) {
   const [, , section, resourceId] = pathname.split('/')
   const menuItem = links.find((item) => item.path === section)
@@ -140,7 +174,10 @@ export default function AppLayout({ role }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [notificationPanelOpen, setNotificationPanelOpen] = useState(false)
+  const [backToTopPosition, setBackToTopPosition] = useState(getInitialBackToTopPosition)
   const notificationMenuRef = useRef(null)
+  const backToTopDragRef = useRef(null)
+  const suppressBackToTopClickRef = useRef(false)
   const audioContextRef = useRef(null)
   const pendingNotificationSoundRef = useRef(false)
   const unreadCountRef = useRef(null)
@@ -172,6 +209,67 @@ export default function AppLayout({ role }) {
     : sidebarCollapsed || window.matchMedia('(max-width: 760px)').matches
       ? 'Mở menu'
       : 'Thu gọn menu'
+
+  useEffect(() => {
+    function keepBackToTopInViewport() {
+      setBackToTopPosition((position) => {
+        const nextPosition = clampBackToTopPosition(position.left, position.top)
+        saveBackToTopPosition(nextPosition)
+        return nextPosition
+      })
+    }
+    window.addEventListener('resize', keepBackToTopInViewport)
+    return () => window.removeEventListener('resize', keepBackToTopInViewport)
+  }, [])
+
+  function handleBackToTopPointerDown(event) {
+    if (event.button !== 0) return
+    const bounds = event.currentTarget.getBoundingClientRect()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    backToTopDragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      startLeft: bounds.left,
+      startTop: bounds.top,
+      moved: false,
+    }
+  }
+
+  function handleBackToTopPointerMove(event) {
+    const drag = backToTopDragRef.current
+    if (!drag || drag.pointerId !== event.pointerId) return
+    const deltaX = event.clientX - drag.startX
+    const deltaY = event.clientY - drag.startY
+    if (Math.abs(deltaX) > 3 || Math.abs(deltaY) > 3) drag.moved = true
+    if (!drag.moved) return
+    const position = clampBackToTopPosition(drag.startLeft + deltaX, drag.startTop + deltaY)
+    setBackToTopPosition(position)
+    saveBackToTopPosition(position)
+  }
+
+  function handleBackToTopPointerEnd(event) {
+    const drag = backToTopDragRef.current
+    if (!drag || drag.pointerId !== event.pointerId) return
+    suppressBackToTopClickRef.current = drag.moved
+    backToTopDragRef.current = null
+  }
+
+  function handleBackToTopPointerCancel(event) {
+    const drag = backToTopDragRef.current
+    if (!drag || drag.pointerId !== event.pointerId) return
+    suppressBackToTopClickRef.current = false
+    backToTopDragRef.current = null
+  }
+
+  function handleBackToTopClick(event) {
+    if (suppressBackToTopClickRef.current) {
+      suppressBackToTopClickRef.current = false
+      event.preventDefault()
+      return
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
 
   useEffect(() => {
     const unlockAudio = () => {
@@ -584,11 +682,15 @@ export default function AppLayout({ role }) {
       <button
         aria-label="Quay lại đầu trang"
         className="back-to-top"
-        onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+        onClick={handleBackToTopClick}
+        onPointerCancel={handleBackToTopPointerCancel}
+        onPointerDown={handleBackToTopPointerDown}
+        onPointerMove={handleBackToTopPointerMove}
+        onPointerUp={handleBackToTopPointerEnd}
+        style={{ left: `${backToTopPosition.left}px`, top: `${backToTopPosition.top}px` }}
         type="button"
       >
-        <ArrowUp aria-hidden="true" size={19} />
-        <span aria-hidden="true" className="back-to-top__label">Quay lại đầu trang</span>
+        <ArrowUp aria-hidden="true" size={25} />
       </button>
     </div>
   )
