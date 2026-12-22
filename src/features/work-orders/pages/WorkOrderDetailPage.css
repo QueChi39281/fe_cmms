@@ -11,7 +11,7 @@
 .work-order-detail__field-input:focus { border-color: #3867e8; box-shadow: 0 0 0 3px #3867e81c; }
 .work-order-detail__field-input--content { min-height: 100px; resize: vertical; }
 .work-order-detail__panel { display: grid; gap: 18px; padding: 18px; }
-.work-order-detail__panel--technician { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "actions" "form" "submissions" "ai" "task" "handover" "damage" "tools" "acceptance"; align-items: start; }
+.work-order-detail__panel--technician { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "actions" "form" "ai" "task" "handover" "damage" "tools" "submissions" "acceptance"; align-items: start; }
 .work-order-detail__panel--technician > .work-order-detail__top-actions { grid-area: actions; }
 .work-order-detail__panel--technician > .work-order-detail__technician,
 .work-order-detail__panel--technician .work-order-detail__workspace,
@@ -50,10 +50,10 @@
 .work-order-detail__technician { display: grid; gap: 16px; margin-top: 0; padding-top: 18px; border-top: 1px solid #e8ecf1; }
 .work-order-detail__section-heading h2 { margin: 0; color: #394555; font-size: 18px; }
 .work-order-detail__section-heading p { margin: 4px 0 0; color: #758092; font-size: 12px; line-height: 1.5; }
-.work-order-detail__action-list { display: flex; flex-wrap: wrap; gap: 8px; }
-.work-order-detail__action-list > .button { min-height: 38px; padding: 0 13px; font-size: 12px; }
-.work-order-detail__action-list > .work-order-action { display: contents; }
-.work-order-detail__action-list .work-order-action__notice, .work-order-detail__action-list .work-order-action__form, .work-order-detail__action-list .work-order-action__records { flex: 1 0 100%; }
+.work-order-detail__action-list { display: grid; gap: 8px; min-width: 0; }
+.work-order-detail__action-row { display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto; }
+.work-order-detail__action-row > .button { flex: 0 0 auto; min-height: 38px; padding: 0 13px; font-size: 12px; white-space: nowrap; }
+.work-order-detail__action-row > .work-order-action { display: contents; }
 .work-order-detail__workspace { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, .85fr); gap: 18px; align-items: start; }
 .work-order-detail__report-area { display: grid; gap: 12px; min-width: 0; }
 .work-order-detail__damage-reports { display: grid; gap: 10px; }
@@ -82,10 +82,15 @@
 .work-order-detail__records-table td:nth-child(2) { min-width: 180px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .work-order-detail__records-table .work-order-detail__report-status--pass { color: #327452; background: #e8f6ee; }
 .work-order-detail__records-table .work-order-detail__report-status--fail { color: #a64e4e; background: #ffeded; }
+.work-order-detail__record-actions { display: flex; align-items: center; gap: 4px; }
 .work-order-detail__approve-button { display: grid; width: 30px; height: 30px; place-items: center; border: 0; border-radius: 6px; color: #327452; background: transparent; cursor: pointer; }
 .work-order-detail__approve-button:hover { background: #e8f6ee; }
 .work-order-detail__approve-button:focus-visible { outline: 2px solid #7897ee; outline-offset: 1px; }
 .work-order-detail__approve-button:disabled { cursor: wait; opacity: .55; }
+.work-order-detail__reject-button { display: grid; width: 30px; height: 30px; place-items: center; border: 0; border-radius: 6px; color: #a64e4e; background: transparent; cursor: pointer; }
+.work-order-detail__reject-button:hover { background: #ffeded; }
+.work-order-detail__reject-button:focus-visible { outline: 2px solid #7897ee; outline-offset: 1px; }
+.work-order-detail__reject-button:disabled { cursor: wait; opacity: .55; }
 .work-order-detail__record-list { display: grid; gap: 9px; }
 .work-order-detail__record-list > h3, .work-order-detail__record-list > h4 { margin: 0; color: #394555; font-size: 16px; }
 .work-order-detail__record { display: grid; gap: 8px; padding: 12px; border: 1px solid #e3e8ef; border-radius: 9px; background: #fff; }
@@ -156,7 +161,7 @@
 .work-order-detail__ai-form textarea::placeholder { color: #9aa4b3; }
 .work-order-detail__ai-form .button { min-height: 40px; grid-column: 2; grid-row: 2; align-self: center; padding: 0 14px; border-radius: 8px; font-size: 12px; }
 @media (max-width: 900px) {
-  .work-order-detail__panel--technician { grid-template-columns: minmax(0, 1fr); grid-template-areas: "actions" "form" "submissions" "ai" "task" "handover" "damage" "tools" "acceptance"; }
+  .work-order-detail__panel--technician { grid-template-columns: minmax(0, 1fr); grid-template-areas: "actions" "form" "ai" "task" "handover" "damage" "tools" "submissions" "acceptance"; }
   .work-order-detail__workspace { grid-template-columns: 1fr; }
   .work-order-detail__ai-layout { grid-template-columns: minmax(0, 1fr); }
   .work-order-detail__ai-history-list { max-height: 220px; }

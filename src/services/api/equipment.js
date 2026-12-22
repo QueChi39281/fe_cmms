@@ -2,6 +2,7 @@ import { apiRequest } from './client.js'
 
 export const getEquipment = (params = '') => apiRequest(`/devices${params}`)
 export const getEquipmentById = (id) => apiRequest(`/devices/${encodeURIComponent(id)}`)
+export const calculateEquipmentValue = (id) => apiRequest(`/devices/${encodeURIComponent(id)}/calculate`, { method: 'POST' })
 export const getDeviceEmployeeAssignments = (params = '') => apiRequest(`/devices/employees${params}`)
 export const getDeviceEmployeeAssignmentById = (id) => apiRequest(`/devices/employees/${encodeURIComponent(id)}`)
 export const createDeviceEmployeeAssignment = (payload) => apiRequest('/devices/employees', {

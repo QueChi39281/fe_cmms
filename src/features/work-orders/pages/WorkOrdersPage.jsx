@@ -1259,7 +1259,6 @@ export default function WorkOrdersPage({ role }) {
               <section aria-label="Phân công Task" className="task-proposals">
                 <div className="task-proposals__header">
                   <h3>Phân công</h3>
-                  <p>Xem thông tin phân công và gỡ kỹ thuật viên khỏi Task khi cần.</p>
                 </div>
                 {taskAssigneesLoading && <p className="task-board-state">Đang tải phân công...</p>}
                 {taskAssigneesError && (
@@ -1272,21 +1271,22 @@ export default function WorkOrdersPage({ role }) {
                 )}
                 {taskAssignees.map((assignee) => (
                   <article className="task-proposal" key={assignee.id}>
-                    <div className="task-proposal__topline">
-                      <strong>Phân công kỹ thuật viên</strong>
+                    <div className="task-proposal__assignee-row">
                       <span>{assignee.detailError
                         ? 'Không tải được thông tin kỹ thuật viên'
                         : assignee.details?.employee?.user?.fullName
                           || assignee.details?.employee?.user?.username
                           || 'Kỹ thuật viên đã phân công'}</span>
-                    </div>
-                    <div className="task-proposal__actions">
-                      <button
-                        className="button button--secondary"
-                        disabled={assigneeSubmittingId !== null}
-                        onClick={() => handleDeleteAssignee(assignee)}
-                        type="button"
-                      >{assigneeSubmittingId === assignee.id ? 'Đang gỡ...' : 'Gỡ phân công'}</button>
+                      {detailTask.stage === 'todo' && (
+                        <div className="task-proposal__actions">
+                          <button
+                            className="button button--secondary"
+                            disabled={assigneeSubmittingId !== null}
+                            onClick={() => handleDeleteAssignee(assignee)}
+                            type="button"
+                          >{assigneeSubmittingId === assignee.id ? 'Đang gỡ...' : 'Gỡ phân công'}</button>
+                        </div>
+                      )}
                     </div>
                   </article>
                 ))}

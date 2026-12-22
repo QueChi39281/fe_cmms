@@ -99,6 +99,9 @@
 .task-proposal { padding: 10px; border: 1px solid #e8ecf1; border-radius: 8px; background: #fbfcfe; }
 .task-proposal__topline { display: flex; justify-content: space-between; gap: 8px; color: #596679; font-size: 12px; }
 .task-proposal__topline span { color: #a5742b; }
+.task-proposal__assignee-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #394555; font-size: 13px; }
+.task-proposal__assignee-row > span { min-width: 0; overflow-wrap: anywhere; }
+.task-proposal__assignee-row .task-proposal__actions { flex: 0 0 auto; margin-top: 0; }
 .task-proposal > p { margin: 8px 0; color: #394555; font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .task-proposal > small { color: #8994a2; font-size: 11px; }
 .task-proposal__actions { display: flex; gap: 6px; margin-top: 8px; }

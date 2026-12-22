@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Bot, CheckCircle2, Pencil, RefreshCw, Send, Trash2 } from 'lucide-react'
+import { ArrowLeft, Bot, CheckCircle2, Pencil, RefreshCw, Send, Trash2, X } from 'lucide-react'
 import ClearableFilter from '../../../components/forms/ClearableFilter.jsx'
 import FieldTitle from '../../../components/forms/FieldTitle.jsx'
 import { TaskHandoverPanel, TaskHandoverRecords, TaskInventoryUsagePanel } from '../components/WorkOrderTaskActions.jsx'
@@ -244,7 +244,6 @@ export default function WorkOrderDetailPage({ role }) {
   const [transitionSubmitting, setTransitionSubmitting] = useState(false)
   const [editingTask, setEditingTask] = useState(false)
   const [taskEditSubmitting, setTaskEditSubmitting] = useState(false)
-  const [submittedActions, setSubmittedActions] = useState([])
   const [reloadKey, setReloadKey] = useState(0)
 
   const task = taskResult.id === taskId ? taskResult.task : null
@@ -337,11 +336,10 @@ export default function WorkOrderDetailPage({ role }) {
     Promise.all(statuses.map((status) => fetchAllPages(
       getWorkOrderDamageReports,
       'báo cáo hư hỏng',
-      { status },
+      { taskId: String(taskId), me: 'false', status },
     )))
       .then((pages) => {
         const reports = pages.flat()
-          .filter((report) => Number(report.taskId) === taskId)
           .sort((left, right) => new Date(right.createdAt ?? 0) - new Date(left.createdAt ?? 0))
         if (active) setDamageReportResult({ taskId, reports, error: null })
       })
@@ -356,21 +354,26 @@ export default function WorkOrderDetailPage({ role }) {
     let active = true
     const query = { taskId: String(taskId), me: 'false' }
     const acceptanceStatusValues = ['pending', 'pass', 'fail']
+    const disposeProposalStatusValues = ['pending', 'approved', 'rejected']
     Promise.all([
       Promise.all(acceptanceStatusValues.map((status) => fetchAllPages(
         getWorkOrderAcceptances,
         'biên bản nghiệm thu',
         { ...query, status },
       ))),
-      ['admin', 'manager'].includes(role.id)
-        ? fetchAllPages(getWorkOrderDisposeProposals, 'đề xuất thanh lý', { ...query, status: 'pending' })
+      ['admin', 'manager', 'technician'].includes(role.id)
+        ? Promise.all(disposeProposalStatusValues.map((status) => fetchAllPages(
+          getWorkOrderDisposeProposals,
+          'đề xuất thanh lý',
+          { ...query, status },
+        )))
         : Promise.resolve([]),
     ])
-      .then(([acceptancePages, disposeProposals]) => {
+      .then(([acceptancePages, disposeProposalPages]) => {
         if (active) setRecordOptionsResult({
           taskId,
           acceptances: acceptancePages.flat().filter((record) => Number(record.taskId) === taskId),
-          disposeProposals,
+          disposeProposals: disposeProposalPages.flat().filter((record) => Number(record.taskId) === taskId),
           error: null,
         })
       })
@@ -383,9 +386,16 @@ export default function WorkOrderDetailPage({ role }) {
   }, [isAssigned, reloadKey, role.id, taskId, validTaskId])
 
   async function handleConfirmDamageReport(report) {
+    if (!report?.updatedAt) {
+      notifyToast('error', 'Không thể xác nhận báo cáo vì thiếu thời điểm cập nhật. Hãy tải lại trang và thử lại.')
+      return
+    }
     setReportSubmittingId(report.id)
     try {
-      const confirmed = await confirmWorkOrderDamageReport(report.id)
+      const confirmed = await confirmWorkOrderDamageReport(report.id, {
+        updatedAt: report.updatedAt,
+        status: 'approved',
+      })
       if (!confirmed?.id) throw new Error('Không nhận được thông tin báo cáo hư hỏng đã xác nhận.')
       setDamageReportResult((current) => ({
         taskId,
@@ -418,20 +428,23 @@ export default function WorkOrderDetailPage({ role }) {
     }
   }
 
-  async function confirmMaintenanceRecord(recordType, record) {
+  async function confirmMaintenanceRecord(recordType, record, requestedStatus) {
     if (!record?.updatedAt) {
       notifyToast('error', 'Không thể xác nhận hồ sơ vì thiếu thời điểm cập nhật. Hãy tải lại trang và thử lại.')
       return
     }
 
+    const status = requestedStatus ?? (recordType === 'acceptance' ? 'pass' : 'approved')
     setRecordConfirmationSubmitting(true)
     setConfirmingRecordId(Number(record.id))
     try {
       const result = recordType === 'acceptance'
-        ? await confirmWorkOrderAcceptance(record.id, { updatedAt: record.updatedAt, status: 'pass' })
-        : await confirmWorkOrderDisposeProposal(record.id, { updatedAt: record.updatedAt, status: 'approved' })
+        ? await confirmWorkOrderAcceptance(record.id, { updatedAt: record.updatedAt, status })
+        : await confirmWorkOrderDisposeProposal(record.id, { updatedAt: record.updatedAt, status })
       if (!result?.id) throw new Error('Không nhận được thông tin hồ sơ đã xác nhận.')
-      notifyToast('success', recordType === 'acceptance' ? 'Đã xác nhận biên bản nghiệm thu.' : 'Đã duyệt đề xuất thanh lý.')
+      notifyToast('success', recordType === 'acceptance'
+        ? 'Đã xác nhận biên bản nghiệm thu.'
+        : status === 'rejected' ? 'Đã từ chối đề xuất thanh lý.' : 'Đã duyệt đề xuất thanh lý.')
       setReloadKey((key) => key + 1)
     } catch (error) {
       notifyRequestError(error)
@@ -594,8 +607,6 @@ export default function WorkOrderDetailPage({ role }) {
     const formData = new FormData(form)
     const content = String(formData.get('content') ?? '').trim()
     const payload = { content }
-    const status = String(formData.get('status') ?? '')
-    if (editingSubmission && selectedAction !== 'acceptance' && status) payload.status = status
     const createAction = {
       damageReport: createWorkOrderDamageReport,
       disposeProposal: createWorkOrderDisposeProposal,
@@ -641,32 +652,26 @@ export default function WorkOrderDetailPage({ role }) {
           id: saved.id,
           type: selectedAction,
           content: saved.content ?? content,
-          review: saved.review ?? review,
           status: saved.status ?? editingSubmission?.status ?? 'pending',
           createdAt: saved.createdAt ?? editingSubmission?.createdAt,
         }
-        if (selectedAction === 'acceptance') {
-          setRecordOptionsResult((current) => ({
-            taskId,
-            acceptances: [
-              submission,
-              ...(current.taskId === taskId ? current.acceptances : [])
-                .filter((record) => Number(record.id) !== Number(submission.id)),
-            ],
-            disposeProposals: current.taskId === taskId ? current.disposeProposals : [],
-            error: null,
-          }))
-        } else {
-          setSubmittedActions((current) => editingSubmission
-            ? current.map((item) => Number(item.id) === Number(submission.id) ? submission : item)
-            : [submission, ...current])
-        }
+        const collection = selectedAction === 'acceptance' ? 'acceptances' : 'disposeProposals'
+        setRecordOptionsResult((current) => ({
+          taskId,
+          acceptances: current.taskId === taskId ? current.acceptances : [],
+          disposeProposals: current.taskId === taskId ? current.disposeProposals : [],
+          [collection]: [
+            submission,
+            ...(current.taskId === taskId ? current[collection] : [])
+              .filter((record) => Number(record.id) !== Number(submission.id)),
+          ],
+          error: null,
+        }))
       }
       setSelectedAction('')
       setEditingDamageReport(null)
       setEditingSubmission(null)
       form.reset()
-      if (selectedAction === 'acceptance') setReloadKey((key) => key + 1)
       notifyToast('success', updatingDamageReport
         ? 'Đã cập nhật báo cáo hư hỏng.'
         : editingSubmission
@@ -686,14 +691,15 @@ export default function WorkOrderDetailPage({ role }) {
     setActionSubmitting(true)
     try {
       await deleteAction(submission.id)
-      setSubmittedActions((current) => current.filter((item) => Number(item.id) !== Number(submission.id)))
-      if (submission.type === 'acceptance') {
-        setRecordOptionsResult((current) => ({
-          ...current,
-          acceptances: current.acceptances.filter((item) => Number(item.id) !== Number(submission.id)),
-        }))
-        setReloadKey((key) => key + 1)
-      }
+      setRecordOptionsResult((current) => ({
+        ...current,
+        acceptances: submission.type === 'acceptance'
+          ? current.acceptances.filter((item) => Number(item.id) !== Number(submission.id))
+          : current.acceptances,
+        disposeProposals: submission.type === 'disposeProposal'
+          ? current.disposeProposals.filter((item) => Number(item.id) !== Number(submission.id))
+          : current.disposeProposals,
+      }))
       if (Number(editingSubmission?.id) === Number(submission.id)) {
         setEditingSubmission(null)
         setSelectedAction('')
@@ -909,29 +915,36 @@ export default function WorkOrderDetailPage({ role }) {
             </header>
             {(canStart || canEnd || availableActions.length > 0 || Boolean(task.deviceId)) && (
               <div className="work-order-detail__action-list">
-                {(canStart || canEnd) && (
-                  <button
-                    className="button button--primary"
-                    disabled={transitionSubmitting}
-                    onClick={() => handleTransition(canStart ? 'start' : 'end')}
-                    type="button"
-                  >
-                    {transitionSubmitting ? 'Đang cập nhật...' : canStart ? 'Bắt đầu Task' : 'Hoàn thành Task'}
-                  </button>
-                )}
-                {availableActions.map((action) => (
-                  <button
-                    className={`button ${selectedAction === action ? 'button--primary' : 'button--secondary'}`}
-                    key={action}
-                    onClick={() => {
-                      setEditingDamageReport(null)
-                      setEditingSubmission(null)
-                      setSelectedAction((current) => current === action ? '' : action)
-                    }}
-                    type="button"
-                  >{action === 'acceptance' ? 'Tạo biên bản nghiệm thu' : actionLabels[action]}</button>
-                ))}
-                <TaskHandoverPanel key={`handover-${task.id}`} roleId={role.id} task={task} />
+                <div className="work-order-detail__action-row">
+                  <TaskHandoverPanel key={`handover-${task.id}`} roleId={role.id} showNotice={false} task={task} />
+                  {availableActions.map((action) => (
+                    <button
+                      className={`button ${selectedAction === action ? 'button--primary' : 'button--secondary'}`}
+                      key={action}
+                      onClick={() => {
+                        setEditingDamageReport(null)
+                        setEditingSubmission(null)
+                        setSelectedAction((current) => current === action ? '' : action)
+                      }}
+                      type="button"
+                    >{action === 'acceptance' ? 'Tạo biên bản nghiệm thu' : actionLabels[action]}</button>
+                  ))}
+                  {(canStart || canEnd) && (
+                    <button
+                      className="button button--primary"
+                      disabled={transitionSubmitting}
+                      onClick={() => handleTransition(canStart ? 'start' : 'end')}
+                      type="button"
+                    >
+                      {transitionSubmitting ? 'Đang cập nhật...' : canStart ? 'Bắt đầu Task' : 'Hoàn thành Task'}
+                    </button>
+                  )}
+                </div>
+                <p className="work-order-action__notice">
+                  {task.deviceId
+                    ? 'Thiết bị, Task, người giao và nhân viên đang sử dụng thiết bị sẽ được điền sẵn trong Nghiệp vụ thiết bị.'
+                    : 'Task chưa liên kết thiết bị để lập biên bản bàn giao.'}
+                </p>
               </div>
             )}
             {task.stage === 'todo' && !task.deviceId && <p className="work-order-detail__notice">Cần liên kết thiết bị trước khi bắt đầu Task.</p>}
@@ -1016,6 +1029,50 @@ export default function WorkOrderDetailPage({ role }) {
           <TaskHandoverRecords key={`handover-records-${task.id}`} taskId={task.id} />
         )}
         {role.id === 'technician' && isAssigned && (
+          <div className="work-order-detail__task-tools">
+            <TaskInventoryUsagePanel enabled={task.stage === 'in_progress'} key={task.id} task={task} />
+          </div>
+        )}
+        {role.id === 'technician' && isAssigned && recordOptions && !recordOptions.error && (
+          <div className="work-order-detail__submissions">
+            <h3>Đề xuất thanh lý</h3>
+            {recordOptions.disposeProposals.length === 0 && (
+              <p className="work-order-detail__notice">Task chưa có đề xuất thanh lý.</p>
+            )}
+            {recordOptions.disposeProposals.map((record) => {
+              const submission = { ...record, type: 'disposeProposal' }
+              return (
+                <article key={`${submission.type}-${submission.id}`}>
+                  <strong>{actionLabels[submission.type]}</strong>
+                  <span>{proposalStatuses[submission.status] ?? submission.status}</span>
+                  <p>{submission.content || 'Không có nội dung mô tả.'}</p>
+                  <small>{formatDate(submission.createdAt)}</small>
+                  {submission.status === 'pending' && (
+                    <div className="task-proposal__actions">
+                      <button
+                        className="button button--secondary"
+                        disabled={actionSubmitting}
+                        onClick={() => {
+                          setSelectedAction(submission.type)
+                          setEditingDamageReport(null)
+                          setEditingSubmission(submission)
+                        }}
+                        type="button"
+                      >Sửa</button>
+                      <button
+                        className="button button--secondary"
+                        disabled={actionSubmitting}
+                        onClick={() => handleDeleteSubmission(submission)}
+                        type="button"
+                      >Xóa</button>
+                    </div>
+                  )}
+                </article>
+              )
+            })}
+          </div>
+        )}
+        {role.id === 'technician' && isAssigned && (
           <section aria-label="Biên bản nghiệm thu đã tạo" className="work-order-detail__record-list">
             <h3>Biên bản nghiệm thu</h3>
             {recordOptions?.error && (
@@ -1058,11 +1115,6 @@ export default function WorkOrderDetailPage({ role }) {
               </article>
             ))}
           </section>
-        )}
-        {role.id === 'technician' && isAssigned && (
-          <div className="work-order-detail__task-tools">
-            <TaskInventoryUsagePanel enabled={task.stage === 'in_progress'} key={task.id} task={task} />
-          </div>
         )}
         {['admin', 'manager'].includes(role.id) && (
           <div className="work-order-detail__task-tools">
@@ -1198,18 +1250,30 @@ export default function WorkOrderDetailPage({ role }) {
                               <td>{formatDate(record.createdAt)}</td>
                               <td>
                                 {canConfirm ? (
-                                  <button
-                                    aria-label={`${isAcceptance ? 'Xác nhận' : 'Phê duyệt'} hồ sơ #${record.id}`}
-                                    className="work-order-detail__approve-button"
-                                    disabled={recordConfirmationSubmitting}
-                                    onClick={() => isAcceptance && role.id === 'equipment-user'
-                                      ? handleConfirmOwnAcceptance(record)
-                                      : confirmMaintenanceRecord(record.recordType, record)}
-                                    title={isConfirming
-                                      ? 'Đang xử lý xác nhận'
-                                      : isAcceptance ? 'Xác nhận biên bản nghiệm thu' : 'Phê duyệt đề xuất thanh lý'}
-                                    type="button"
-                                  ><CheckCircle2 aria-hidden="true" size={17} /></button>
+                                  <div className="work-order-detail__record-actions">
+                                    <button
+                                      aria-label={`${isAcceptance ? 'Xác nhận' : 'Phê duyệt'} hồ sơ #${record.id}`}
+                                      className="work-order-detail__approve-button"
+                                      disabled={recordConfirmationSubmitting}
+                                      onClick={() => isAcceptance && role.id === 'equipment-user'
+                                        ? handleConfirmOwnAcceptance(record)
+                                        : confirmMaintenanceRecord(record.recordType, record)}
+                                      title={isConfirming
+                                        ? 'Đang xử lý xác nhận'
+                                        : isAcceptance ? 'Xác nhận biên bản nghiệm thu' : 'Phê duyệt đề xuất thanh lý'}
+                                      type="button"
+                                    ><CheckCircle2 aria-hidden="true" size={17} /></button>
+                                    {!isAcceptance && ['admin', 'manager'].includes(role.id) && (
+                                      <button
+                                        aria-label={`Từ chối đề xuất thanh lý #${record.id}`}
+                                        className="work-order-detail__reject-button"
+                                        disabled={recordConfirmationSubmitting}
+                                        onClick={() => confirmMaintenanceRecord(record.recordType, record, 'rejected')}
+                                        title="Từ chối đề xuất thanh lý"
+                                        type="button"
+                                      ><X aria-hidden="true" size={17} /></button>
+                                    )}
+                                  </div>
                                 ) : <span aria-label="Không có thao tác">—</span>}
                               </td>
                             </tr>
@@ -1244,15 +1308,6 @@ export default function WorkOrderDetailPage({ role }) {
                       ? 'Cập nhật báo cáo hư hỏng'
                       : editingSubmission ? `Cập nhật ${actionLabels[selectedAction].toLocaleLowerCase('vi')}` : actionLabels[selectedAction]}</h3>
                     <label className="api-form__wide"><FieldTitle optional>Nội dung</FieldTitle><textarea className="work-order-detail__content-input" defaultValue={editingDamageReport?.content ?? editingSubmission?.content ?? ''} name="content" rows={3} /></label>
-                    {editingSubmission && editingSubmission.type !== 'acceptance' && (
-                      <label><FieldTitle optional>Trạng thái</FieldTitle>
-                        <select defaultValue={editingSubmission.status ?? 'pending'} name="status">
-                          <option value="pending">Chờ xác nhận</option>
-                          <option value="approved">Đã duyệt</option>
-                          <option value="rejected">Từ chối</option>
-                        </select>
-                      </label>
-                    )}
                     <div className="api-form__actions">
                       <button className="button button--primary" disabled={actionSubmitting} type="submit">
                         {actionSubmitting
@@ -1412,39 +1467,6 @@ export default function WorkOrderDetailPage({ role }) {
                 </div>
               </section>
             </div>
-            {submittedActions.length > 0 && (
-              <div className="work-order-detail__submissions">
-                <h3>Bản ghi đã gửi trong phiên này</h3>
-                {submittedActions.map((submission) => (
-                  <article key={`${submission.type}-${submission.id}`}>
-                    <strong>{actionLabels[submission.type]}</strong>
-                    <span>{proposalStatuses[submission.status] ?? submission.status}</span>
-                    <p>{submission.content || 'Không có nội dung mô tả.'}</p>
-                    <small>{formatDate(submission.createdAt)}</small>
-                    {['disposeProposal', 'acceptance'].includes(submission.type) && (
-                      <div className="task-proposal__actions">
-                        <button
-                          className="button button--secondary"
-                          disabled={actionSubmitting}
-                          onClick={() => {
-                            setSelectedAction(submission.type)
-                            setEditingDamageReport(null)
-                            setEditingSubmission(submission)
-                          }}
-                          type="button"
-                        >Sửa</button>
-                        <button
-                          className="button button--secondary"
-                          disabled={actionSubmitting}
-                          onClick={() => handleDeleteSubmission(submission)}
-                          type="button"
-                        >Xóa</button>
-                      </div>
-                    )}
-                  </article>
-                ))}
-              </div>
-            )}
           </section>
         )}
       </section>

@@ -13,7 +13,10 @@ export const deleteWorkOrderProposal = (id) => apiRequest(`/task-proposals/${enc
 export const createWorkOrderDamageReport = (payload) => apiRequest('/damage-reports', { method: 'POST', body: JSON.stringify(payload) })
 export const getWorkOrderDamageReports = (params = '') => apiRequest(`/damage-reports${params}`)
 export const updateWorkOrderDamageReport = (id, payload) => apiRequest(`/damage-reports/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) })
-export const confirmWorkOrderDamageReport = (id) => apiRequest(`/damage-reports/${encodeURIComponent(id)}/confirm`, { method: 'PATCH' })
+export const confirmWorkOrderDamageReport = (id, payload) => apiRequest(`/damage-reports/${encodeURIComponent(id)}/confirm`, {
+  method: 'PATCH',
+  body: JSON.stringify(payload),
+})
 export const deleteWorkOrderDamageReport = (id) => apiRequest(`/damage-reports/${encodeURIComponent(id)}`, { method: 'DELETE' })
 export const createWorkOrderDisposeProposal = (payload) => apiRequest('/dispose-proposals', { method: 'POST', body: JSON.stringify(payload) })
 export const getWorkOrderDisposeProposals = (params = '') => apiRequest(`/dispose-proposals${params}`)

@@ -71,7 +71,7 @@ function itemLabel(item) {
   return [item.code, item.name].filter(Boolean).join(' — ') || 'Vật tư chưa có tên'
 }
 
-export function TaskHandoverPanel({ task, employeeId, roleId }) {
+export function TaskHandoverPanel({ task, employeeId, roleId, showNotice = true }) {
   const navigate = useNavigate()
   const [loadingReceiver, setLoadingReceiver] = useState(false)
   const currentEmployeeId = employeeId ?? getEmployeeIdFromToken()
@@ -123,9 +123,9 @@ export function TaskHandoverPanel({ task, employeeId, roleId }) {
         onClick={openHandoverForm}
         type="button"
       >{loadingReceiver ? 'Đang tải người sử dụng thiết bị...' : 'Tạo biên bản bàn giao'}</button>
-      {task.deviceId
+      {showNotice && (task.deviceId
         ? <p className="work-order-action__notice">Thiết bị, Task, người giao và nhân viên đang sử dụng thiết bị sẽ được điền sẵn trong Nghiệp vụ thiết bị.</p>
-        : <p className="work-order-action__notice">Task chưa liên kết thiết bị để lập biên bản bàn giao.</p>}
+        : <p className="work-order-action__notice">Task chưa liên kết thiết bị để lập biên bản bàn giao.</p>)}
     </section>
   )
 }

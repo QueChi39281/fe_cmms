@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { ImagePlus, List, Pencil, Save, UserPlus } from 'lucide-react'
+import { ImagePlus, List, Pencil, RefreshCw, Save, UserPlus } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import SearchableSelect from '../../../components/forms/SearchableSelect.jsx'
 import SpecificationTableEditor from '../../../components/forms/SpecificationTableEditor.jsx'
 import { useApi } from '../../../hooks/useApi.js'
 import { getEmployeeById, getEmployees } from '../../../services/api/employees.js'
 import {
+  calculateEquipmentValue,
   changeEquipmentState,
   createDeviceEmployeeAssignment,
   getDeviceCategories,
@@ -198,6 +199,7 @@ export default function EquipmentDetailPage({ role }) {
   const [showDeviceTasks, setShowDeviceTasks] = useState(false)
   const [editing, setEditing] = useState(searchParams.get('edit') === '1' && canManage)
   const [submitting, setSubmitting] = useState(false)
+  const [calculatingBookValue, setCalculatingBookValue] = useState(false)
   const [imageUploading, setImageUploading] = useState(false)
   const [imageUploadError, setImageUploadError] = useState(null)
   const [imageUploadMessage, setImageUploadMessage] = useState(null)
@@ -418,6 +420,19 @@ export default function EquipmentDetailPage({ role }) {
     }
   }
 
+  async function handleCalculateBookValue() {
+    setCalculatingBookValue(true)
+    try {
+      await calculateEquipmentValue(device.id)
+      notifyToast('success', 'Đã cập nhật giá trị còn lại của thiết bị.')
+      reload()
+    } catch (requestError) {
+      notifyRequestError(requestError)
+    } finally {
+      setCalculatingBookValue(false)
+    }
+  }
+
   async function handleImageUpload(event) {
     const input = event.currentTarget
     const file = input.files?.[0]
@@ -547,7 +562,7 @@ export default function EquipmentDetailPage({ role }) {
       value: device.bookValue != null ? `${new Intl.NumberFormat('vi-VN').format(Number(device.bookValue))} đ` : null,
     },
     {
-      label: 'Thời gian phân bổ giá trị',
+      label: 'Thời gian phân bổ giá trị (tháng)',
       value: device.allocationPeriod != null ? `${device.allocationPeriod} tháng` : null,
       field: 'allocationPeriodMonths',
       inputValue: device.allocationPeriod ?? '',
@@ -687,7 +702,23 @@ export default function EquipmentDetailPage({ role }) {
               <div className="detail-field" key={label}>
                 <dt>{label}</dt>
                 <dd className={editing && !field ? 'equipment-detail__readonly' : undefined}>
-                  {editing && field === 'categoryId' ? (
+                  {label === 'Giá trị còn lại' ? (
+                    <div className="equipment-detail__value-with-action">
+                      <span>{displayValue(value)}</span>
+                      {canManage && (
+                        <button
+                          aria-label="Cập nhật giá trị còn lại"
+                          className="equipment-detail__calculate-button"
+                          disabled={calculatingBookValue}
+                          onClick={handleCalculateBookValue}
+                          title="Tính lại giá trị còn lại"
+                          type="button"
+                        >
+                          <RefreshCw aria-hidden="true" size={15} />
+                        </button>
+                      )}
+                    </div>
+                  ) : editing && field === 'categoryId' ? (
                     <label className="equipment-detail__inline-label">
                       <span className="sr-only">{label}</span>
                       <SearchableSelect
