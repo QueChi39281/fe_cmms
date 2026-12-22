@@ -443,7 +443,7 @@ export default function WorkOrderDetailPage({ role }) {
         : await confirmWorkOrderDisposeProposal(record.id, { updatedAt: record.updatedAt, status })
       if (!result?.id) throw new Error('Không nhận được thông tin hồ sơ đã xác nhận.')
       notifyToast('success', recordType === 'acceptance'
-        ? 'Đã xác nhận biên bản nghiệm thu.'
+        ? status === 'fail' ? 'Đã từ chối biên bản nghiệm thu.' : 'Đã xác nhận biên bản nghiệm thu.'
         : status === 'rejected' ? 'Đã từ chối đề xuất thanh lý.' : 'Đã duyệt đề xuất thanh lý.')
       setReloadKey((key) => key + 1)
     } catch (error) {
@@ -1270,6 +1270,16 @@ export default function WorkOrderDetailPage({ role }) {
                                         disabled={recordConfirmationSubmitting}
                                         onClick={() => confirmMaintenanceRecord(record.recordType, record, 'rejected')}
                                         title="Từ chối đề xuất thanh lý"
+                                        type="button"
+                                      ><X aria-hidden="true" size={17} /></button>
+                                    )}
+                                    {isAcceptance && ['admin', 'manager'].includes(role.id) && (
+                                      <button
+                                        aria-label={`Từ chối biên bản nghiệm thu #${record.id}`}
+                                        className="work-order-detail__reject-button"
+                                        disabled={recordConfirmationSubmitting}
+                                        onClick={() => confirmMaintenanceRecord(record.recordType, record, 'fail')}
+                                        title="Từ chối biên bản nghiệm thu"
                                         type="button"
                                       ><X aria-hidden="true" size={17} /></button>
                                     )}
