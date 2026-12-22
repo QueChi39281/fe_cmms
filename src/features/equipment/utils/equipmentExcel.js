@@ -19,6 +19,7 @@ const importHeaderAliases = {
   purchaseDate: ['ngay_mua', 'purchase_date', 'purchasedate'],
   purchasePrice: ['gia_mua', 'purchase_price', 'purchaseprice'],
   originalCost: ['nguyen_gia', 'original_cost', 'originalcost'],
+  allocationPeriodMonths: ['thoi_gian_phan_bo_gia_tri_thang', 'allocation_period_months', 'allocationperiodmonths', 'allocation_period', 'allocationperiod'],
   installLocation: ['vi_tri_lap_dat', 'install_location', 'installlocation'],
   specifications: ['thong_so_ky_thuat_json', 'specifications_json', 'specifications'],
 }
@@ -72,6 +73,7 @@ function addInstructions(workbook) {
     ['Các trường bắt buộc: Mã thiết bị, Tên danh mục, Tên nhà sản xuất, Tên nhà cung cấp.'],
     ['Có thể điền thêm mã danh mục, mã nhà sản xuất và mã nhà cung cấp để chọn đúng thông tin.'],
     ['Ngày nhập theo định dạng YYYY-MM-DD; giá không âm, tối đa 2 chữ số thập phân.'],
+    ['Thời gian phân bổ giá trị tính theo tháng; để trống sẽ dùng mặc định 36 tháng.'],
     ['Thông số kỹ thuật nhập dưới dạng JSON object, ví dụ: {"ram":"16GB"}.'],
     ['Trạng thái và các trường hệ thống không được nhập; trạng thái thiết bị thay đổi bằng chức năng trên giao diện.'],
   ])
@@ -96,6 +98,7 @@ export async function downloadEquipmentTemplate() {
     { header: 'Ngày mua', key: 'purchaseDate', width: 18 },
     { header: 'Giá mua', key: 'purchasePrice', width: 16 },
     { header: 'Nguyên giá', key: 'originalCost', width: 16 },
+    { header: 'Thời gian phân bổ giá trị (tháng)', key: 'allocationPeriodMonths', width: 32 },
     { header: 'Vị trí lắp đặt', key: 'installLocation', width: 28 },
     { header: 'Thông số kỹ thuật JSON', key: 'specifications', width: 32 },
   ]
@@ -121,6 +124,9 @@ export async function downloadEquipmentExport(devices, stateLabels) {
     { header: 'Ngày mua', key: 'purchaseDate', width: 18 },
     { header: 'Giá mua', key: 'purchasePrice', width: 16 },
     { header: 'Nguyên giá', key: 'originalCost', width: 16 },
+    { header: 'Giá trị còn lại', key: 'bookValue', width: 18 },
+    { header: 'Thời gian phân bổ (tháng)', key: 'allocationPeriod', width: 24 },
+    { header: 'Loại tài sản', key: 'assetType', width: 22 },
     { header: 'Vị trí lắp đặt', key: 'installLocation', width: 28 },
     { header: 'Trạng thái', key: 'state', width: 20 },
     { header: 'Thông số kỹ thuật JSON', key: 'specifications', width: 36 },
@@ -142,6 +148,9 @@ export async function downloadEquipmentExport(devices, stateLabels) {
     purchaseDate: device.purchaseDate ?? '',
     purchasePrice: device.purchasePrice ?? '',
     originalCost: device.originalCost ?? '',
+    bookValue: device.bookValue ?? '',
+    allocationPeriod: device.allocationPeriod ?? '',
+    assetType: device.assetType ?? '',
     installLocation: device.installLocation ?? '',
     state: stateLabels[device.state] ?? device.state,
     specifications: device.specifications ? JSON.stringify(device.specifications) : '',
@@ -222,6 +231,15 @@ export async function readEquipmentImport(file, referenceData = {}) {
         errors.push(`${field === 'purchasePrice' ? 'giá mua' : 'nguyên giá'} phải không âm, tối đa 2 chữ số thập phân`)
       } else {
         payload[field] = values[field]
+      }
+    }
+
+    if (values.allocationPeriodMonths) {
+      const allocationPeriodMonths = Number(values.allocationPeriodMonths)
+      if (!Number.isInteger(allocationPeriodMonths) || allocationPeriodMonths < 0) {
+        errors.push('thời gian phân bổ giá trị phải là số nguyên không âm tính theo tháng')
+      } else {
+        payload.allocationPeriodMonths = allocationPeriodMonths
       }
     }
 

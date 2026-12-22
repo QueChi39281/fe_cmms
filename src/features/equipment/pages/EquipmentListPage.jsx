@@ -707,6 +707,8 @@ export default function EquipmentListPage({ role }) {
         const value = String(formData.get(field) ?? '').trim()
         if (value) payload[field] = ['manufactureDate', 'purchaseDate'].includes(field) ? equipmentDateToIso(value) : value
       }
+      const allocationPeriodMonths = String(formData.get('allocationPeriodMonths') ?? '').trim()
+      if (allocationPeriodMonths) payload.allocationPeriodMonths = Number(allocationPeriodMonths)
       const specifications = JSON.parse(String(formData.get('specifications') ?? '{}'))
       if (Object.keys(specifications).length) payload.specifications = specifications
       await createEquipment(payload)
@@ -1006,6 +1008,7 @@ export default function EquipmentListPage({ role }) {
           {renderCreateDateField('purchaseDate', 'Ngày mua')}
           <label>Giá mua<input inputMode="decimal" maxLength="19" name="purchasePrice" onBlur={() => handleCreatePriceBlur('purchasePrice')} onChange={(event) => handleCreatePriceChange('purchasePrice', event)} pattern="[0-9]{1,16}([.][0-9]{1,2})?" title="Chỉ nhập số, tối đa 2 chữ số thập phân." type="text" value={createPrices.purchasePrice} /></label>
           <label>Nguyên giá<input inputMode="decimal" maxLength="19" name="originalCost" onBlur={() => handleCreatePriceBlur('originalCost')} onChange={(event) => handleCreatePriceChange('originalCost', event)} pattern="[0-9]{1,16}([.][0-9]{1,2})?" title="Chỉ nhập số, tối đa 2 chữ số thập phân." type="text" value={createPrices.originalCost} /></label>
+          <label>Thời gian phân bổ giá trị (tháng)<input min="0" name="allocationPeriodMonths" step="1" type="number" /></label>
           <label className="api-form__wide">Vị trí lắp đặt<input name="installLocation" /></label>
           <div className="api-form__wide">
             <span className="equipment-specifications-editor__title">Thông số kỹ thuật</span>

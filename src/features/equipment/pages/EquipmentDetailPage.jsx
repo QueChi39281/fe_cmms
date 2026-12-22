@@ -398,6 +398,8 @@ export default function EquipmentDetailPage({ role }) {
       installLocation: String(formData.get('installLocation') ?? '').trim(),
       specifications,
     }
+    const allocationPeriodMonths = String(formData.get('allocationPeriodMonths') ?? '').trim()
+    if (allocationPeriodMonths) payload.allocationPeriodMonths = Number(allocationPeriodMonths)
     for (const field of ['manufactureDate', 'purchaseDate', 'purchasePrice', 'originalCost']) {
       const value = String(formData.get(field) ?? '').trim()
       if (value) payload[field] = value
@@ -540,6 +542,17 @@ export default function EquipmentDetailPage({ role }) {
       field: 'originalCost',
       inputValue: device.originalCost ?? '',
     },
+    {
+      label: 'Giá trị còn lại',
+      value: device.bookValue != null ? `${new Intl.NumberFormat('vi-VN').format(Number(device.bookValue))} đ` : null,
+    },
+    {
+      label: 'Thời gian phân bổ giá trị',
+      value: device.allocationPeriod != null ? `${device.allocationPeriod} tháng` : null,
+      field: 'allocationPeriodMonths',
+      inputValue: device.allocationPeriod ?? '',
+    },
+    { label: 'Loại tài sản', value: device.assetType },
     { label: 'Bảo trì gần nhất', value: formatDate(device.lastMaintenanceAt) },
     { label: 'Ngày tạo hồ sơ', value: formatDate(device.createdAt) },
     { label: 'Cập nhật lần cuối', value: formatDate(device.updatedAt) },
@@ -715,13 +728,13 @@ export default function EquipmentDetailPage({ role }) {
                       aria-label={label}
                       className="equipment-detail__input"
                       defaultValue={inputValue ?? value ?? ''}
-                      min={['purchasePrice', 'originalCost'].includes(field) ? '0' : undefined}
+                      min={['purchasePrice', 'originalCost', 'allocationPeriodMonths'].includes(field) ? '0' : undefined}
                       name={field}
                       pattern={field === 'code' ? '\\S.*' : undefined}
                       required={field === 'code'}
-                      step={['purchasePrice', 'originalCost'].includes(field) ? '0.01' : undefined}
+                      step={field === 'allocationPeriodMonths' ? '1' : ['purchasePrice', 'originalCost'].includes(field) ? '0.01' : undefined}
                       title={field === 'code' ? 'Mã thiết bị không được để trống hoặc bắt đầu bằng khoảng trắng.' : undefined}
-                      type={['manufactureDate', 'purchaseDate'].includes(field) ? 'date' : ['purchasePrice', 'originalCost'].includes(field) ? 'number' : 'text'}
+                      type={['manufactureDate', 'purchaseDate'].includes(field) ? 'date' : ['purchasePrice', 'originalCost', 'allocationPeriodMonths'].includes(field) ? 'number' : 'text'}
                     />
                   ) : displayValue(value)}
                 </dd>
