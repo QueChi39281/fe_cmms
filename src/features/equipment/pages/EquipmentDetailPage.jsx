@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { ImagePlus, List, Pencil, RefreshCw, Save, UserPlus } from 'lucide-react'
+import { ImagePlus, List, Pencil, RefreshCw, Save, Trash2, UserPlus } from 'lucide-react'
 import ApiTable from '../../../components/data-display/ApiTable.jsx'
 import SearchableSelect from '../../../components/forms/SearchableSelect.jsx'
 import SpecificationTableEditor from '../../../components/forms/SpecificationTableEditor.jsx'
@@ -17,6 +17,7 @@ import {
 } from '../../../services/api/equipment.js'
 import {
   confirmDeviceImageUpload,
+  deleteDeviceImage,
   requestDeviceImageUpload,
   uploadDeviceImage,
 } from '../../../services/api/deviceOperations.js'
@@ -204,6 +205,7 @@ export default function EquipmentDetailPage({ role }) {
   const [imageUploadError, setImageUploadError] = useState(null)
   const [imageUploadMessage, setImageUploadMessage] = useState(null)
   const [pendingImage, setPendingImage] = useState(null)
+  const [deletingImageId, setDeletingImageId] = useState(null)
   const imageInput = useRef(null)
   const [showAssignmentForm, setShowAssignmentForm] = useState(false)
   const [assignmentSubmitting, setAssignmentSubmitting] = useState(false)
@@ -487,6 +489,25 @@ export default function EquipmentDetailPage({ role }) {
       setImageUploadError(requestError?.message ?? 'Không thể xác nhận ảnh.')
     } finally {
       setImageUploading(false)
+    }
+  }
+
+  async function handleImageDelete(image) {
+    if (!window.confirm(`Bạn có chắc chắn muốn xóa ảnh "${image.fileName || 'thiết bị'}" không?`)) return
+    setDeletingImageId(image.id)
+    setImageUploadError(null)
+    setImageUploadMessage(null)
+    try {
+      await deleteDeviceImage(device.id, image.id)
+      setImageUploadMessage('Đã xóa ảnh thiết bị.')
+      notifyToast('success', 'Đã xóa ảnh thiết bị.')
+      reload()
+    } catch (requestError) {
+      const message = requestError?.message ?? 'Không thể xóa ảnh thiết bị.'
+      setImageUploadError(message)
+      notifyRequestError(requestError)
+    } finally {
+      setDeletingImageId(null)
     }
   }
 
@@ -845,10 +866,24 @@ export default function EquipmentDetailPage({ role }) {
               {device.images.map((image, index) => {
                 const alt = image.fileName || `Ảnh thiết bị ${index + 1}`
                 return (
-                  <a aria-label={`Mở ${alt}`} className="equipment-image" href={image.url} key={image.id} title={image.url}>
-                    <img alt={alt} loading="lazy" src={image.url} />
-                    <span className="equipment-image__link">{image.url}</span>
-                  </a>
+                  <article className="equipment-image-card" key={image.id}>
+                    <a aria-label={`Mở ${alt}`} className="equipment-image" href={image.url} title={image.url}>
+                      <img alt={alt} loading="lazy" src={image.url} />
+                      <span className="equipment-image__link">{image.url}</span>
+                    </a>
+                    {canManage && editing && (
+                      <button
+                        aria-label={`Xóa ảnh ${alt}`}
+                        className="equipment-image-card__delete"
+                        disabled={imageUploading || deletingImageId !== null}
+                        onClick={() => handleImageDelete(image)}
+                        title={`Xóa ảnh ${alt}`}
+                        type="button"
+                      >
+                        <Trash2 aria-hidden="true" size={16} />
+                      </button>
+                    )}
+                  </article>
                 )
               })}
             </div>

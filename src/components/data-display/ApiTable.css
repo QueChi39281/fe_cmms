@@ -177,11 +177,16 @@
 .equipment-image-upload-message--error { color: #b53d3d; }
 .equipment-images-section__empty { margin: 0; padding: 14px; border: 1px dashed #dfe5ed; border-radius: 8px; color: #8994a2; font-size: 11px; text-align: center; }
 .equipment-image-gallery { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.equipment-image-card { position: relative; min-width: 0; }
 .equipment-image { position: relative; display: block; width: 100%; aspect-ratio: 1 / 1; overflow: hidden; border: 1px solid #e1e6ed; border-radius: 8px; background: #f3f5f8; }
 .equipment-image img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .equipment-image__link { position: absolute; right: 0; bottom: 0; left: 0; max-height: 36%; overflow: auto; transform: translateY(100%); padding: 8px 10px; color: #fff; background: rgb(22 31 45 / 82%); font-size: 10px; overflow-wrap: anywhere; transition: transform .15s ease; }
 .equipment-image:hover .equipment-image__link, .equipment-image:focus-visible .equipment-image__link { transform: translateY(0); }
 .equipment-image:focus-visible { outline: 2px solid #7897ee; outline-offset: 2px; }
+.equipment-image-card__delete { position: absolute; top: 8px; right: 8px; display: grid; width: 32px; height: 32px; place-items: center; border: 1px solid #efcaca; border-radius: 7px; color: #a64e4e; background: rgb(255 255 255 / 94%); box-shadow: 0 3px 10px rgb(43 67 104 / 10%); cursor: pointer; }
+.equipment-image-card__delete:hover { border-color: #dda8a8; background: #fff1f1; }
+.equipment-image-card__delete:focus-visible { outline: 2px solid #7897ee; outline-offset: 2px; }
+.equipment-image-card__delete:disabled { cursor: wait; opacity: .55; }
 .inventory-detail-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; }
 .inventory-detail-information { min-width: 0; }
 .inventory-detail-information form { margin: 0; }
